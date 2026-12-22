@@ -1,0 +1,10 @@
+{
+  "boxes": [
+    {"box": {"hidden": 0, "id": "obj-99", "maxclass": "comment", "numinlets": 1, "numoutlets": 0, "patching_rect": [3950, 8, 560, 90], "text": "TEMP PROBE (remove before release): measures WHEN a pfft~ frame reads a buffer value written by gen~. smothe_probe~.maxpat (device root) replaces smothe_fft~ in the audio pfft~ obj-85 (section latency; ORIGINAL TEXT: pfft~ smothe_fft~ 2048 4), gen/lib/probe.genexpr writes the buffer ---probe (2 x 1) bound as probeBuf by the message below (fired from the setup trigger obj-13 outlet 6, line in section buffers) and puts bursts / markers on out1 / out2 while Param probeOn = 1. Analysis: test/probe/analyze_probe.py. Restore: obj-85 text back, delete this section + its sections.json entry + obj-13:6 -> obj-101 line, probe.genexpr include + probe declarations in gen/main.genexpr, smothe_probe~.maxpat, test/probe, test/gen/test_smothe_probe.py"}},
+    {"box": {"id": "obj-100", "maxclass": "newobj", "numinlets": 1, "numoutlets": 2, "outlettype": ["float", "bang"], "patching_rect": [3950, 120, 200.0, 22.0], "text": "buffer~ ---probe @samps 2 @chans 1"}},
+    {"box": {"id": "obj-101", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [3950, 160, 120.0, 22.0], "text": "probeBuf ---probe"}}
+  ],
+  "lines": [
+    {"patchline": {"source": ["obj-101", 0], "destination": ["obj-5", 0]}}
+  ]
+}
