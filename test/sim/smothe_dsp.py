@@ -61,7 +61,7 @@ class Params:
     release_ms: float = 120.0
     space: float = 0.0
     space_attack_ms: float = 10.0
-    space_release_ms: float = 200.0
+    space_release_ms: float = 100.0
     max_cut: float = 12.0
     max_boost: float = 6.0
     range_lo: float = 20.0
