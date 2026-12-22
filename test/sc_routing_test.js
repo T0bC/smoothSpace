@@ -55,7 +55,7 @@ LiveAPI.prototype.get = function (prop) {
     if (this.path === "this_device") {
         if (prop === "audio_inputs") return ["id", 28, "id", 29];
         if (prop === "audio_outputs") return ["id", 27];
-        if (prop === "midi_inputs") return ["id", 30];
+        if (prop === "midi_inputs") return MIDI_INPUTS;
         throw new Error("unexpected device prop " + prop);
     }
     var o = IO[this.id];
@@ -81,6 +81,9 @@ LiveAPI.prototype.set = function (prop, a, b) {
     }
     writes.push([this.id, prop, ident]);
 };
+
+// midi_inputs of this device: the probe saw one; a Live audio effect normally has none (set in the last scenario).
+var MIDI_INPUTS = ["id", 30];
 
 // ---- Max globals ----
 var posts = [];
@@ -187,5 +190,11 @@ TRACK_NAMES[104] = "4-Audio";
 TRACK_NAMES[103] = "Bass 2"; AUDIO_TYPES[3][0] = "Bass 2";
 IO[29].types = mkList(AUDIO_TYPES); onLiveChange();
 check(lastMenu(0).items.indexOf("Bass 2") < 0, "renamed own track still hidden");
+
+// last: a device without a MIDI input (the usual audio-effect case) is normal and must stay silent in the Console
+MIDI_INPUTS = [];
+posts.length = 0;
+init();
+check(posts.join("").indexOf("MIDI input") < 0, "no Console line for a missing MIDI input");
 
 print("SC ROUTING TEST OK (" + writes.length + " writes, " + outs[0].length + " From msgs, " + outs[1].length + " Tap msgs)");
