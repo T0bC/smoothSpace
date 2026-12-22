@@ -35,6 +35,15 @@ check(pfftBoxes[0].box.text === "pfft~ smothe_fft~ " + PFFT_N + " 4", "pfft~ box
 var patcherJson = JSON.parse(read(ROOT + "src/patch/patcher.json"));
 check(patcherJson.latency === LAT_P, "static patcher latency = LAT_P, got " + patcherJson.latency);
 
+// the gen~ gain delay and the per-bin table derive from the same N and vector size (gen/main.genexpr), the table buffer holds N / 2 bins x 2 channels
+var genText = read(ROOT + "gen/main.genexpr");
+var genN = /^pfN = (\d+);/m.exec(genText), genVec = /^pfVec = (\d+);/m.exec(genText);
+check(genN && Number(genN[1]) === PFFT_N, "gen~ pfN equals PFFT_N: " + (genN && genN[1]));
+check(genVec && Number(genVec[1]) === SIGNAL_VECTOR, "gen~ pfVec equals SIGNAL_VECTOR: " + (genVec && genVec[1]));
+var bufSection = JSON.parse(read(ROOT + "src/patch/sections/03_buffers.json"));
+var binmapBoxes = bufSection.boxes.filter(function (b) { return /^buffer~ ---binmap /.test(b.box.text || ""); });
+check(binmapBoxes.length === 1 && binmapBoxes[0].box.text === "buffer~ ---binmap @samps " + (PFFT_N / 2) + " @chans 2", "---binmap buffer is N / 2 x 2: " + JSON.stringify(binmapBoxes.map(function (b) { return b.box.text; })));
+
 // ---- no mode switch any more
 check(typeof procMode === "undefined" && typeof latencyFor === "undefined", "no procMode / latencyFor: the device is FFT only");
 
