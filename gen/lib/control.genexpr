@@ -15,13 +15,13 @@
 //        7. tracking notches (Param notchesOn): sharp peaks move from the band cut (x (1 - sharpness)) into up to 6 notch slots
 //           (gen/lib/notch.genexpr: smoothed levels + sharpness; per band the notch reduction through the same attack / release;
 //           gen/lib/notch_pick.genexpr: pick + slot tracking)
-//        8. publish (gen/lib/publish.genexpr)
+//        8. publish (gen/lib/publish.genexpr: gains buffer through the gain delay ring, spec buffer, per-bin table)
 //        Results stay in the Data tables sRef rsOpen rpOpen rsSt rpSt rOut rnSt (per band) and wnode (node weights).
 // WHY    Control math only per tick, caches only when a Param changed: many instances run in one set.
 // HOW IT IS USED  NOT a standalone file: gen/main.genexpr includes it after gen/lib/bands.genexpr with
 //        // @include gen/lib/control.genexpr
 //        Needs in main.genexpr: nB (60), kTick (32), thrDb (1.5), topP (0.8) assigned every sample; the Params of the
-//        control (names in main.genexpr), History kCnt tickN kHalf spLast aaCo arCo saCo srCoR atLast reLast sAtLast sReLast arSrLast, Data sizes as declared.
+//        control (names in main.genexpr), History kCnt tickN kHalf spLast aaCo arCo saCo srCoR atLast reLast sAtLast sReLast arSrLast, Data sizes as declared; plus what publish.genexpr needs.
 
 kCnt = kCnt + 1;
 if (kCnt >= kTick) {
