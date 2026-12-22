@@ -40,13 +40,15 @@ The `"_about"` key at the top of `sections.json` and `order.json` is a note for 
 
 | Section | Concern |
 |---|---|
-| `audio_io` | `plugin~ 1 2 3 4` (main L / R + sidechain L / R) -> gen~ inlets 1..4; `plugout~` plays gen~ outlets 1 / 2 (3 boxes) |
-| `dsp_gen` | the `gen~` box (4 in, 2 out); its code lives in `gen/main.genexpr` (the codebox only holds `// @include gen/main.genexpr`); pass-through + peak meters into `---meta` |
-| `buffers` | `buffer~ ---meta` (16 x 1) and the load-time setup: `loadbang` -> one `t b b b b` fixes the order (1 `metaBuf ---meta` to gen~, 2 `buffers ---meta` to the view, 3 `theme` to the view, 4 start the redraw `qmetro`) |
+| `audio_io` | `plugin~ 1 2 3 4` (main L / R + sidechain L / R) -> gen~ inlets 1..4 and main L / R -> the pfft~ boxes; `plugout~` plays gen~ outlets 1 / 2 (3 boxes) |
+| `dsp_gen` | the `gen~` box (6 in, 2 out: main L / R, sidechain L / R, pfft~ L / R); its code lives in `gen/main.genexpr` (the codebox only holds `// @include gen/main.genexpr`); pass-through, output path select (Zero / Precise), peak meters into `---meta` |
+| `buffers` | `buffer~ ---meta` (16 x 1) and the load-time setup: `loadbang` -> one `t b b b b b` fixes the order (1 `meta ---meta` to latency.js, 2 `metaBuf ---meta` to gen~, 3 `buffers ---meta` to the view, 4 `theme` to the view, 5 start the redraw `qmetro`) |
 | `main_view` | `v8ui main_view.js` (presentation 300 x 150), its `qmetro 33` redraw timer, `live.colors` (theme tokens; its bang outlet re-sends `theme`) |
 | `sidechain_routing` | `live.thisdevice` (Live API ready) -> `t b b b b b` fans the ready bang out (ui_dim colours, info icon, update dot, update check, sc_routing.js); `js sc_routing.js` + the two hidden enum params **SC From** / **SC Tap** (audio sidechain only) + a "Sidechain" label |
 | `about` | `v8ui info_icon.js` (varname `infoIcon`) + `v8ui update_dot.js` + 2 `live.colors`, `route open` -> `; max launchbrowser $1`, `js update_check.js` with its `check` message and `qmetro 2000` -> `poll` |
 | `ui_dim` | the real parameters **Enable** (live.text toggle, outputmode 1) and **Example** (`live.dial`, varname `exampleDial`), `js ui_dim.js` (Enable / device on-off / colours in, `script sendbox` out), `live.colors`, `thispatcher` |
+| `mode_latency` | the **Mode** menu (Zero Latency / Precise) -> `procMode` to gen~ and `js latency.js` (reported latency 0 / 1984, pfft~ mutes, meta frames 7 / 8); `pfft~ smothe_fft~ 2048 4` (Precise audio) -> gen~ inlets 5 / 6 |
+| `cpu_test` | TEMP, removed before release: the **CPU Test** menu (Off, Cascade, FFT 2048, FFT 4096, FFT 4096+1024), `pfft~ smothe_fft~ 4096 4` and `1024 4`, outputs through `*~ 0` into `plugout~` |
 
 ## Parameters
 
@@ -56,9 +58,11 @@ Live parameters (every box with a longname must be in `parameters.json`):
 |---|---|---|---|
 | `Enable` | live.text toggle | enum Off / On, initial Off | bank `Main` slot 1 |
 | `Example` | live.dial `exampleDial` | float 0..100 %, initial 50, modulation Bipolar | bank `Main` slot 2; dimmed while Enable / device is off |
+| `Mode` | live.menu `procModeMenu` | enum Zero Latency / Precise, initial Zero Latency | bank `Main` slot 3 |
+| `CPU Test` | live.menu `cpuTestMenu` (stored only) | enum Off / Cascade / FFT 2048 / FFT 4096 / FFT 4096+1024, TEMP | not in a bank |
 | `SC From`, `SC Tap` | live.menu (hidden from automation) | enum, filled by `sc_routing.js` | not in a bank |
 
-One parameter bank `Main` (Enable, Example; the rest `-`).
+One parameter bank `Main` (Enable, Example, Mode; the rest `-`).
 
 ## Adding to the template
 
