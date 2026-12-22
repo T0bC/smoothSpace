@@ -1,0 +1,28 @@
+// out.genexpr  --  gen~ part: output stage (path select, Delta, output gain)
+//
+// WHAT   Zero Latency path = the bell cascade result casL / casR, or in Delta mode (Param deltaOn 1) what it removed,
+//        in - cascade. Precise path = the pfft~ audio on in5 / in6 (the pfft~ patch forms Delta there itself, this part does
+//        not touch it). A one-pole crossfade (procSm, follows Param procMode) blends the two paths without a click.
+//        Output gain: Param outGainDb as a linear factor, computed only when the value changed and approached by a one-pole
+//        (about 2 ms) so a knob move does not click; the factor lands exactly on its target, 0 dB is exactly 1.
+//        The TEMP CPU load result is added times Param cscKill (0), so the compiler keeps it.
+// HOW IT IS USED  NOT a standalone file: gen/main.genexpr includes it with  // @include gen/lib/out.genexpr  after the cascade.
+//        Needs in main.genexpr: the Params procMode deltaOn outGainDb cscKill and the History
+//        procSm outGLast(0) outGTgt(1) outGSm(1) cscSinkL cscSinkR.
+
+procSm = procSm + 0.002 * (procMode - procSm);
+if (abs(procMode - procSm) < 0.0001) {
+    procSm = procMode;
+}
+if (outGainDb != outGLast) {
+    outGTgt = dbtoa(outGainDb);
+    outGLast = outGainDb;
+}
+outGSm = outGSm + 0.01 * (outGTgt - outGSm);
+if (abs(outGTgt - outGSm) < 0.0000001) {
+    outGSm = outGTgt;
+}
+outZl = (deltaOn > 0.5) ? in1 - casL : casL;
+outZr = (deltaOn > 0.5) ? in2 - casR : casR;
+out1 = (outZl * (1 - procSm) + in5 * procSm + cscSinkL * cscKill) * outGSm;
+out2 = (outZr * (1 - procSm) + in6 * procSm + cscSinkR * cscKill) * outGSm;
