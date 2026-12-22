@@ -1,0 +1,194 @@
+// control.genexpr  --  gen~ part: control stage, runs once every 32 samples
+//
+// WHAT   Per control tick (every kTick = 32 samples), all values dB (reductions: positive = cut):
+//        1. caches: node weights w_i (only when a node Param changed), Gaussian kernel + row sums (only when Spread changed),
+//           attack / release coefficients (only when a time, or the sample rate, changed)
+//        2. band levels L_i = 10 log10(mean-square), floor -120 (and Lsc_i while the sidechain bank runs)
+//        3. reference S_i = mean + Focus * (soft peak top - mean): Gaussian over the bands, sigma = Spread / 2 oct, the two
+//           nearest bands each side excluded, rows renormalised, soft top p = 0.8 per dB; weights below 1e-9 of the largest
+//           weight are dropped (about 6.4 sigma, 19 bands each side at Spread 1), Focus 0 skips the soft top
+//        4. overshoot e = L - S, knee, r_smooth = clamp(Smooth * w * knee(e), -Max Boost, Max Cut);
+//           r_space = Space * Max Cut * spaceF(Lsc, L)
+//        5. each path through its own attack / release one-pole on dB (attack branch while |target| > |state|)
+//        6. r = clamp(rs + rp, -Max Boost, Max Cut) * Mix; bands whose centre is outside Range Low..High are skipped
+//           (no reference, no reduction, states 0, S = L) and give r = 0
+//        7. publish (gen/lib/publish.genexpr)
+//        Results stay in the Data tables sRef rsOpen rpOpen rsSt rpSt rOut (per band) and wnode (node weights).
+// WHY    Control math only per tick, caches only when a Param changed: many instances run in one set.
+// HOW IT IS USED  NOT a standalone file: gen/main.genexpr includes it after gen/lib/bands.genexpr with
+//        // @include gen/lib/control.genexpr
+//        Needs in main.genexpr: nB (60), kTick (32), thrDb (1.5), topP (0.8) assigned every sample; the Params of the
+//        control (names in main.genexpr), History kCnt tickN kHalf spLast aaCo arCo saCo srCoR atLast reLast sAtLast sReLast arSrLast, Data sizes as declared.
+
+kCnt = kCnt + 1;
+if (kCnt >= kTick) {
+    kCnt = 0;
+    tickN = tickN + 1;
+
+    // node Params -> compare with the cached copy (30 values: on, type, freq, amount, width per node)
+    poke(ndNow, n1On, 0);
+    poke(ndNow, n1Type, 1);
+    poke(ndNow, n1Freq, 2);
+    poke(ndNow, n1Amt, 3);
+    poke(ndNow, n1Width, 4);
+    poke(ndNow, n2On, 5);
+    poke(ndNow, n2Type, 6);
+    poke(ndNow, n2Freq, 7);
+    poke(ndNow, n2Amt, 8);
+    poke(ndNow, n2Width, 9);
+    poke(ndNow, n3On, 10);
+    poke(ndNow, n3Type, 11);
+    poke(ndNow, n3Freq, 12);
+    poke(ndNow, n3Amt, 13);
+    poke(ndNow, n3Width, 14);
+    poke(ndNow, n4On, 15);
+    poke(ndNow, n4Type, 16);
+    poke(ndNow, n4Freq, 17);
+    poke(ndNow, n4Amt, 18);
+    poke(ndNow, n4Width, 19);
+    poke(ndNow, n5On, 20);
+    poke(ndNow, n5Type, 21);
+    poke(ndNow, n5Freq, 22);
+    poke(ndNow, n5Amt, 23);
+    poke(ndNow, n5Width, 24);
+    poke(ndNow, n6On, 25);
+    poke(ndNow, n6Type, 26);
+    poke(ndNow, n6Freq, 27);
+    poke(ndNow, n6Amt, 28);
+    poke(ndNow, n6Width, 29);
+    ndChanged = 0;
+    for (i = 0; i < 30; i += 1) {
+        ctNow = peek(ndNow, i);
+        ctOld = peek(ndLast, i);
+        if (ctNow != ctOld) {
+            ndChanged = 1;
+            poke(ndLast, ctNow, i);
+        }
+    }
+    // node weights w_i = clamp(1 + sum amount * shape, 0, 2), only after a node change
+    if (ndChanged > 0) {
+        for (i = 0; i < nB; i += 1) {
+            ctF = peek(fcD, i);
+            ctAcc = 0;
+            for (nn = 0; nn < 6; nn += 1) {
+                ctOn = peek(ndLast, nn * 5);
+                if (ctOn > 0.5) {
+                    // function arguments are plain variables (gen~ fails to compile peek inside a call argument)
+                    ctNk = peek(ndLast, nn * 5 + 1);
+                    ctNf = peek(ndLast, nn * 5 + 2);
+                    ctNa = peek(ndLast, nn * 5 + 3);
+                    ctNw = peek(ndLast, nn * 5 + 4);
+                    ctSh = nodeShape(ctNk, ctF, ctNf, ctNw);
+                    ctAcc += ctNa * ctSh;
+                }
+            }
+            poke(wnode, clamp(1 + ctAcc, 0, 2), i);
+        }
+    }
+
+    // Gaussian kernel over the band distance d (0 for d <= 1 and below 1e-9) and its row sums, only after a Spread change
+    if (spreadOct != spLast) {
+        ctSig = max(spreadOct, 0.001) * 0.5;
+        ctOpb = log2(1000) / nB;
+        kHalf = 1;
+        for (ctD = 0; ctD < nB; ctD += 1) {
+            ctG = exp(-0.5 * pow(ctD * ctOpb / ctSig, 2));
+            ctG = (ctD <= 1 || ctG < 0.000000001) ? 0 : ctG;
+            poke(kern, ctG, ctD);
+            if (ctG > 0) {
+                kHalf = ctD;
+            }
+        }
+        for (i = 0; i < nB; i += 1) {
+            ctS = 0;
+            for (j = max(0, i - kHalf); j <= min(nB - 1, i + kHalf); j += 1) {
+                ctS += peek(kern, abs(i - j));
+            }
+            poke(kRow, ctS, i);
+        }
+        spLast = spreadOct;
+    }
+
+    // attack / release coefficients
+    if (attackMs != atLast || releaseMs != reLast || spaceAttackMs != sAtLast || spaceReleaseMs != sReLast || samplerate != arSrLast) {
+        aaCo = arCoef(attackMs, samplerate, kTick);
+        arCo = arCoef(releaseMs, samplerate, kTick);
+        saCo = arCoef(spaceAttackMs, samplerate, kTick);
+        srCoR = arCoef(spaceReleaseMs, samplerate, kTick);
+        atLast = attackMs;
+        reLast = releaseMs;
+        sAtLast = spaceAttackMs;
+        sReLast = spaceReleaseMs;
+        arSrLast = samplerate;
+    }
+
+    ctFloor = pow(10, -300);                                    // 1e-300: floor of the soft-top sum
+    // band levels in dB
+    ctMax = -120;
+    for (i = 0; i < nB; i += 1) {
+        ctL = 10 * log10(max(peek(bkE, i), 0.000000000001));
+        poke(lvl, ctL, i);
+        ctMax = max(ctMax, ctL);
+        if (scOn) {
+            poke(lvlSc, 10 * log10(max(peek(scE, i), 0.000000000001)), i);
+        }
+    }
+    if (focusAmt > 0) {
+        for (j = 0; j < nB; j += 1) {
+            poke(eTop, exp(topP * (peek(lvl, j) - ctMax)), j);
+        }
+    }
+
+    // per band: reference, reductions, attack / release, combine
+    for (i = 0; i < nB; i += 1) {
+        ctL = peek(lvl, i);
+        ctRef = ctL;
+        ctRs = 0;
+        ctRp = 0;
+        ctOutS = 0;
+        ctOutP = 0;
+        ctR = 0;
+        ctFc = peek(fcD, i);
+        if (ctFc >= rangeLoHz && ctFc <= rangeHiHz) {
+            ctRow = peek(kRow, i);
+            if (ctRow > 0.000000000001) {
+                ctM = 0;
+                ctT = 0;
+                for (j = max(0, i - kHalf); j <= min(nB - 1, i + kHalf); j += 1) {
+                    ctG = peek(kern, abs(i - j));
+                    ctM += ctG * peek(lvl, j);
+                    if (focusAmt > 0) {
+                        ctT += ctG * peek(eTop, j);
+                    }
+                }
+                ctM = ctM / ctRow;
+                ctRef = ctM;
+                if (focusAmt > 0) {
+                    ctRef = ctM + focusAmt * (log(max(ctT / ctRow, ctFloor)) / topP + ctMax - ctM);
+                }
+            }
+            ctE = ctL - ctRef;
+            ctK = kneeDb(ctE, thrDb);
+            ctW = peek(wnode, i);
+            ctRs = clamp(smoothAmt * ctW * ctK, -maxBoostDb, maxCutDb);
+            if (spaceAmt > 0) {
+                ctLs = peek(lvlSc, i);
+                ctSf = spaceF(ctLs, ctL);
+                ctRp = spaceAmt * maxCutDb * ctSf;
+            }
+            ctOutS = peek(rsSt, i);
+            ctOutS += ((abs(ctRs) > abs(ctOutS)) ? aaCo : arCo) * (ctRs - ctOutS);
+            ctOutP = peek(rpSt, i);
+            ctOutP += ((abs(ctRp) > abs(ctOutP)) ? saCo : srCoR) * (ctRp - ctOutP);
+            ctR = clamp(ctOutS + ctOutP, -maxBoostDb, maxCutDb) * mixAmt;
+        }
+        poke(sRef, ctRef, i);
+        poke(rsOpen, ctRs, i);
+        poke(rpOpen, ctRp, i);
+        poke(rsSt, ctOutS, i);
+        poke(rpSt, ctOutP, i);
+        poke(rOut, ctR, i);
+    }
+
+    // @include gen/lib/publish.genexpr
+}
