@@ -430,6 +430,7 @@ def test_sixty_biquad_loop_runs_fast_enough():
 
 def test_shipped_main_passes_audio_through_and_publishes_the_peak_meter():
     g = GenProgram.from_file("gen/main.genexpr", root=ROOT, samplerate=48000)
+    g.set_param("smoothAmt", 0.0)                                        # no reduction, so the bells stay off
     g.set_buffer("metaBuf", [0.0] * 16)
     x = [0.5] * 255 + [0.25]
     out = g.run([x, [-0.25] * 256])
