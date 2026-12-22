@@ -1,0 +1,88 @@
+// cpu_cascade.genexpr  --  gen~ part (TEMP, CPU measuring): 180 biquads per sample at full math
+//
+// WHAT   Runs only while Param cpuTest == 1. 60 RBJ band-pass filters on the mid signal (L + R) / 2 and 2 x 60 RBJ peaking
+//        bells in series (left and right), centres log-spaced 20 Hz .. 20 kHz (capped at 0.45 x samplerate), direct form I
+//        (y = b0 x + b1 x1 + b2 x2 - a1 y1 - a2 y2), every sample. Bell gain is 0 dB (b0 = 1, b1 = a1, b2 = a2) but the
+//        coefficients live in a Data buffer, so the compiler cannot simplify the math. Coefficients are computed once per
+//        sample rate. The results go into the History sinks cscSinkL / cscSinkR; main.genexpr adds them to the outputs times
+//        Param cscKill (0), a runtime value the compiler cannot fold, so the whole cascade stays in the compiled code.
+// HOW IT IS USED  NOT a standalone file: tools/amxd.py pack pastes it where the line
+//          // @include gen/lib/cpu_cascade.genexpr
+//        stands in gen/main.genexpr (after the inputs are known, before the output stage). Declarations in main.genexpr:
+//          Param cpuTest (0), Data cscCoef (600), Data cscSt (720), History cscSrLast (-1), History cscSinkL and cscSinkR (0).
+//        Data layout: cscCoef = 120 filters x 5 (b0 b1 b2 a1 a2; 0..59 band-pass, 60..119 bell), cscSt = 180 filters x 4
+//        (x1 x2 y1 y2; 0..59 band-pass, 60..119 bell left, 120..179 bell right).
+// Remove together with the CPU Test menu before release.
+
+// coefficients, only when the sample rate changed (the first sample counts: cscSrLast starts at -1)
+if (cpuTest == 1 && samplerate != cscSrLast) {
+    for (cscK = 0; cscK < 120; cscK += 1) {
+        cscFc = min(20 * pow(1000, (cscK % 60) / 59), 0.45 * samplerate);
+        cscW = 6.283185307179586 * cscFc / samplerate;
+        cscCs = cos(cscW);
+        cscAl = sin(cscW) / (2 * ((cscK < 60) ? 8.65 : 4.3));
+        cscAmp = 1;                                  // bell gain 0 dB: A = 10^(0 / 40)
+        cscA0 = 1 + cscAl;
+        cscBase = cscK * 5;
+        poke(cscCoef, ((cscK < 60) ? cscAl : 1 + cscAl * cscAmp) / cscA0, cscBase);
+        poke(cscCoef, ((cscK < 60) ? 0 : -2 * cscCs) / cscA0, cscBase + 1);
+        poke(cscCoef, ((cscK < 60) ? -cscAl : 1 - cscAl * cscAmp) / cscA0, cscBase + 2);
+        poke(cscCoef, -2 * cscCs / cscA0, cscBase + 3);
+        poke(cscCoef, (1 - cscAl / cscAmp) / cscA0, cscBase + 4);
+    }
+    cscSrLast = samplerate;
+}
+
+if (cpuTest == 1) {
+    cscMid = 0.5 * (in1 + in2);
+    cscEn = 0;
+    cscXl = in1;
+    cscXr = in2;
+    for (cscK = 0; cscK < 60; cscK += 1) {
+        // analysis band-pass on the mid signal
+        cscBase = cscK * 5;
+        cscS = cscK * 4;
+        cscX1 = peek(cscSt, cscS);
+        cscX2 = peek(cscSt, cscS + 1);
+        cscY1 = peek(cscSt, cscS + 2);
+        cscY2 = peek(cscSt, cscS + 3);
+        cscY = peek(cscCoef, cscBase) * cscMid + peek(cscCoef, cscBase + 1) * cscX1 + peek(cscCoef, cscBase + 2) * cscX2 - peek(cscCoef, cscBase + 3) * cscY1 - peek(cscCoef, cscBase + 4) * cscY2;
+        poke(cscSt, cscMid, cscS);
+        poke(cscSt, cscX1, cscS + 1);
+        poke(cscSt, cscY, cscS + 2);
+        poke(cscSt, cscY1, cscS + 3);
+        cscEn = cscEn + cscY * cscY;
+        // peaking bell k, left (coefficients shared with right)
+        cscBase = (60 + cscK) * 5;
+        cscC0 = peek(cscCoef, cscBase);
+        cscC1 = peek(cscCoef, cscBase + 1);
+        cscC2 = peek(cscCoef, cscBase + 2);
+        cscC3 = peek(cscCoef, cscBase + 3);
+        cscC4 = peek(cscCoef, cscBase + 4);
+        cscS = (60 + cscK) * 4;
+        cscX1 = peek(cscSt, cscS);
+        cscX2 = peek(cscSt, cscS + 1);
+        cscY1 = peek(cscSt, cscS + 2);
+        cscY2 = peek(cscSt, cscS + 3);
+        cscY = cscC0 * cscXl + cscC1 * cscX1 + cscC2 * cscX2 - cscC3 * cscY1 - cscC4 * cscY2;
+        poke(cscSt, cscXl, cscS);
+        poke(cscSt, cscX1, cscS + 1);
+        poke(cscSt, cscY, cscS + 2);
+        poke(cscSt, cscY1, cscS + 3);
+        cscXl = cscY;
+        // peaking bell k, right
+        cscS = (120 + cscK) * 4;
+        cscX1 = peek(cscSt, cscS);
+        cscX2 = peek(cscSt, cscS + 1);
+        cscY1 = peek(cscSt, cscS + 2);
+        cscY2 = peek(cscSt, cscS + 3);
+        cscY = cscC0 * cscXr + cscC1 * cscX1 + cscC2 * cscX2 - cscC3 * cscY1 - cscC4 * cscY2;
+        poke(cscSt, cscXr, cscS);
+        poke(cscSt, cscX1, cscS + 1);
+        poke(cscSt, cscY, cscS + 2);
+        poke(cscSt, cscY1, cscS + 3);
+        cscXr = cscY;
+    }
+    cscSinkL = cscXl;
+    cscSinkR = cscXr + cscEn;
+}
