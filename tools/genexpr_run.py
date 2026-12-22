@@ -6,7 +6,7 @@ What: expands the project's `// @include` scheme (tools/amxd.py, reused by impor
       it ONCE into Python source (compile + exec), so a unit test can call the shipped gen~ code sample by sample:
 
           g = GenProgram.from_file("gen/main.genexpr", root=ROOT, instance="main", samplerate=48000)
-          g.set_param("procMode", 1)
+          g.set_param("outGainDb", -6.0)
           outs = g.run([in1_samples, in2_samples])        # list of per-channel output lists
           g.data("name") / g.buffer("name")                # live contents (list per channel)
           g.call("funcName", 1.0, 2.0)                     # a top-level GenExpr function on its own
