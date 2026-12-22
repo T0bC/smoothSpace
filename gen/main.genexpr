@@ -11,6 +11,10 @@
 //        multiplied by Param cscKill (0), so the compiler keeps the math.
 //        A peak is held until a higher one arrives and then decays exponentially (Param meterDecayMs = time constant).
 //        main_view.js reads the buffer and draws the bars.
+//        Analysis + control (audio unchanged): 60 log bands on the mid of in1 / in2 (and of the sidechain in3 / in4 while Space > 0
+//        or scAnalyse = 1), reference / knee / node weights / Smooth + Space reductions / attack-release / Mix / Range every
+//        32 samples (gen/lib/bands.genexpr, control.genexpr; functions in nodes / smooth / space.genexpr).
+//        Every control tick gainsBuf gets the final reductions; every 512 samples specBuf gets 6 fields per band (publish.genexpr).
 // WHY    Smallest complete gen~ part: shows the declaration block, the buffer name binding and the poke style, and is
 //        the place to add DSP.
 // INPUTS  in1, in2 main audio left / right (plugin~ outlets 0 / 1); in3, in4 sidechain left / right (plugin~ outlets 2 / 3);
@@ -18,12 +22,84 @@
 // OUTPUTS out1, out2 main audio left / right (-> plugout~)
 // BUFFERS Buffer metaBuf is bound by the message "metaBuf <buffer name>" to gen~ inlet 1 (the patch sends
 //        "metaBuf ---meta" at loadbang, the same way as the buffer names of the first device built with this template).
+//        Buffer specBuf (360 frames x 1 ch) is bound by the message "specBuf <buffer name>", Buffer gainsBuf (66 frames x 2 ch)
+//        by "gainsBuf <buffer name>", both to gen~ inlet 1 (the patch sends "specBuf ---spec" and "gainsBuf ---gains" at loadbang,
+//        same as metaBuf). Layouts: gen/lib/publish.genexpr.
 // HOW IT IS USED  tools/amxd.py pack pastes this file into the codebox at the line "// @include gen/main.genexpr".
 //        GenExpr rules that apply: declarations (Param / Buffer / History / Data / Delay) stay in THIS file, in one block
 //        at the top; part files under gen/lib contain code only and are pasted with an include line at the place where
 //        their code must run (see their headers). Function definitions must come before every statement and declaration
-//        (none are needed here; put them at the very top of this file if you add some).
+//        (the part files nodes / smooth / space.genexpr hold the functions and are included at the very top below).
 // Written in the declaration / buffer / poke style of duckScope's analysis and meter parts; not yet loaded in Max.
+
+// functions (before every declaration and statement)
+// @include gen/lib/nodes.genexpr
+// @include gen/lib/smooth.genexpr
+// @include gen/lib/space.genexpr
+
+Param smoothAmt(0.5, min=-1, max=1);        // Smooth: > 0 cuts overshoots, < 0 boosts
+Param spreadOct(1, min=0.25, max=3);        // Spread: width of the reference smoothing (octaves)
+Param focusAmt(0.5, min=0, max=1);          // Focus: 0 = mean reference, 1 = line through the peak tops
+Param attackMs(5, min=0.5, max=500);        // Smooth attack time constant
+Param releaseMs(120, min=10, max=5000);     // Smooth release time constant
+Param spaceAmt(0, min=0, max=1);            // Space amount (cut where the sidechain is active)
+Param spaceAttackMs(10, min=0.5, max=500);  // Space attack
+Param spaceReleaseMs(100, min=10, max=5000);// Space release
+Param maxCutDb(12, min=1, max=24);          // Max Cut (also scales Space)
+Param maxBoostDb(6, min=0, max=12);         // Max Boost (limit for negative Smooth)
+Param mixAmt(1, min=0, max=2);              // Mix (above 1 = exaggerate)
+Param rangeLoHz(20, min=20, max=20000);     // Range Low
+Param rangeHiHz(20000, min=20, max=20000);  // Range High
+Param scAnalyse(0, min=0, max=1);           // 1 = run the sidechain bank even while Space is 0 (display)
+// nodes 1..6: On, Type (0 low shelf, 1 bell, 2 high shelf), Freq Hz, Amount -1..1, Width octaves
+Param n1On(1), n1Type(0), n1Freq(60, min=20, max=20000), n1Amt(-1, min=-1, max=1), n1Width(1, min=0.25, max=4);
+Param n2On(0), n2Type(1), n2Freq(200, min=20, max=20000), n2Amt(0, min=-1, max=1), n2Width(1, min=0.25, max=4);
+Param n3On(0), n3Type(1), n3Freq(800, min=20, max=20000), n3Amt(0, min=-1, max=1), n3Width(1, min=0.25, max=4);
+Param n4On(0), n4Type(1), n4Freq(3000, min=20, max=20000), n4Amt(0, min=-1, max=1), n4Width(1, min=0.25, max=4);
+Param n5On(0), n5Type(1), n5Freq(8000, min=20, max=20000), n5Amt(0, min=-1, max=1), n5Width(1, min=0.25, max=4);
+Param n6On(1), n6Type(2), n6Freq(16000, min=20, max=20000), n6Amt(-1, min=-1, max=1), n6Width(1, min=0.25, max=4);
+Buffer specBuf;            // 60 bands x 6 fields, see gen/lib/publish.genexpr
+Buffer gainsBuf;           // 66 frames x 2 ch, see gen/lib/publish.genexpr
+// per-band tables (60 bands; sizes are the band count B)
+Data fcD(60);              // band centre frequencies
+Data bkB0(60);             // band-pass b0 (b = [b0 0 -b0])
+Data bkA1(60);             // band-pass a1
+Data bkA2(60);             // band-pass a2
+Data bkEA(60);             // envelope one-pole coefficient
+Data bkZ(120);             // main band-pass states (2 per band)
+Data scZ(120);             // sidechain band-pass states
+Data bkE(60);              // main mean-square envelope per band
+Data scE(60);              // sidechain mean-square envelope per band
+Data lvl(60);              // main level per band, dB
+Data lvlSc(60);            // sidechain level per band, dB
+Data wnode(60);            // node weight per band
+Data ndLast(30);           // node Params as the weights were built from (on, type, freq, amount, width per node)
+Data ndNow(30);            // node Params now
+Data kern(60);             // Gaussian weight over the band distance
+Data kRow(60);             // row sums of the kernel (edge rows are shorter)
+Data eTop(60);             // exp(p * (L - max L)) for the soft peak top
+Data sRef(60);             // reference S per band, dB
+Data rsOpen(60);           // r_smooth before attack / release
+Data rpOpen(60);           // r_space before attack / release
+Data rsSt(60);             // r_smooth after attack / release (state)
+Data rpSt(60);             // r_space after attack / release (state)
+Data rOut(60);             // final reduction per band (Mix, Range)
+History initDone(0);       // 1 after the first-sample tables are built
+History srLast(-1);        // sample rate the band coefficients were computed for
+History kCnt(0);          // samples since the last control tick
+History tickN(0);          // control ticks so far
+History kHalf(1);          // kernel half width in bands
+History spLast(-1);        // Spread the kernel was built for
+History aaCo(0);           // attack / release coefficients per tick: Smooth attack / release, Space attack / release
+History arCo(0);
+History saCo(0);
+History srCoR(0);
+History atLast(-1);        // the times and sample rate they were computed for
+History reLast(-1);
+History sAtLast(-1);
+History sReLast(-1);
+History arSrLast(-1);
+History specCnt(0);        // control ticks since the last specBuf write
 
 Param meterDecayMs(300);   // peak decay time constant in ms
 Buffer metaBuf;            // 16 frames x 1 ch, see the header
@@ -55,6 +131,14 @@ if (samplerate != mSrLast || meterDecayMs != mDecLast) {
 
 // TEMP CPU measuring load (runs only for cpuTest 1)
 // @include gen/lib/cpu_cascade.genexpr
+
+// analysis bank + control (audio is not touched)
+nB = 60;                   // band count
+kTick = 32;                // control interval in samples
+thrDb = 1.5;               // knee threshold, dB
+topP = 0.8;                // soft peak-top sharpness, 1 / dB
+// @include gen/lib/bands.genexpr
+// @include gen/lib/control.genexpr
 
 // output path select: Zero Latency = pass-through of in1 / in2, Precise = pfft~ audio in5 / in6
 procSm = procSm + 0.002 * (procMode - procSm);
