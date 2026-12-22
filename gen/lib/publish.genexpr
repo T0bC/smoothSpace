@@ -1,19 +1,30 @@
-// publish.genexpr  --  gen~ part: writes the control results into the buffers specBuf and gainsBuf
+// publish.genexpr  --  gen~ part: writes the control results into the buffers specBuf and gainsBuf (and the per-bin table)
 //
-// WHAT   Every control tick: gainsBuf (2 channels, 66 frames): channel 0 frames 0..59 = final reduction r_i (dB, positive = cut);
+// WHAT   Every control tick: gainsBuf (2 channels, 66 frames): channel 0 frames 0..59 = final reduction r_i (dB, positive = cut)
+//        DELAYED by gdTicks ticks (ring gdRing of the last gdSlots ticks; see gen/lib/gain_delay.genexpr: the FFT apply stage
+//        reads the buffer at the end of its frame, the cut must belong to the frame centre plus the look-ahead);
 //        frames 60..65 = the six notch slots (tables slI / slD) as (channel 0 = fractional band index, channel 1 = depth dB),
 //        depth 0 = unused (then the index is written as 0).
 //        Every 16th tick (512 samples): specBuf (1 channel, 360 frames), frame i * 6 + field:
 //          0 L_i dB, 1 S_i dB (reference), 2 r_smooth_i dB, 3 r_space_i dB (both after attack / release, 0 outside Range),
 //          4 Lsc_i dB, 5 w_i (node weight).
+//        binmapBuf (gen/lib/binmap.genexpr) is filled here too, when bound and when the sample rate changed.
 //        A buffer that is not bound yet (length 0) just ignores the writes.
-// WHY    The spectrum view reads specBuf, the pfft~ apply stage reads gainsBuf.
+// WHY    The spectrum view reads specBuf, the pfft~ apply stage reads gainsBuf and binmapBuf.
 // HOW IT IS USED  NOT a standalone file: gen/lib/control.genexpr includes it inside its tick block with
 //        // @include gen/lib/publish.genexpr   (so the loop variable names must not clash: all are local to their loops).
-//        Needs in main.genexpr: Buffer specBuf gainsBuf, History specCnt, Data slI slD.
+//        Needs in main.genexpr: Buffer specBuf gainsBuf binmapBuf, History specCnt bmSr, Data slI slD gdRing, nB pfN pfVec gdSlots.
 
+// per-bin band table (bound buffer, sample rate changed)
+// @include gen/lib/binmap.genexpr
+
+// gain stream delay: this tick's reductions into the ring, the ones gdTk ticks older into gainsBuf frames 0..59
+gdW = tickN % gdSlots;
+gdTk = gdTicks(attackMs, samplerate, pfN, pfVec, kTick, gdSlots);
+gdR = (tickN + gdSlots - gdTk) % gdSlots;
 for (i = 0; i < nB; i += 1) {
-    poke(gainsBuf, peek(rOut, i), i, 0);
+    poke(gdRing, peek(rOut, i), gdW * nB + i);
+    poke(gainsBuf, peek(gdRing, gdR * nB + i), i, 0);
 }
 for (i = 0; i < 6; i += 1) {
     pbD = peek(slD, i);
