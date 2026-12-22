@@ -15,6 +15,9 @@ What: expands the project's `// @include` scheme (tools/amxd.py, reused by impor
 Why:  nothing of gen~ runs outside Max; a hand-written Python model can drift from the gen~ file. This runs the file itself.
       Command line: `python3 tools/genexpr_run.py gen/main.genexpr --check` = parse + translate (a lint, also used before pack).
 
+Compile rules of gen~ in Live that the runner also rejects (--check): a peek() inside the argument of a user function and a user-function
+  call in the same expression as a peek() (both give "variable peek_NNNN is not defined"); read the peek into a variable first.
+
 Supported (checked against the Gen refpages and the RNBO genexpr grammar shipped with Max):
   statements   assignment (= += -= *= /= %=, lists `a, b = f(x)`), if / else if / else, for, while, do-while, break,
                continue, return (several values), user functions (default arguments), `;` optional for one bare expression
@@ -669,6 +672,7 @@ class Translator:
         self.used_in, self.used_out = set(), set()
         self.loops = []           # innermost loop first: callable(indent) emitting the code `continue` must run first
         self.cur_arity = None     # return-value count of the function being translated (None in the main body)
+        self.depth = 0            # nesting of expression translation (0 = outermost expression, linted)
 
     # -- output helpers
     def emit(self, ind, text):
@@ -737,6 +741,47 @@ class Translator:
         return repr(float(v))
 
     def ex(self, n, scope):
+        """Python expression (a float) for an AST expression (an outermost expression also gets the Live compile-rule lint)."""
+        return self.guarded(n, lambda: self.ex_raw(n, scope))
+
+    def guarded(self, n, make):
+        """Run `make()` for expression `n`; when `n` is outermost (not part of a larger expression) lint it first."""
+        if self.depth == 0:
+            self.lint_expr(n)
+        self.depth += 1
+        try:
+            return make()
+        finally:
+            self.depth -= 1
+
+    @staticmethod
+    def calls_in(n):
+        """Every call node ("call", name, args, line) inside an AST node (the node itself included)."""
+        if isinstance(n, tuple):
+            if n and n[0] == "call":
+                yield n
+            for x in n:
+                yield from Translator.calls_in(x)
+        elif isinstance(n, list):
+            for x in n:
+                yield from Translator.calls_in(x)
+
+    def lint_expr(self, n):
+        """gen~ in Live fails ("variable peek_NNNN is not defined") on a peek() inside a user-function argument and on a
+        user-function call that shares one expression with a peek(); both are rejected here. Safe form: read the peek into a
+        variable, then call the function with plain variables in its own statement."""
+        calls = list(self.calls_in(n))
+        users = [c for c in calls if c[1] in self.funcs]
+        for c in users:
+            for a in c[2]:
+                if any(x[1] == "peek" for x in self.calls_in(a[1])):
+                    raise GenError(f"line {c[3]}: peek() in the argument of {c[1]}() breaks the gen~ compile in Live; "
+                                   f"read it into a variable first")
+        if users and any(c[1] == "peek" for c in calls):
+            raise GenError(f"line {users[0][3]}: call of {users[0][1]}() and peek() in the same expression break the gen~ "
+                           f"compile in Live; use separate statements")
+
+    def ex_raw(self, n, scope):
         """Python expression (a float) for an AST expression."""
         k = n[0]
         if k == "num":
@@ -779,6 +824,10 @@ class Translator:
         return f"_bitop({op!r}, {a}, {b})"
 
     def cond(self, n, scope):
+        """Python bool expression for a GenExpr condition (nonzero = true); an outermost condition is linted like ex()."""
+        return self.guarded(n, lambda: self.cond_raw(n, scope))
+
+    def cond_raw(self, n, scope):
         """Python bool expression for a GenExpr condition (nonzero = true)."""
         if n[0] == "bin" and n[1] in ("==", "!=", "<", "<=", ">", ">="):
             return f"({self.ex(n[2], scope)} {n[1]} {self.ex(n[3], scope)})"
@@ -1024,6 +1073,10 @@ class Translator:
         cscope = Scope(None, "const")
         head, required = [], 0
         for p, default in params:
+            # gen~ in Live reads such a name as the built-in constant, not as the argument (measured)
+            if p in CONSTS or p == "samplerate" or re.fullmatch(r"(in|out)\d*", p):
+                raise GenError(f"line {line}: function '{name}': argument '{p}' has the name of a gen~ constant / input "
+                               "(gen~ uses the constant, not the argument): rename it")
             if default is None:
                 required += 1
             elif required != len(head):
