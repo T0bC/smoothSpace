@@ -59,16 +59,16 @@ def test_spec_is_refreshed_every_512_samples_not_in_between():
     assert second[:, 0].tolist() != np.array(first).reshape(B, 6)[:, 0].tolist()
 
 
-def test_gains_hold_the_final_reduction_per_band_and_empty_slots():
+def test_gains_hold_the_delayed_reduction_per_band_and_empty_slots():
     prm = Params(smooth=0.9, mix=1.2, max_cut=15.0)
-    L, Lsc = levels(12)
+    L, Lsc = levels(40)
     g = make()
     set_params(g, prm)
     bound(g)
     run_ticks(g, L, Lsc)
     ref = control_run(L, Lsc, Cfg(), prm)
     gains = np.array(g.buffer("gainsBuf"))
-    assert np.max(np.abs(gains[:B] - ref["r"][11])) < TOL
+    assert np.max(np.abs(gains[:B] - ref["r"][39 - 23])) < TOL         # Attack 5 ms: delay 23 ticks (test_smothe_gaindelay)
     assert np.abs(gains[:B]).max() > 1.0
     assert np.all(gains[B:] == 0.0) and np.all(np.array(g.data("gainsBuf", 1)) == 0.0)
 
