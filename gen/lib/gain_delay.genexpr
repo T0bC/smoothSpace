@@ -1,0 +1,19 @@
+// gain_delay.genexpr  --  gen~ part (functions only): number of control ticks the gain stream is delayed for the FFT apply stage
+//
+// WHAT   gdTicks(attMs, sr, n, vec, k, slots) = D / k rounded to whole ticks (half up, 0 .. slots - 1) with
+//        D = n / 2 - vec - LA samples, LA = min(Attack, 10 ms) in samples clamped to 0 .. n / 2 - vec (so 960 - LA at n 2048,
+//        vec 64; at 96 kHz Attack 10 ms is already the whole 960). Rounding to a whole tick of k samples moves the cut by at most
+//        k / 2 = 16 samples (0.33 ms at 48 kHz), far below the 43 ms window.
+// WHY    A pfft~ frame holding the input samples [s, s + n) reads the gain buffer the moment its newest vector arrives, which is
+//        s + n - vec - 1: the window centre lies n / 2 - vec earlier. The cut meant for the centre is the reduction the analysis
+//        finds LA after it (look-ahead, the analysis runs on the undelayed input), so the stream written to the buffer lags the
+//        analysis by n / 2 - vec - LA samples. NOT the full latency n - vec: that would apply the cut half a window late.
+// HOW IT IS USED  functions must come before every statement and declaration: gen/main.genexpr includes this file at its very
+//        top, with the line   // @include gen/lib/gain_delay.genexpr   and calls it once per control tick (gen/lib/publish.genexpr).
+
+// whole control ticks of delay for the gain stream (n = pfft~ size, vec = signal vector, k = tick length, slots = ring size)
+gdTicks(attMs, sr, n, vec, k, slots) {
+    half = n / 2 - vec;
+    la = clamp(min(attMs, 10) * 0.001 * sr, 0, half);
+    return clamp(floor((half - la) / k + 0.5), 0, slots - 1);
+}
