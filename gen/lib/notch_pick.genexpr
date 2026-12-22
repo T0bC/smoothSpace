@@ -1,0 +1,107 @@
+// notch_pick.genexpr  --  gen~ part: picks the strongest notch peaks and keeps each one in its slot (runs inside the control tick)
+//
+// WHAT   Per control tick, only while Param notchesOn > 0.5, after the per-band loop:
+//        1. pick: the 6 strongest local maxima of the notch reductions rnSt (strictly above the two bands left, at least the two
+//           bands right; ties: lower band first). Fractional index = band + parabola through Lf_(i-1), Lf_i, Lf_(i+1)
+//           (0.5 (a - c) / (a - 2 b + c), limited to +-0.5, 0 when the curvature is not negative). Depth = min(rn, Max Cut) * Mix.
+//        2. slot identity: tables slI (index) / slD (depth, 0 = unused) hold the 6 slots. A used slot takes the nearest new peak
+//           within 1.5 bands (not taken yet); slots without a match go to depth 0 (index kept); the peaks left over take the free
+//           slots in slot order.
+// WHY    A notch keeps its slot (index, depth) from tick to tick while its peak stays, so the notches do not jump between peaks.
+// HOW IT IS USED  NOT a standalone file: gen/lib/control.genexpr includes it inside its tick block after the per-band loop:
+//        // @include gen/lib/notch_pick.genexpr
+//        Needs in main.genexpr: nB, Params notchesOn maxCutDb mixAmt, Data rnSt lfD pkD pkI pkU pkA slI slD (size 6 for pk* / sl*).
+
+if (notchesOn > 0.5) {
+    for (i = 0; i < 6; i += 1) {
+        poke(pkD, 0, i);
+        poke(pkU, 0, i);
+        poke(pkA, 0, i);
+    }
+    // pick: sorted list of the 6 largest local maxima (insertion, strict > keeps the lower band first on ties)
+    for (i = 0; i < nB; i += 1) {
+        npV = peek(rnSt, i);
+        if (npV > 0) {
+            npL = max(peek(rnSt, i - 1), peek(rnSt, i - 2));
+            npR = max(peek(rnSt, i + 1), peek(rnSt, i + 2));
+            npW = peek(pkD, 5);
+            if (npV > npL && npV >= npR && npV > npW) {
+                npA = peek(lfD, max(i - 1, 0));
+                npB = peek(lfD, i);
+                npC = peek(lfD, min(i + 1, nB - 1));
+                npDen = npA - 2 * npB + npC;
+                npDl = 0;
+                if (npDen < -0.000000001) {
+                    npDl = clamp(0.5 * (npA - npC) / npDen, -0.5, 0.5);
+                }
+                npP = 5;
+                npGo = 1;
+                while (npGo > 0 && npP > 0) {
+                    npQ = peek(pkD, npP - 1);
+                    if (npV > npQ) {
+                        poke(pkD, npQ, npP);
+                        npQi = peek(pkI, npP - 1);
+                        poke(pkI, npQi, npP);
+                        npP -= 1;
+                    } else {
+                        npGo = 0;
+                    }
+                }
+                poke(pkD, npV, npP);
+                poke(pkI, i + npDl, npP);
+            }
+        }
+    }
+    // depth limit and Mix; the peaks with depth > 0 are a prefix of the sorted list
+    npN = 0;
+    for (i = 0; i < 6; i += 1) {
+        npDq = min(peek(pkD, i), maxCutDb) * mixAmt;
+        poke(pkD, npDq, i);
+        if (npDq > 0) {
+            npN = i + 1;
+        }
+    }
+    // slot identity: used slots take the nearest free peak within 1.5 bands
+    for (i = 0; i < 6; i += 1) {
+        npOd = peek(slD, i);
+        npOi = peek(slI, i);
+        poke(slD, 0, i);
+        if (npOd > 0 && npN > 0) {
+            npBest = -1;
+            npBd = 1.5;
+            for (j = 0; j < npN; j += 1) {
+                if (peek(pkU, j) == 0) {
+                    npDd = abs(peek(pkI, j) - npOi);
+                    if (npDd <= npBd) {
+                        npBest = j;
+                        npBd = npDd;
+                    }
+                }
+            }
+            if (npBest >= 0) {
+                poke(pkU, 1, npBest);
+                poke(pkA, 1, i);
+                npMi = peek(pkI, npBest);
+                npMd = peek(pkD, npBest);
+                poke(slI, npMi, i);
+                poke(slD, npMd, i);
+            }
+        }
+    }
+    // new peaks take the free slots in slot order
+    npFs = 0;
+    for (i = 0; i < npN; i += 1) {
+        if (peek(pkU, i) == 0) {
+            while (npFs < 6 && peek(pkA, npFs) > 0) {
+                npFs += 1;
+            }
+            if (npFs < 6) {
+                npMi = peek(pkI, i);
+                npMd = peek(pkD, i);
+                poke(slI, npMi, npFs);
+                poke(slD, npMd, npFs);
+                poke(pkA, 1, npFs);
+            }
+        }
+    }
+}
