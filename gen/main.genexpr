@@ -13,7 +13,9 @@
 //        Analysis + control: 60 log bands on the mid of in1 / in2 (and of the sidechain in3 / in4 while Space > 0
 //        or scAnalyse = 1), reference / knee / node weights / Smooth + Space reductions / attack-release / Mix / Range every
 //        32 samples (gen/lib/bands.genexpr, control.genexpr; functions in nodes / smooth / space.genexpr).
-//        Every control tick gainsBuf gets the final reductions; every 512 samples specBuf gets 6 fields per band (publish.genexpr).
+//        Every control tick gainsBuf gets the final reductions, delayed by the look-ahead rule of the FFT apply stage
+//        (gen/lib/gain_delay.genexpr: N / 2 - 64 - min(Attack, 10 ms) samples, in whole ticks); every 512 samples specBuf gets 6 fields
+//        per band (publish.genexpr). binmapBuf (per FFT bin: lower band index, fraction) is written once per sample rate (binmap.genexpr).
 // WHY    Smallest complete gen~ part: shows the declaration block, the buffer name binding and the poke style, and is
 //        the place to add DSP.
 // INPUTS  in1, in2 main audio left / right (plugin~ outlets 0 / 1); in3, in4 sidechain left / right (plugin~ outlets 2 / 3);
@@ -22,8 +24,9 @@
 // BUFFERS Buffer metaBuf is bound by the message "metaBuf <buffer name>" to gen~ inlet 1 (the patch sends
 //        "metaBuf ---meta" at loadbang, the same way as the buffer names of the first device built with this template).
 //        Buffer specBuf (360 frames x 1 ch) is bound by the message "specBuf <buffer name>", Buffer gainsBuf (66 frames x 2 ch)
-//        by "gainsBuf <buffer name>", both to gen~ inlet 1 (the patch sends "specBuf ---spec" and "gainsBuf ---gains" at loadbang,
-//        same as metaBuf). Layouts: gen/lib/publish.genexpr.
+//        by "gainsBuf <buffer name>", Buffer binmapBuf (1024 frames x 2 ch) by "binmapBuf <buffer name>", all to gen~ inlet 1 (the patch
+//        sends "specBuf ---spec", "gainsBuf ---gains" and "binmapBuf ---binmap" at loadbang, same as metaBuf).
+//        Layouts: gen/lib/publish.genexpr, gen/lib/binmap.genexpr.
 // HOW IT IS USED  tools/amxd.py pack pastes this file into the codebox at the line "// @include gen/main.genexpr".
 //        GenExpr rules that apply: declarations (Param / Buffer / History / Data / Delay) stay in THIS file, in one block
 //        at the top; part files under gen/lib contain code only and are pasted with an include line at the place where
@@ -35,6 +38,7 @@
 // @include gen/lib/nodes.genexpr
 // @include gen/lib/smooth.genexpr
 // @include gen/lib/space.genexpr
+// @include gen/lib/gain_delay.genexpr
 
 Param smoothAmt(0.5, min=-1, max=1);        // Smooth: > 0 cuts overshoots, < 0 boosts
 Param spreadOct(1, min=0.25, max=3);        // Spread: width of the reference smoothing (octaves)
@@ -60,6 +64,7 @@ Param n5On(0), n5Type(1), n5Freq(8000, min=20, max=20000), n5Amt(0, min=-1, max=
 Param n6On(1), n6Type(2), n6Freq(16000, min=20, max=20000), n6Amt(-1, min=-1, max=1), n6Width(1, min=0.25, max=4);
 Buffer specBuf;            // 60 bands x 6 fields, see gen/lib/publish.genexpr
 Buffer gainsBuf;           // 66 frames x 2 ch, see gen/lib/publish.genexpr
+Buffer binmapBuf;          // 1024 frames x 2 ch (lower band index, fraction per FFT bin), see gen/lib/binmap.genexpr
 // per-band tables (60 bands; sizes are the band count B)
 Data fcD(60);              // band centre frequencies
 Data bkB0(60);             // band-pass b0 (b = [b0 0 -b0])
@@ -88,6 +93,7 @@ Data lfD(60);              // band level smoothed over 50 ms (notch peaks)
 Data nhSh(60);             // sharpness per band, 0..1
 Data nhGn(60);             // notch width gain per band: 10 log10(band Hz / notch width), dB
 Data rnSt(60);             // notch reduction per band after attack / release
+Data gdRing(1920);         // ring of the last 32 ticks of final reductions (60 bands each), the gain stream delay
 Data pkD(6);               // picked peaks: depth
 Data pkI(6);               // picked peaks: fractional band index
 Data pkU(6);               // picked peak already given a slot
@@ -113,6 +119,7 @@ History sAtLast(-1);
 History sReLast(-1);
 History arSrLast(-1);
 History specCnt(0);        // control ticks since the last specBuf write
+History bmSr(-1);          // sample rate the binmap table was written for (-1 = not written yet)
 
 Param meterDecayMs(300);   // peak decay time constant in ms
 Buffer metaBuf;            // 16 frames x 1 ch, see the header
@@ -140,6 +147,10 @@ if (samplerate != mSrLast || meterDecayMs != mDecLast) {
 // analysis bank + control (audio is not touched)
 nB = 60;                   // band count
 kTick = 32;                // control interval in samples
+// FFT apply stage: ONE constant chain with the pfft~ box (pfft~ smothe_fft~ 2048 4) and latency.js (PFFT_N, SIGNAL_VECTOR, LAT_P):
+pfN = 2048;                // pfft~ frame size N
+pfVec = 64;                // signal vector inside a Live device: the pfft~ delay is N - 64 = 1984 = LAT_P, a frame reads the gains at its end
+gdSlots = 32;              // ring slots of the gain stream delay: more than N / 2 - 64 samples / kTick = 30 ticks
 thrDb = 1.5;               // knee threshold, dB
 topP = 0.8;                // soft peak-top sharpness, 1 / dB
 // @include gen/lib/bands.genexpr
