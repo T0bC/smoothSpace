@@ -170,3 +170,18 @@ def test_peaking_coeffs_bandwidth_is_octave_width_at_half_gain():
     db = 20 * np.log10(abs(h))
     half = f[db >= 6.0]
     assert np.log2(half[-1] / half[0]) == pytest.approx(1.0, abs=0.03)
+
+
+
+def test_space_release_default_is_100_ms_so_a_cut_recovers_within_a_short_phrase_gap():
+    """Space is lead-over-pad unmasking: after the lead stops, the pad must be back within ~300 ms."""
+    from smothe_dsp import Params
+    p = Params()
+    assert p.space_release_ms == 100.0
+    ticks_on, ticks_off = 200, int(0.3 * CFG.fs / CFG.K)
+    target = np.r_[np.full(ticks_on, 6.0), np.zeros(ticks_off)][:, None]
+    out = ar_filter(target, p.space_attack_ms, p.space_release_ms, CFG.K, CFG.fs)
+    assert out[ticks_on - 1, 0] == pytest.approx(6.0, abs=0.01)                  # cut fully engaged
+    expected_left = 6.0 * np.exp(-0.3 / (p.space_release_ms * 1e-3))              # one-pole decay over 300 ms
+    assert out[-1, 0] == pytest.approx(expected_left, rel=0.05)
+    assert out[-1, 0] < 0.3
