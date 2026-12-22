@@ -1,17 +1,19 @@
-// main.genexpr  --  smotheSpace gen~ entry (codebox body): pass-through, output path select, peak-hold meters
+// main.genexpr  --  smotheSpace gen~ entry (codebox body): analysis, control, Zero Latency bell cascade, output stage, peak-hold meters
 //
-// WHAT   Passes the main audio through unchanged (in1 / in2 -> out1 / out2) and measures four peak-hold levels:
+// WHAT   Takes the main audio (in1 / in2 -> out1 / out2) through the Zero Latency bell cascade (gen/lib/cascade.genexpr: audio unchanged
+//        while no band is cut) and measures four peak-hold levels:
 //        main L / R (in1 / in2) and sidechain L / R (in3 / in4). Every 256 samples they are written, linear, into
 //        the meta buffer (Buffer metaBuf):
 //          frame 0 main peak L   frame 1 main peak R   frame 2 sidechain peak L   frame 3 sidechain peak R
 //          frame 4 sample rate   frames 5..15 reserved
-//        Output path: Param procMode 0 (Zero Latency) = the gen~ path above, 1 (Precise) = the pfft~ audio coming in on
+//        Output path (gen/lib/out.genexpr): Param procMode 0 (Zero Latency) = the cascade output, 1 (Precise) = the pfft~ audio coming in on
 //        in5 / in6 (delayed by the pfft~; latency.js reports that delay to Live); a short one-pole crossfade avoids a click.
+//        Param deltaOn 1 outputs what the cascade removed (Zero Latency path only), Param outGainDb scales the output.
 //        TEMP CPU measuring: Param cpuTest 1 runs gen/lib/cpu_cascade.genexpr; its result reaches the outputs only
 //        multiplied by Param cscKill (0), so the compiler keeps the math.
 //        A peak is held until a higher one arrives and then decays exponentially (Param meterDecayMs = time constant).
 //        main_view.js reads the buffer and draws the bars.
-//        Analysis + control (audio unchanged): 60 log bands on the mid of in1 / in2 (and of the sidechain in3 / in4 while Space > 0
+//        Analysis + control: 60 log bands on the mid of in1 / in2 (and of the sidechain in3 / in4 while Space > 0
 //        or scAnalyse = 1), reference / knee / node weights / Smooth + Space reductions / attack-release / Mix / Range every
 //        32 samples (gen/lib/bands.genexpr, control.genexpr; functions in nodes / smooth / space.genexpr).
 //        Every control tick gainsBuf gets the final reductions; every 512 samples specBuf gets 6 fields per band (publish.genexpr).
@@ -104,6 +106,8 @@ History specCnt(0);        // control ticks since the last specBuf write
 Param meterDecayMs(300);   // peak decay time constant in ms
 Buffer metaBuf;            // 16 frames x 1 ch, see the header
 Param procMode(0);         // output path: 0 Zero Latency (gen~ path), 1 Precise (pfft~ audio, in5 / in6)
+Param outGainDb(0, min=-24, max=24);   // output gain in dB
+Param deltaOn(0, min=0, max=1);        // 1 = Zero Latency path outputs what the cascade removed (in - cascade)
 Param cpuTest(0);          // TEMP CPU measuring: 1 = run the biquad cascade
 Param cscKill(0);          // TEMP: always 0; multiplies the cascade result so it cannot be optimised away
 Data cscCoef(600);         // TEMP cascade coefficients (see gen/lib/cpu_cascade.genexpr)
@@ -112,6 +116,21 @@ History cscSrLast(-1);     // TEMP sample rate the cascade coefficients were com
 History cscSinkL(0);       // TEMP cascade results
 History cscSinkR(0);
 History procSm(0);         // smoothed procMode (0..1), crossfade between the two paths
+Data casH(7);              // bell deconvolution taps h_0..h_6 (symmetric 13-tap)
+Data casC(60);             // cos(w0) per band
+Data casAl(60);            // bell alpha per band
+Data casGl(60);            // bell gain the coefficients stand for, dB (0 = band off)
+Data casRl(60);            // reductions the bell gains were last computed from
+Data casCo(240);           // bell coefficients b0 a1 b2 a2 per band
+Data casZ(240);            // bell states z1 z2 left, z1 z2 right per band
+Data casIdx(60);           // active bell bands, ascending
+History casN(0);           // number of active bells
+History casTick(0);        // control tick the bells were last updated for
+History casSr(-1);         // sample rate cos / alpha were computed for
+History casStale(1);       // 1 = restart all bells (sample rate change, Precise mode)
+History outGLast(0);       // outGainDb the linear factor was computed for
+History outGTgt(1);        // linear output gain target
+History outGSm(1);         // smoothed linear output gain
 
 History mDecay(0.999);     // per-sample decay factor of the held peaks
 History mSrLast(-1);       // sample rate the decay factor was computed for (-1 = none yet)
@@ -138,15 +157,11 @@ kTick = 32;                // control interval in samples
 thrDb = 1.5;               // knee threshold, dB
 topP = 0.8;                // soft peak-top sharpness, 1 / dB
 // @include gen/lib/bands.genexpr
+// @include gen/lib/cascade.genexpr
 // @include gen/lib/control.genexpr
 
-// output path select: Zero Latency = pass-through of in1 / in2, Precise = pfft~ audio in5 / in6
-procSm = procSm + 0.002 * (procMode - procSm);
-if (abs(procMode - procSm) < 0.0001) {
-    procSm = procMode;
-}
-out1 = in1 * (1 - procSm) + in5 * procSm + cscSinkL * cscKill;
-out2 = in2 * (1 - procSm) + in6 * procSm + cscSinkR * cscKill;
+// output stage: path select (Zero Latency cascade / Precise pfft~ audio), Delta, output gain
+// @include gen/lib/out.genexpr
 
 // peak hold: a higher sample replaces the held value, otherwise it decays
 pkL = max(abs(in1), pkL * mDecay);
