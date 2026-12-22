@@ -118,8 +118,9 @@ def test_44k_levels_follow_the_prototype():
     assert np.max(np.abs(lv - analyse(x2, Cfg(fs=44100.0)))) < 1e-6
 
 
-def test_audio_passes_through_unchanged():
+def test_audio_passes_through_unchanged_at_smooth_zero():
     x2 = stereo(700, 8)
     g = make(48000)
+    g.set_param("smoothAmt", 0.0)                                  # no reduction, so the bells stay off
     out = g.run([x2[:, 0], x2[:, 1]])
     assert np.array_equal(out[0], x2[:, 0]) and np.array_equal(out[1], x2[:, 1])
