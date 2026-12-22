@@ -1,0 +1,20 @@
+// smooth.genexpr  --  gen~ part (functions only): knee and attack / release coefficient of the smoothing control
+//
+// WHAT   kneeDb(e, thr): soft threshold on the overshoot e (dB): 0 for e <= 0, quadratic e^2 / (4 thr) up to e = 2 thr, then
+//        e - thr (continuous in value and slope).
+//        arCoef(ms, fs, k): one-pole coefficient 1 - exp(-k / (fs * ms)) for a time constant of ms milliseconds that is
+//        stepped once every k samples.
+// WHY    Small pure functions keep the per-tick code readable and testable on their own.
+// HOW IT IS USED  functions must come before every statement and declaration: gen/main.genexpr includes this file at its very
+//        top, with the line   // @include gen/lib/smooth.genexpr
+
+// soft threshold: 0 at e <= 0, e^2 / (2 * 2 thr) up to e = 2 thr, e - thr above
+kneeDb(e, thr) {
+    k = 2 * thr;
+    return (e <= 0) ? 0 : ((e >= k) ? e - thr : e * e / (2 * max(k, 0.000000000001)));
+}
+
+// one-pole coefficient for time constant ms, updated every k samples at sample rate fs
+arCoef(ms, fs, k) {
+    return 1 - exp(-k / (fs * ms * 0.001));
+}
