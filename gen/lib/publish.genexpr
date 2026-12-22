@@ -1,0 +1,33 @@
+// publish.genexpr  --  gen~ part: writes the control results into the buffers specBuf and gainsBuf
+//
+// WHAT   Every control tick: gainsBuf (2 channels, 66 frames): channel 0 frames 0..59 = final reduction r_i (dB, positive = cut);
+//        frames 60..65 = the six notch slots as (channel 0 = fractional band index, channel 1 = depth dB), depth 0 = unused
+//        (no slot is filled yet, all zero).
+//        Every 16th tick (512 samples): specBuf (1 channel, 360 frames), frame i * 6 + field:
+//          0 L_i dB, 1 S_i dB (reference), 2 r_smooth_i dB, 3 r_space_i dB (both after attack / release, 0 outside Range),
+//          4 Lsc_i dB, 5 w_i (node weight).
+//        A buffer that is not bound yet (length 0) just ignores the writes.
+// WHY    The spectrum view reads specBuf, the pfft~ apply stage reads gainsBuf.
+// HOW IT IS USED  NOT a standalone file: gen/lib/control.genexpr includes it inside its tick block with
+//        // @include gen/lib/publish.genexpr   (so the loop variable names must not clash: all are local to their loops).
+//        Needs in main.genexpr: Buffer specBuf gainsBuf, History specCnt.
+
+for (i = 0; i < nB; i += 1) {
+    poke(gainsBuf, peek(rOut, i), i, 0);
+}
+for (i = 0; i < 6; i += 1) {
+    poke(gainsBuf, 0, nB + i, 0);
+    poke(gainsBuf, 0, nB + i, 1);
+}
+specCnt = specCnt + 1;
+if (specCnt >= 16) {
+    specCnt = 0;
+    for (i = 0; i < nB; i += 1) {
+        poke(specBuf, peek(lvl, i), i * 6);
+        poke(specBuf, peek(sRef, i), i * 6 + 1);
+        poke(specBuf, peek(rsSt, i), i * 6 + 2);
+        poke(specBuf, peek(rpSt, i), i * 6 + 3);
+        poke(specBuf, peek(lvlSc, i), i * 6 + 4);
+        poke(specBuf, peek(wnode, i), i * 6 + 5);
+    }
+}
