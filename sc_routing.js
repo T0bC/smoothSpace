@@ -233,7 +233,7 @@ function init() {
         io.audio = ain.length > AUDIO_SC_INDEX ? new LiveAPI("id " + ain[AUDIO_SC_INDEX]) : null;
         io.midi = mid.length > MIDI_INDEX ? new LiveAPI("id " + mid[MIDI_INDEX]) : null;
         if (!io.audio) log("no audio sidechain input (audio_inputs count " + ain.length + ")");
-        if (!io.midi) log("no MIDI input (midi_inputs count " + mid.length + ")");
+        // no MIDI input is the normal case for an audio effect: no Console line
         if (io.audio) observe(ain[AUDIO_SC_INDEX]);
         if (io.midi) observe(mid[MIDI_INDEX]);
         ready = true;
