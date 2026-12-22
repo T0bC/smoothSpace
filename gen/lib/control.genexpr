@@ -12,8 +12,11 @@
 //        5. each path through its own attack / release one-pole on dB (attack branch while |target| > |state|)
 //        6. r = clamp(rs + rp, -Max Boost, Max Cut) * Mix; bands whose centre is outside Range Low..High are skipped
 //           (no reference, no reduction, states 0, S = L) and give r = 0
-//        7. publish (gen/lib/publish.genexpr)
-//        Results stay in the Data tables sRef rsOpen rpOpen rsSt rpSt rOut (per band) and wnode (node weights).
+//        7. tracking notches (Param notchesOn): sharp peaks move from the band cut (x (1 - sharpness)) into up to 6 notch slots
+//           (gen/lib/notch.genexpr: smoothed levels + sharpness; per band the notch reduction through the same attack / release;
+//           gen/lib/notch_pick.genexpr: pick + slot tracking)
+//        8. publish (gen/lib/publish.genexpr)
+//        Results stay in the Data tables sRef rsOpen rpOpen rsSt rpSt rOut rnSt (per band) and wnode (node weights).
 // WHY    Control math only per tick, caches only when a Param changed: many instances run in one set.
 // HOW IT IS USED  NOT a standalone file: gen/main.genexpr includes it after gen/lib/bands.genexpr with
 //        // @include gen/lib/control.genexpr
@@ -139,6 +142,9 @@ if (kCnt >= kTick) {
         }
     }
 
+    // tracking notches: smoothed levels and sharpness
+    // @include gen/lib/notch.genexpr
+
     // per band: reference, reductions, attack / release, combine
     for (i = 0; i < nB; i += 1) {
         ctL = peek(lvl, i);
@@ -147,6 +153,7 @@ if (kCnt >= kTick) {
         ctRp = 0;
         ctOutS = 0;
         ctOutP = 0;
+        ctOutN = 0;
         ctR = 0;
         ctFc = peek(fcD, i);
         if (ctFc >= rangeLoHz && ctFc <= rangeHiHz) {
@@ -171,6 +178,19 @@ if (kCnt >= kTick) {
             ctK = kneeDb(ctE, thrDb);
             ctW = peek(wnode, i);
             ctRs = clamp(smoothAmt * ctW * ctK, -maxBoostDb, maxCutDb);
+            ctRn = 0;
+            if (notchesOn > 0.5) {
+                // sharp peak: the band keeps (1 - s) of its cut, the notch takes the rest at its own (narrower) width
+                ctShp = peek(nhSh, i);
+                if (ctRs > 0) {
+                    ctGn = peek(nhGn, i);
+                    ctKn = kneeDb(ctE + ctGn, thrDb);
+                    ctRn = clamp(smoothAmt * ctW * ctKn, 0, maxCutDb) * ctShp;
+                }
+                ctRs = ctRs * (1 - ctShp);
+                ctOutN = peek(rnSt, i);
+                ctOutN += ((ctRn > ctOutN) ? aaCo : arCo) * (ctRn - ctOutN);
+            }
             if (spaceAmt > 0) {
                 ctLs = peek(lvlSc, i);
                 ctSf = spaceF(ctLs, ctL);
@@ -188,7 +208,11 @@ if (kCnt >= kTick) {
         poke(rsSt, ctOutS, i);
         poke(rpSt, ctOutP, i);
         poke(rOut, ctR, i);
+        poke(rnSt, ctOutN, i);
     }
+
+    // tracking notches: pick the strongest peaks, keep their slots
+    // @include gen/lib/notch_pick.genexpr
 
     // @include gen/lib/publish.genexpr
 }
