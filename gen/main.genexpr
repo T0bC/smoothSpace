@@ -1,16 +1,20 @@
-// main.genexpr  --  smotheSpace gen~ entry (codebox body): pass-through + peak-hold meters
+// main.genexpr  --  smotheSpace gen~ entry (codebox body): pass-through, output path select, peak-hold meters
 //
 // WHAT   Passes the main audio through unchanged (in1 / in2 -> out1 / out2) and measures four peak-hold levels:
 //        main L / R (in1 / in2) and sidechain L / R (in3 / in4). Every 256 samples they are written, linear, into
 //        the meta buffer (Buffer metaBuf):
 //          frame 0 main peak L   frame 1 main peak R   frame 2 sidechain peak L   frame 3 sidechain peak R
 //          frame 4 sample rate   frames 5..15 reserved
+//        Output path: Param procMode 0 (Zero Latency) = the gen~ path above, 1 (Precise) = the pfft~ audio coming in on
+//        in5 / in6 (delayed by the pfft~; latency.js reports that delay to Live); a short one-pole crossfade avoids a click.
+//        TEMP CPU measuring: Param cpuTest 1 runs gen/lib/cpu_cascade.genexpr; its result reaches the outputs only
+//        multiplied by Param cscKill (0), so the compiler keeps the math.
 //        A peak is held until a higher one arrives and then decays exponentially (Param meterDecayMs = time constant).
 //        main_view.js reads the buffer and draws the bars.
 // WHY    Smallest complete gen~ part: shows the declaration block, the buffer name binding and the poke style, and is
 //        the place to add DSP.
-// INPUTS  in1, in2 main audio left / right (plugin~ outlets 0 / 1); in3, in4 sidechain left / right (plugin~ outlets 2 / 3).
-//        gen~ therefore has 4 inlets (inlet 1 also takes messages) and 2 outlets.
+// INPUTS  in1, in2 main audio left / right (plugin~ outlets 0 / 1); in3, in4 sidechain left / right (plugin~ outlets 2 / 3);
+//        in5, in6 pfft~ audio left / right (Precise path). gen~ therefore has 6 inlets (inlet 1 also takes messages) and 2 outlets.
 // OUTPUTS out1, out2 main audio left / right (-> plugout~)
 // BUFFERS Buffer metaBuf is bound by the message "metaBuf <buffer name>" to gen~ inlet 1 (the patch sends
 //        "metaBuf ---meta" at loadbang, the same way as the buffer names of the first device built with this template).
@@ -23,6 +27,15 @@
 
 Param meterDecayMs(300);   // peak decay time constant in ms
 Buffer metaBuf;            // 16 frames x 1 ch, see the header
+Param procMode(0);         // output path: 0 Zero Latency (gen~ path), 1 Precise (pfft~ audio, in5 / in6)
+Param cpuTest(0);          // TEMP CPU measuring: 1 = run the biquad cascade
+Param cscKill(0);          // TEMP: always 0; multiplies the cascade result so it cannot be optimised away
+Data cscCoef(600);         // TEMP cascade coefficients (see gen/lib/cpu_cascade.genexpr)
+Data cscSt(720);           // TEMP cascade filter states
+History cscSrLast(-1);     // TEMP sample rate the cascade coefficients were computed for
+History cscSinkL(0);       // TEMP cascade results
+History cscSinkR(0);
+History procSm(0);         // smoothed procMode (0..1), crossfade between the two paths
 
 History mDecay(0.999);     // per-sample decay factor of the held peaks
 History mSrLast(-1);       // sample rate the decay factor was computed for (-1 = none yet)
@@ -40,9 +53,16 @@ if (samplerate != mSrLast || meterDecayMs != mDecLast) {
     mDecLast = meterDecayMs;
 }
 
-// pass-through
-out1 = in1;
-out2 = in2;
+// TEMP CPU measuring load (runs only for cpuTest 1)
+// @include gen/lib/cpu_cascade.genexpr
+
+// output path select: Zero Latency = pass-through of in1 / in2, Precise = pfft~ audio in5 / in6
+procSm = procSm + 0.002 * (procMode - procSm);
+if (abs(procMode - procSm) < 0.0001) {
+    procSm = procMode;
+}
+out1 = in1 * (1 - procSm) + in5 * procSm + cscSinkL * cscKill;
+out2 = in2 * (1 - procSm) + in6 * procSm + cscSinkR * cscKill;
 
 // peak hold: a higher sample replaces the held value, otherwise it decays
 pkL = max(abs(in1), pkL * mDecay);
