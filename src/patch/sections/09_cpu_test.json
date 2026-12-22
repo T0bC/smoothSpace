@@ -1,0 +1,26 @@
+{
+  "boxes": [
+    {"box": {"hidden": 0, "id": "obj-86", "maxclass": "comment", "numinlets": 1, "numoutlets": 0, "patching_rect": [3500, 8, 560, 48], "text": "TEMP CPU TEST (remove before release): the CPU Test menu runs ONE extra load: Cascade (gen~ biquads, message cpuTest to gen~) or the pfft~ 4096 / 1024 boxes here (unmuted by latency.js). The pfft~ outputs go through *~ 0 into plugout~ so they are always part of the audio chain; audio stays the normal Mode path"}},
+    {"box": {"id": "obj-87", "maxclass": "live.menu", "numinlets": 1, "numoutlets": 3, "outlettype": ["", "", "float"], "parameter_enable": 1, "patching_rect": [3500, 80, 110.0, 15.0], "saved_attribute_attributes": {"valueof": {"parameter_longname": "CPU Test", "parameter_shortname": "CPU Test", "parameter_modmode": 0, "parameter_type": 2, "parameter_initial_enable": 1, "parameter_linknames": 1, "parameter_enum": ["Off", "Cascade", "FFT 2048", "FFT 4096", "FFT 4096+1024"], "parameter_mmax": 4, "parameter_initial": [0], "parameter_invisible": 0, "parameter_annotation_name": "CPU Test"}}, "varname": "cpuTestMenu", "presentation": 1, "presentation_rect": [440.0, 50.0, 100.0, 15.0], "annotation": "Temporary CPU measuring switch: runs one extra processing load at a time (biquad cascade or FFT sizes) without changing the audio. Off for normal use.", "hint": "Temporary CPU measuring switch: runs one extra processing load at a time (biquad cascade or FFT sizes) without changing the audio. Off for normal use.", "annotation_name": "CPU Test"}},
+    {"box": {"id": "obj-88", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [3500, 110, 100.0, 22.0], "text": "cpuTest $1"}},
+    {"box": {"id": "obj-89", "maxclass": "newobj", "numinlets": 2, "numoutlets": 2, "outlettype": ["signal", "signal"], "patching_rect": [3500, 220, 170, 22], "text": "pfft~ smothe_fft~ 4096 4"}},
+    {"box": {"id": "obj-90", "maxclass": "newobj", "numinlets": 2, "numoutlets": 2, "outlettype": ["signal", "signal"], "patching_rect": [3700, 220, 170, 22], "text": "pfft~ smothe_fft~ 1024 4"}},
+    {"box": {"id": "obj-91", "maxclass": "newobj", "numinlets": 2, "numoutlets": 1, "outlettype": ["signal"], "patching_rect": [3500, 260, 40.0, 22.0], "text": "*~ 0"}},
+    {"box": {"id": "obj-92", "maxclass": "newobj", "numinlets": 2, "numoutlets": 1, "outlettype": ["signal"], "patching_rect": [3550, 260, 40.0, 22.0], "text": "*~ 0"}},
+    {"box": {"id": "obj-93", "maxclass": "newobj", "numinlets": 2, "numoutlets": 1, "outlettype": ["signal"], "patching_rect": [3700, 260, 40.0, 22.0], "text": "*~ 0"}},
+    {"box": {"id": "obj-94", "maxclass": "newobj", "numinlets": 2, "numoutlets": 1, "outlettype": ["signal"], "patching_rect": [3750, 260, 40.0, 22.0], "text": "*~ 0"}}
+  ],
+  "lines": [
+    {"patchline": {"source": ["obj-87", 0], "destination": ["obj-88", 0]}},
+    {"patchline": {"source": ["obj-88", 0], "destination": ["obj-5", 0]}},
+    {"patchline": {"source": ["obj-88", 0], "destination": ["obj-83", 0]}},
+    {"patchline": {"source": ["obj-89", 0], "destination": ["obj-91", 0]}},
+    {"patchline": {"source": ["obj-89", 1], "destination": ["obj-92", 0]}},
+    {"patchline": {"source": ["obj-90", 0], "destination": ["obj-93", 0]}},
+    {"patchline": {"source": ["obj-90", 1], "destination": ["obj-94", 0]}},
+    {"patchline": {"source": ["obj-91", 0], "destination": ["obj-3", 0]}},
+    {"patchline": {"source": ["obj-92", 0], "destination": ["obj-3", 1]}},
+    {"patchline": {"source": ["obj-93", 0], "destination": ["obj-3", 0]}},
+    {"patchline": {"source": ["obj-94", 0], "destination": ["obj-3", 1]}}
+  ]
+}
