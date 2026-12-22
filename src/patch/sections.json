@@ -7,6 +7,6 @@
   "sidechain_routing": ["obj-30", "obj-31", "obj-35", "obj-32", "obj-33", "obj-34", "obj-37", "obj-38", "obj-36"],
   "about": ["obj-40", "obj-50", "obj-51", "obj-52", "obj-53", "obj-54", "obj-55", "obj-56", "obj-57", "obj-58", "obj-59"],
   "ui_dim": ["obj-60", "obj-70", "obj-71", "obj-77", "obj-78", "obj-79"],
-  "mode_latency": ["obj-80", "obj-81", "obj-82", "obj-83", "obj-84", "obj-85"],
+  "latency": ["obj-80", "obj-83", "obj-84", "obj-85"],
   "cpu_test": ["obj-86", "obj-87", "obj-88", "obj-89", "obj-90", "obj-91", "obj-92", "obj-93", "obj-94"]
 }
