@@ -1,0 +1,13 @@
+# Device repo ignore (installed by tools/new_device.py as .gitignore): docs stay private, README.md is public.
+*.md
+!README.md
+.DS_Store
+Backup/
+__pycache__/
+*.als
+.quarto/
+# local Live test project next to / inside the repo
+* Project/
+
+# docs = symlink to the private m4lDocs repo (../m4lDocs/smotheSpace)
+/docs
