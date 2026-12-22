@@ -1,16 +1,13 @@
-// main.genexpr  --  smotheSpace gen~ entry (codebox body): analysis, control, Zero Latency bell cascade, output stage, peak-hold meters
+// main.genexpr  --  smotheSpace gen~ entry (codebox body): analysis, control, output stage, peak-hold meters
 //
-// WHAT   Takes the main audio (in1 / in2 -> out1 / out2) through the Zero Latency bell cascade (gen/lib/cascade.genexpr: audio unchanged
-//        while no band is cut) and measures four peak-hold levels:
+// WHAT   Passes the pfft~ audio (in5 / in6, the FFT apply stage in the patch) to out1 / out2 times the output gain, and
+//        measures four peak-hold levels:
 //        main L / R (in1 / in2) and sidechain L / R (in3 / in4). Every 256 samples they are written, linear, into
 //        the meta buffer (Buffer metaBuf):
 //          frame 0 main peak L   frame 1 main peak R   frame 2 sidechain peak L   frame 3 sidechain peak R
-//          frame 4 sample rate   frames 5..15 reserved
-//        Output path (gen/lib/out.genexpr): Param procMode 0 (Zero Latency) = the cascade output, 1 (Precise) = the pfft~ audio coming in on
-//        in5 / in6 (delayed by the pfft~; latency.js reports that delay to Live); a short one-pole crossfade avoids a click.
-//        Param deltaOn 1 outputs what the cascade removed (Zero Latency path only), Param outGainDb scales the output.
-//        TEMP CPU measuring: Param cpuTest 1 runs gen/lib/cpu_cascade.genexpr; its result reaches the outputs only
-//        multiplied by Param cscKill (0), so the compiler keeps the math.
+//          frame 4 sample rate   frames 5..15 reserved (frame 8 = reported latency, written by latency.js)
+//        Output stage (gen/lib/out.genexpr): Param outGainDb scales the output (about 2 ms glide). The main audio in1 / in2 is
+//        analysed only; the pfft~ delays it by the reported latency (latency.js).
 //        A peak is held until a higher one arrives and then decays exponentially (Param meterDecayMs = time constant).
 //        main_view.js reads the buffer and draws the bars.
 //        Analysis + control: 60 log bands on the mid of in1 / in2 (and of the sidechain in3 / in4 while Space > 0
@@ -20,7 +17,7 @@
 // WHY    Smallest complete gen~ part: shows the declaration block, the buffer name binding and the poke style, and is
 //        the place to add DSP.
 // INPUTS  in1, in2 main audio left / right (plugin~ outlets 0 / 1); in3, in4 sidechain left / right (plugin~ outlets 2 / 3);
-//        in5, in6 pfft~ audio left / right (Precise path). gen~ therefore has 6 inlets (inlet 1 also takes messages) and 2 outlets.
+//        in5, in6 pfft~ audio left / right. gen~ therefore has 6 inlets (inlet 1 also takes messages) and 2 outlets.
 // OUTPUTS out1, out2 main audio left / right (-> plugout~)
 // BUFFERS Buffer metaBuf is bound by the message "metaBuf <buffer name>" to gen~ inlet 1 (the patch sends
 //        "metaBuf ---meta" at loadbang, the same way as the buffer names of the first device built with this template).
@@ -53,6 +50,7 @@ Param mixAmt(1, min=0, max=2);              // Mix (above 1 = exaggerate)
 Param rangeLoHz(20, min=20, max=20000);     // Range Low
 Param rangeHiHz(20000, min=20, max=20000);  // Range High
 Param scAnalyse(0, min=0, max=1);           // 1 = run the sidechain bank even while Space is 0 (display)
+Param notchesOn(1, min=0, max=1);           // 1 = tracking notches for sharp peaks (6 slots), 0 = bands only
 // nodes 1..6: On, Type (0 low shelf, 1 bell, 2 high shelf), Freq Hz, Amount -1..1, Width octaves
 Param n1On(1), n1Type(0), n1Freq(60, min=20, max=20000), n1Amt(-1, min=-1, max=1), n1Width(1, min=0.25, max=4);
 Param n2On(0), n2Type(1), n2Freq(200, min=20, max=20000), n2Amt(0, min=-1, max=1), n2Width(1, min=0.25, max=4);
@@ -86,6 +84,19 @@ Data rpOpen(60);           // r_space before attack / release
 Data rsSt(60);             // r_smooth after attack / release (state)
 Data rpSt(60);             // r_space after attack / release (state)
 Data rOut(60);             // final reduction per band (Mix, Range)
+Data lfD(60);              // band level smoothed over 50 ms (notch peaks)
+Data nhSh(60);             // sharpness per band, 0..1
+Data nhGn(60);             // notch width gain per band: 10 log10(band Hz / notch width), dB
+Data rnSt(60);             // notch reduction per band after attack / release
+Data pkD(6);               // picked peaks: depth
+Data pkI(6);               // picked peaks: fractional band index
+Data pkU(6);               // picked peak already given a slot
+Data pkA(6);               // slot already filled this tick
+Data slI(6);               // notch slots: fractional band index
+Data slD(6);               // notch slots: depth dB, 0 = unused
+History lfInit(0);         // 1 once lfD holds the first levels (0 while notches are off)
+History nhSr(-1);          // sample rate the notch tables were computed for
+History lfCo(0);           // one-pole coefficient of the 50 ms level smoothing per tick
 History initDone(0);       // 1 after the first-sample tables are built
 History srLast(-1);        // sample rate the band coefficients were computed for
 History kCnt(0);          // samples since the last control tick
@@ -105,29 +116,7 @@ History specCnt(0);        // control ticks since the last specBuf write
 
 Param meterDecayMs(300);   // peak decay time constant in ms
 Buffer metaBuf;            // 16 frames x 1 ch, see the header
-Param procMode(0);         // output path: 0 Zero Latency (gen~ path), 1 Precise (pfft~ audio, in5 / in6)
 Param outGainDb(0, min=-24, max=24);   // output gain in dB
-Param deltaOn(0, min=0, max=1);        // 1 = Zero Latency path outputs what the cascade removed (in - cascade)
-Param cpuTest(0);          // TEMP CPU measuring: 1 = run the biquad cascade
-Param cscKill(0);          // TEMP: always 0; multiplies the cascade result so it cannot be optimised away
-Data cscCoef(600);         // TEMP cascade coefficients (see gen/lib/cpu_cascade.genexpr)
-Data cscSt(720);           // TEMP cascade filter states
-History cscSrLast(-1);     // TEMP sample rate the cascade coefficients were computed for
-History cscSinkL(0);       // TEMP cascade results
-History cscSinkR(0);
-History procSm(0);         // smoothed procMode (0..1), crossfade between the two paths
-Data casH(7);              // bell deconvolution taps h_0..h_6 (symmetric 13-tap)
-Data casC(60);             // cos(w0) per band
-Data casAl(60);            // bell alpha per band
-Data casGl(60);            // bell gain the coefficients stand for, dB (0 = band off)
-Data casRl(60);            // reductions the bell gains were last computed from
-Data casCo(240);           // bell coefficients b0 a1 b2 a2 per band
-Data casZ(240);            // bell states z1 z2 left, z1 z2 right per band
-Data casIdx(60);           // active bell bands, ascending
-History casN(0);           // number of active bells
-History casTick(0);        // control tick the bells were last updated for
-History casSr(-1);         // sample rate cos / alpha were computed for
-History casStale(1);       // 1 = restart all bells (sample rate change, Precise mode)
 History outGLast(0);       // outGainDb the linear factor was computed for
 History outGTgt(1);        // linear output gain target
 History outGSm(1);         // smoothed linear output gain
@@ -148,19 +137,15 @@ if (samplerate != mSrLast || meterDecayMs != mDecLast) {
     mDecLast = meterDecayMs;
 }
 
-// TEMP CPU measuring load (runs only for cpuTest 1)
-// @include gen/lib/cpu_cascade.genexpr
-
 // analysis bank + control (audio is not touched)
 nB = 60;                   // band count
 kTick = 32;                // control interval in samples
 thrDb = 1.5;               // knee threshold, dB
 topP = 0.8;                // soft peak-top sharpness, 1 / dB
 // @include gen/lib/bands.genexpr
-// @include gen/lib/cascade.genexpr
 // @include gen/lib/control.genexpr
 
-// output stage: path select (Zero Latency cascade / Precise pfft~ audio), Delta, output gain
+// output stage: pfft~ audio times the output gain
 // @include gen/lib/out.genexpr
 
 // peak hold: a higher sample replaces the held value, otherwise it decays
