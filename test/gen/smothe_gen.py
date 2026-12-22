@@ -28,6 +28,7 @@ def set_params(g, prm):
     """Copy a prototype Params into the program's Params (the six node slots not in prm.nodes are switched off)."""
     for k, name in GLOBAL.items():
         g.set_param(name, getattr(prm, k))
+    g.set_param("notchesOn", 1 if prm.notches else 0)
     for n in range(6):
         node = prm.nodes[n] if n < len(prm.nodes) else None
         for suffix, val in (("On", 0 if node is None or not node.on else 1), ("Type", KIND[node.kind] if node else 1),
@@ -45,12 +46,13 @@ def hold_levels(g):
         ea[i] = 0.0
 
 
-def run_ticks(g, L, Lsc=None):
-    """Feed band levels (dB, shape (T, B)) one control tick each; returns the Data snapshots per tick (T, B)."""
+def run_ticks(g, L, Lsc=None, extra=()):
+    """Feed band levels (dB, shape (T, B)) one control tick each; returns the Data snapshots per tick (T, B);
+    `extra` = further Data names to snapshot."""
     hold_levels(g)
     L = np.asarray(L, float)
     Lsc = np.full_like(L, -120.0) if Lsc is None else np.asarray(Lsc, float)
-    names = ("lvl", "lvlSc", "sRef", "rsOpen", "rpOpen", "rsSt", "rpSt", "rOut", "wnode")
+    names = ("lvl", "lvlSc", "sRef", "rsOpen", "rpOpen", "rsSt", "rpSt", "rOut", "wnode") + tuple(extra)
     out = {n: [] for n in names}
     for t in range(len(L)):
         e, esc = g.data("bkE"), g.data("scE")
