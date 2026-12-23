@@ -1,21 +1,37 @@
 /*
- spectrum_view.js  --  spectrum and cut layers of the display
+ spectrum_view.js  --  spectrum outline, cut areas and sidechain of the display, one point per pixel column
 
- WHAT   create(layout, paths) -> { draw(g, W, H, reader, delta) } with, bottom to top: dashed violet sidechain
-        spectrum (routed only), grey output fill, Smooth cut hanging from the output line in the frequency hues,
-        boost (same hue, lighter, towards the input), violet Space cut below both, dotted input outline, soft white
-        smoothed line and the 10-stop hue output line. Delta shows only the cut colours and the output line.
-        Cut depth uses the px-per-dB of the levels, independent of the display offset.
- WHY    Colour appears only where the device works; each cut is one smooth path with a horizontal gradient that
-        carries one colour / alpha stop per band. These colours are data colours, not theme colours.
+ WHAT   create(layout) -> { layers(W, H, reader, fft, sampleRate, mode, outGainDb), draw(g, ...same), cutAt(x) }.
+        fft = converter of js/model/fft_columns.js (main / sc = dB per column, engine scale), reader =
+        js/model/spectrum_reader.js (reference S, Smooth cut and Space cut per bin of the 2048-point FFT, sidechain flag,
+        display offset off). layers() returns the y values per column and which layers exist; cutAt(x) = the total cut
+        in dB of column x as of the last layers() call.
+ VIEWS  viewMode(delta, viewOut): Delta wins over the output view.
+        normal  bottom to top: sidechain hanging from the top edge (faint violet), violet ducking curve (Space
+                reduction, dipping from the centre line, own dB scale: 12 dB = 2/3 of the amplitude), Smooth cut hanging from the input outline
+                in the frequency hues, violet Space cut below it, boost above the outline (hue, half alpha), thin white
+                reference line (only where there is signal), input outline (not filled). The far edge of the areas is the output level.
+        output  outline of input - reduction + output gain.
+        delta   outline of the removed signal: input + 20 log10|1 - 10^(-reduction / 20)| + output gain.
+ WHITE  The reference runs on where the track has nothing, so it is drawn by level: the quieter of the reference and the
+        input within 1/6 octave, against the loudest column: full down to -48 dB, gone from -60 dB; none at the engine's
+        floor. Ends fade over 12 columns.
+ WHY    Colour appears only where the device works; polylines and one path per layer keep many instances cheap. The
+        depth of a cut follows the bins; its opacity has one gradient stop per 1/6 octave. These colours are data colours, not theme colours.
 */
 
 "use strict";
 
 // frequency hues, 10 stops evenly spaced on the log axis 20 Hz .. 20 kHz
 var HUES = ["#ff4d5e", "#ff8a3d", "#ffc23d", "#b6f04a", "#3ee08f", "#2fd4c8", "#3cb8ff", "#5b7cff", "#9b6bff", "#d36bff"];
-var VIOLET = [200 / 255, 168 / 255, 1];
-var GREY = 154 / 255;
+var VIOLET = [185 / 255, 162 / 255, 230 / 255];     // #b9a2e6: Space cut and sidechain
+var FLOOR_DB = -120;
+var SC_FLOOR_DB = -78, SC_HEIGHT = 0.45;            // sidechain: -78 dB at the top, 0 dB at 45 % of the height
+var SEEN_DB = 0.05;                                 // shallower layers are not drawn
+var DUCK_FULL_DB = 18;                              // ducking curve: this depth reaches the lower amplitude end
+var WHITE_RANGE_DB = 60, WHITE_FADE_DB = 12;        // reference line: gone this far under the loudest column, fade width
+var WHITE_NEAR_OCT = 1 / 6, WHITE_TAPER = 12;       // signal "near" a column; columns of the fade at an end
+var ENGINE_FLOOR_DB = -119, SIGNAL_DB = -110;       // reference / input at or below = nothing there
 
 // hex(h): "#rrggbb" -> [r, g, b] 0..1
 function hex(h) {
@@ -33,143 +49,248 @@ function hueAt(t) {
 // cutAlpha(c): opacity of a cut of c dB
 function cutAlpha(c) { return Math.min(1, c / 0.6) * Math.max(0.25, Math.min(0.85, c / 9)); }
 
-// create(layout, paths): spectrum drawing with per-size caches
-function create(layout, paths) {
-    var B = layout.BANDS;
-    var xs = new Float64Array(B), yL = new Float64Array(B), yS = new Float64Array(B), yO = new Float64Array(B);
-    var yA = new Float64Array(B), yB = new Float64Array(B), al = new Float64Array(B);
-    var bandHue = [], cacheW = -1, hueGrad = null;
+// viewMode(delta, viewOut): "delta", "output" or "normal"
+function viewMode(delta, viewOut) { return delta ? "delta" : (viewOut ? "output" : "normal"); }
 
-    // prepare(g, W): band x positions, band hues and the output-line gradient for this width
-    function prepare(g, W) {
+// outputDb(inDb, redDb, gainDb): level after a reduction (negative = boost) and the output gain
+function outputDb(inDb, redDb, gainDb) { return inDb - redDb + gainDb; }
+
+// deltaDb(inDb, redDb, gainDb): level of the removed signal, input times |1 - gain of the reduction|
+function deltaDb(inDb, redDb, gainDb) {
+    var k = Math.abs(1 - Math.pow(10, -redDb / 20));
+    return k > 0 ? Math.max(FLOOR_DB, inDb + 20 * Math.log(k) / Math.LN10 + gainDb) : FLOOR_DB;
+}
+
+// sidechainY(db, H): y of a sidechain level, hanging from the top edge
+function sidechainY(db, H) { return Math.max(0, Math.min(1, 1 - db / SC_FLOOR_DB)) * SC_HEIGHT * H; }
+
+// duckY(db, H, layout): y of the ducking curve for a Space reduction, 0 dB on the centre line, 12 dB at 2/3
+function duckY(db, H, layout) { return layout.yOfAmount(-Math.max(0, Math.min(1, db / DUCK_FULL_DB)), H); }
+
+// create(layout): spectrum drawing with per-width caches (no allocation per frame)
+function create(layout) {
+    var B = layout.BANDS;
+    var bandX = new Float64Array(B), bandHue = [], cacheW = -1, hueGrad = null;
+    var band = null, sm = null, cp = null, red = null, ref = null, near = null, al = null;
+    var alSm = new Float64Array(B), alSp = new Float64Array(B), alBo = new Float64Array(B);
+    var L = {
+        x0: 0, x1: 0, whiteA: null, yLine: null, ySmooth: null, yOut: null, yBoost: null, yWhite: null, ySc: null, yDuck: null,
+        has: { smooth: false, space: false, boost: false, white: false, sidechain: false, duck: false }
+    };
+    var scBuf = null, white = null, duckBuf = null;
+
+    // prepare(W): column arrays and band positions for this width
+    function prepare(W) {
         if (W === cacheW) return;
         cacheW = W;
+        hueGrad = null;
+        band = new Int32Array(W);
+        sm = new Float64Array(W); cp = new Float64Array(W); red = new Float64Array(W);
+        ref = new Float64Array(W); near = new Float64Array(W); al = new Float64Array(W);
+        L.whiteA = al;
+        L.yLine = new Float64Array(W); L.ySmooth = new Float64Array(W); L.yOut = new Float64Array(W);
+        L.yBoost = new Float64Array(W); white = new Float64Array(W); scBuf = new Float64Array(W);
+        duckBuf = new Float64Array(W);
+        L.x0 = layout.PAD; L.x1 = W - layout.PAD;
+        for (var x = 0; x < W; x++) band[x] = layout.bandAtX(x, W);
         for (var i = 0; i < B; i++) {
-            xs[i] = layout.xOfHz(layout.bandHz(i), W);
+            bandX[i] = layout.xOfHz(layout.bandHz(i), W);
             bandHue[i] = hueAt(Math.log(layout.bandHz(i) / layout.F_MIN) / Math.log(layout.F_MAX / layout.F_MIN));
         }
-        hueGrad = g.pattern_create_linear(layout.xOfHz(layout.F_MIN, W), 0, layout.xOfHz(layout.F_MAX, W), 0);
-        for (i = 0; i < HUE_RGB.length; i++) {
-            hueGrad.add_color_stop_rgba(i / (HUE_RGB.length - 1), HUE_RGB[i][0], HUE_RGB[i][1], HUE_RGB[i][2], 0.9);
+    }
+
+    // whiteAlpha(main, W): opacity 0..1 of the reference line per column, from the reference in ref[]; true = any visible
+    function whiteAlpha(main, W) {
+        var x, k, any = false, top = FLOOR_DB, step = 1 / WHITE_TAPER;
+        var half = Math.max(1, Math.round(WHITE_NEAR_OCT * (L.x1 - L.x0) * Math.LN2 / Math.log(layout.F_MAX / layout.F_MIN)));
+        for (x = L.x0; x <= L.x1; x++) if (main[x] > top) top = main[x];
+        for (x = L.x0; x <= L.x1; x++) {
+            var n = FLOOR_DB, end = Math.min(L.x1, x + half);
+            for (k = Math.max(L.x0, x - half); k <= end; k++) if (main[k] > n) n = main[k];
+            near[x] = n;
+            al[x] = (n > SIGNAL_DB && ref[x] > ENGINE_FLOOR_DB) ?
+                Math.max(0, Math.min(1, (Math.min(n, ref[x]) - top + WHITE_RANGE_DB) / WHITE_FADE_DB)) : 0;
         }
+        for (x = L.x0 + 1; x <= L.x1; x++) if (al[x] > al[x - 1] + step) al[x] = al[x - 1] + step;
+        for (x = L.x1 - 1; x >= L.x0; x--) if (al[x] > al[x + 1] + step) al[x] = al[x + 1] + step;
+        for (x = L.x0; x <= L.x1; x++) if (al[x] > 0) any = true;
+        return any;
     }
 
-    // lineFull(g, W, y): path through all bands, extended flat to both edges
-    function lineFull(g, W, y) {
-        g.move_to(0, y[0]);
-        g.line_to(xs[0], y[0]);
-        paths.along(g, xs, y, B);
-        g.line_to(W, y[B - 1]);
+    // layers(...): y values of every column and the layers that exist in this view
+    function layers(W, H, r, fft, sampleRate, mode, outGainDb) {
+        prepare(W);
+        var normal = mode === "normal", sc = normal && r.sidechain, x, b, yMax = H + 4;
+        var maxSm = 0, maxSp = 0, maxBo = 0, maxDuck = 0, anyWhite = false;
+        var binHz = sampleRate / (2 * (r.sm.length - 1));
+        fft.dispToColumns(r.sm, binHz, sm, W, true);
+        fft.dispToColumns(r.sp, binHz, cp, W, true);
+        for (x = 0; x < W; x++) red[x] = sm[x] + cp[x];
+        if (normal) {
+            fft.dispToColumns(r.S, binHz, ref, W, false);
+            anyWhite = whiteAlpha(fft.main, W);
+        }
+        alSm.fill(0); alSp.fill(0); alBo.fill(0);
+
+        // yOf(db): level axis, held just below the display
+        function yOf(db) { return Math.min(yMax, layout.yOfDb(db, H, r.off)); }
+
+        for (x = L.x0; x <= L.x1; x++) {
+            var input = fft.main[x];
+            if (!normal) {
+                L.yLine[x] = yOf(mode === "output" ? outputDb(input, red[x], outGainDb) : deltaDb(input, red[x], outGainDb));
+                continue;
+            }
+            var cut = Math.max(red[x], 0), boost = Math.max(-red[x], 0);
+            var smooth = Math.min(cut, Math.max(sm[x], 0)), space = cut - smooth;
+            L.yLine[x] = yOf(input);
+            L.ySmooth[x] = yOf(input - smooth);
+            L.yOut[x] = yOf(input - cut);
+            L.yBoost[x] = yOf(input + boost);
+            white[x] = yOf(ref[x]);
+            duckBuf[x] = duckY(cp[x], H, layout);
+            if (cp[x] > maxDuck) maxDuck = cp[x];
+            b = band[x];
+            if (smooth > alSm[b]) alSm[b] = smooth;
+            if (space > alSp[b]) alSp[b] = space;
+            if (boost > alBo[b]) alBo[b] = boost;
+            if (smooth > maxSm) maxSm = smooth;
+            if (space > maxSp) maxSp = space;
+            if (boost > maxBo) maxBo = boost;
+            if (sc) scBuf[x] = sidechainY(fft.sc[x], H);
+        }
+        L.yWhite = normal ? white : null;
+        L.ySc = sc ? scBuf : null;
+        L.has.smooth = maxSm >= SEEN_DB;
+        L.has.space = maxSp >= SEEN_DB;
+        L.has.boost = maxBo >= SEEN_DB;
+        L.has.white = anyWhite;
+        L.has.sidechain = sc;
+        L.has.duck = maxDuck >= SEEN_DB;
+        L.yDuck = L.has.duck ? duckBuf : null;
+        for (b = 0; b < B; b++) {                    // depth per band -> opacity per gradient stop
+            alSm[b] = cutAlpha(alSm[b]);
+            alSp[b] = cutAlpha(alSp[b]);
+            alBo[b] = 0.5 * cutAlpha(alBo[b]);
+        }
+        return L;
     }
 
-    // fillShape(g, W, top, bottom, rgb): area between two band curves, one gradient with alpha per band (al);
+    // line(g, ys): polyline through the columns
+    function line(g, ys) {
+        g.move_to(L.x0, ys[L.x0]);
+        for (var x = L.x0 + 1; x <= L.x1; x++) g.line_to(x, ys[x]);
+    }
+
+    // area(g, W, top, bottom, al, rgb): area between two column curves, one gradient with alpha per band;
     // rgb = fixed colour, null = the band hue
-    function fillShape(g, W, top, bottom, rgb) {
-        var p = g.pattern_create_linear(0, 0, W, 0), c = rgb || bandHue[0], i;
+    function area(g, W, top, bottom, al, rgb) {
+        var p = g.pattern_create_linear(0, 0, W, 0), c = rgb || bandHue[0], i, x;
         p.add_color_stop_rgba(0, c[0], c[1], c[2], al[0]);
         for (i = 0; i < B; i++) {
             c = rgb || bandHue[i];
-            p.add_color_stop_rgba(xs[i] / W, c[0], c[1], c[2], al[i]);
+            p.add_color_stop_rgba(bandX[i] / W, c[0], c[1], c[2], al[i]);
         }
         p.add_color_stop_rgba(1, c[0], c[1], c[2], al[B - 1]);
-        g.move_to(xs[0], top[0]);
-        paths.along(g, xs, top, B);
-        paths.back(g, xs, bottom, B);
+        line(g, top);
+        for (x = L.x1; x >= L.x0; x--) g.line_to(x, bottom[x]);
         g.close_path();
         g.set_source(p);
         g.fill();
     }
 
-    // sidechain(g, H, r): dashed violet line where the sidechain is above -78 dB
-    function sidechain(g, H, r) {
-        var on = false;
-        g.save();
-        g.set_source_rgba(VIOLET[0], VIOLET[1], VIOLET[2], 0.4);
+    // whiteLine(g, W): the reference line; columns without signal are left out, the fade sits in the stroke paint
+    function whiteLine(g, W) {
+        var ys = L.yWhite, x, on = false, solid = true;
+        for (x = L.x0; x <= L.x1; x++) if (al[x] < 1) { solid = false; break; }
+        if (solid) {
+            line(g, ys);
+            g.set_source_rgba(1, 1, 1, 0.4);
+        } else {
+            var grad = g.pattern_create_linear(0, 0, W, 0);
+            for (x = L.x0; x <= L.x1; x++) {
+                if (x === L.x0 || x === L.x1 || al[x] !== al[x - 1] || al[x] !== al[x + 1]) grad.add_color_stop_rgba(x / W, 1, 1, 1, 0.4 * al[x]);
+                if (al[x] > 0 || (x > L.x0 && al[x - 1] > 0) || (x < L.x1 && al[x + 1] > 0)) {
+                    if (on) g.line_to(x, ys[x]); else g.move_to(x, ys[x]);
+                    on = true;
+                } else on = false;
+            }
+            g.set_source(grad);
+        }
         g.set_line_width(1);
-        g.set_dash(2, 2);
-        for (var i = 0; i < B; i++) {
-            if (r.Lsc[i] > -78) {
-                var y = layout.yOfDb(r.Lsc[i], H, r.off);
-                if (on) g.line_to(xs[i], y); else g.move_to(xs[i], y);
+        g.stroke();
+    }
+
+    // sidechain(g): light violet fill from the top edge and an outline where there is signal
+    function sidechain(g) {
+        var ys = L.ySc, x, on = false;
+        g.move_to(L.x0, 0);
+        for (x = L.x0; x <= L.x1; x++) g.line_to(x, ys[x]);
+        g.line_to(L.x1, 0);
+        g.close_path();
+        g.set_source_rgba(VIOLET[0], VIOLET[1], VIOLET[2], 0.10);
+        g.fill();
+        for (x = L.x0; x <= L.x1; x++) {
+            if (ys[x] > 0) {
+                if (on) g.line_to(x, ys[x]); else g.move_to(x, ys[x]);
                 on = true;
             } else on = false;
         }
+        g.set_source_rgba(VIOLET[0], VIOLET[1], VIOLET[2], 0.45);
+        g.set_line_width(1);
         g.stroke();
-        g.restore();
     }
 
-    // draw(g, W, H, reader, delta): all spectrum and cut layers
-    function draw(g, W, H, r, delta) {
-        var i, minY = H, pxdb = layout.pxPerDb(H);
-        prepare(g, W);
-        for (i = 0; i < B; i++) {
-            yL[i] = layout.yOfDb(r.L[i], H, r.off);
-            yS[i] = layout.yOfDb(r.S[i], H, r.off);
-            yO[i] = layout.yOfDb(r.outDb[i], H, r.off);
-            if (yO[i] < minY) minY = yO[i];
+    // ducking(g, H): violet area from the centre line down to the curve, outline only where something is reduced
+    function ducking(g, H) {
+        var ys = L.yDuck, y0 = duckY(0, H, layout), seen = duckY(SEEN_DB, H, layout), x, on = false;
+        g.move_to(L.x0, y0);
+        for (x = L.x0; x <= L.x1; x++) g.line_to(x, ys[x]);
+        g.line_to(L.x1, y0);
+        g.close_path();
+        g.set_source_rgba(VIOLET[0], VIOLET[1], VIOLET[2], 0.35);
+        g.fill();
+        for (x = L.x0; x <= L.x1; x++) {
+            if (ys[x] >= seen) {
+                if (on) g.line_to(x, ys[x]); else g.move_to(x, ys[x]);
+                on = true;
+            } else on = false;
         }
-        if (r.sidechain) sidechain(g, H, r);
-        if (!delta) {
-            var v = g.pattern_create_linear(0, minY, 0, H);
-            v.add_color_stop_rgba(0, GREY, GREY, GREY, 0.14);
-            v.add_color_stop_rgba(1, GREY, GREY, GREY, 0.03);
-            g.move_to(0, H);
-            g.line_to(0, yO[0]);
-            g.line_to(xs[0], yO[0]);
-            paths.along(g, xs, yO, B);
-            g.line_to(W, yO[B - 1]);
-            g.line_to(W, H);
-            g.close_path();
-            g.set_source(v);
-            g.fill();
-        }
-        if (r.anyS) {
-            for (i = 0; i < B; i++) { al[i] = cutAlpha(r.cs[i]); yB[i] = yO[i] + r.cs[i] * pxdb; }
-            fillShape(g, W, yO, yB, null);
-        }
-        if (r.anyB) {
-            for (i = 0; i < B; i++) { al[i] = 0.5 * cutAlpha(r.bs[i]); yB[i] = yO[i] + r.bs[i] * pxdb; }
-            fillShape(g, W, yO, yB, null);
-        }
-        if (r.anyP) {
-            for (i = 0; i < B; i++) {
-                al[i] = cutAlpha(r.cp[i]);
-                yA[i] = yO[i] + (r.cs[i] + r.bs[i]) * pxdb;
-                yB[i] = yA[i] + r.cp[i] * pxdb;
+        g.set_source_rgba(VIOLET[0], VIOLET[1], VIOLET[2], 0.95);
+        g.set_line_width(1.5);
+        g.stroke();
+    }
+
+    // draw(g, W, H, ...): all layers of the view
+    function draw(g, W, H, r, fft, sampleRate, mode, outGainDb) {
+        layers(W, H, r, fft, sampleRate, mode, outGainDb);
+        g.set_line_join("round");
+        g.set_line_cap("round");
+        if (L.has.sidechain) sidechain(g);
+        if (L.has.duck) ducking(g, H);
+        if (L.has.smooth) area(g, W, L.yLine, L.ySmooth, alSm, null);
+        if (L.has.space) area(g, W, L.ySmooth, L.yOut, alSp, VIOLET);
+        if (L.has.boost) area(g, W, L.yBoost, L.yLine, alBo, null);
+        if (L.has.white) whiteLine(g, W);
+        if (!hueGrad) {
+            hueGrad = g.pattern_create_linear(layout.xOfHz(layout.F_MIN, W), 0, layout.xOfHz(layout.F_MAX, W), 0);
+            for (var i = 0; i < HUE_RGB.length; i++) {
+                hueGrad.add_color_stop_rgba(i / (HUE_RGB.length - 1), HUE_RGB[i][0], HUE_RGB[i][1], HUE_RGB[i][2], 0.9);
             }
-            fillShape(g, W, yA, yB, VIOLET);
         }
-        if (!delta) {
-            g.save();
-            g.set_source_rgba(0.741, 0.741, 0.741, 0.35);                  // #bdbdbd
-            g.set_line_width(1);
-            g.set_dash(1, 2);
-            lineFull(g, W, yL);
-            g.stroke();
-            g.restore();
-            g.set_line_join("round");
-            g.set_line_cap("round");
-            g.move_to(xs[0], yS[0]);
-            paths.along(g, xs, yS, B);
-            g.set_source_rgba(1, 1, 1, 0.12);
-            g.set_line_width(4);
-            g.stroke();
-            g.move_to(xs[0], yS[0]);
-            paths.along(g, xs, yS, B);
-            g.set_source_rgba(1, 1, 1, 0.45);
-            g.set_line_width(2.2);
-            g.stroke();
-        }
+        line(g, L.yLine);
         g.set_source(hueGrad);
         g.set_line_width(1.3);
-        lineFull(g, W, yO);
         g.stroke();
         g.set_line_width(1);
     }
 
-    return { draw: draw };
+    // cutAt(x): total cut of column x in dB (negative = boost), 0 before the first layers()
+    function cutAt(x) { return red ? red[Math.max(0, Math.min(red.length - 1, Math.round(x)))] : 0; }
+
+    return { layers: layers, draw: draw, cutAt: cutAt };
 }
 
 if (typeof module !== "undefined") {
-    module.exports = { create: create };
+    module.exports = { create: create, viewMode: viewMode, outputDb: outputDb, deltaDb: deltaDb, sidechainY: sidechainY, duckY: duckY };
 }
