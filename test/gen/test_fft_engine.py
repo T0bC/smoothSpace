@@ -1,0 +1,235 @@
+"""gen/fft_engine.genexpr (per-bin Smooth and Space inside pfft~) on real STFT frames.
+Expected values: the Python study model (smothe_bincurve, smothe_real.space_bins; one frame later, the engine applies
+the previous frame's tables) and formulas derived by hand (time constants, node weights, limits)."""
+import numpy as np
+import pytest
+
+from fft_engine_gen import BINS, N, Engine, run, spectra, bc
+import smothe_dsp as sd
+import smothe_real as real
+
+FS = 48000.0
+DF = FS / N
+IN = slice(1, 854)                       # bins inside the default Range 20 Hz .. 20 kHz
+TOL_DB = 0.02                            # engine against the model, dB
+
+
+def tones(n, *parts, floor=1e-4, seed=1, sr=FS):
+    """Stereo: sines (Hz, amplitude) on a faint noise floor."""
+    t = np.arange(n) / sr
+    m = sum(a * np.sin(2 * np.pi * f * t) for f, a in parts)
+    return m[:, None] + floor * np.random.default_rng(seed).standard_normal((n, 2))
+
+
+def pad(n):
+    """Harmonic pad: 220 Hz saw-like partials."""
+    return tones(n, *[(220.0 * h, 0.2 / h) for h in range(1, 30)], floor=2e-3)
+
+
+def resonance(n):
+    rng = np.random.default_rng(5)
+    x = 0.02 * rng.standard_normal((n, 2))
+    return x + 0.25 * np.sin(2 * np.pi * 1000.0 * np.arange(n) / FS)[:, None]
+
+
+def bins_of(hz, sr=FS):
+    return int(round(hz * N / sr))
+
+
+NEUTRAL = dict(smoothAmt=0, spaceAmt=0)
+NO_NODES = dict(n1On=0, n6On=0)          # the two default shelves (the model has no nodes)
+
+
+@pytest.mark.parametrize("params", [NEUTRAL, dict(smoothAmt=1, spaceAmt=1, mixAmt=0)])
+def test_neutral_settings_pass_frames_bit_exact(params):
+    r = run(resonance(3072), sc=pad(3072), **params)
+    assert np.array_equal(r["outL"], r["inL"]) and np.array_equal(r["outR"], r["inR"])
+    assert np.abs(r["inL"]).max() > 1.0
+
+
+def test_digital_silence_is_not_cut():
+    r = run(np.zeros((3072, 2)), sc=np.zeros((3072, 2)), smoothAmt=1, spaceAmt=1)
+    assert np.all(r["rs"] == 0.0) and np.all(r["rp"] == 0.0) and np.all(r["outL"] == 0.0)
+
+
+def test_nothing_leaks_nan_on_tiny_and_huge_input():
+    x = np.concatenate([1e-30 * np.ones((2048, 2)), 100.0 * np.ones((2048, 2)), np.zeros((2048, 2))])
+    r = run(x, sc=x, smoothAmt=1, spaceAmt=1)
+    for k in ("outL", "outR", "S", "rs", "rp"):
+        assert np.all(np.isfinite(r[k]))
+    assert r["S"].max() > 0.0
+
+
+@pytest.mark.parametrize("name,sig,params,model", [
+    ("pad", pad, dict(smoothAmt=1), dict()),
+    ("resonance", resonance, dict(smoothAmt=1), dict()),
+    ("wide", resonance, dict(smoothAmt=0.6, spreadOct=2.0, focusAmt=1.0), dict(smooth=0.6, spread=2.0, focus=1.0)),
+    ("boost", pad, dict(smoothAmt=-0.7, focusAmt=0.0), dict(smooth=-0.7, focus=0.0)),
+])
+def test_smooth_matches_model(name, sig, params, model):
+    x = sig(6144)
+    r = run(x, **params, **NO_NODES)
+    ref = bc.run(x, offset_db=1.0, lag=1, **model)
+    assert np.max(np.abs(r["S"][2:, IN] - ref["S"][1:-1, IN])) < TOL_DB
+    assert np.max(np.abs(r["rs"][:, IN] - ref["r"][:, IN])) < TOL_DB
+    assert np.abs(ref["r"][:, IN]).max() > 1.0
+    gain = 10 ** (-r["rs"][-1, IN] / 20)
+    assert np.allclose(r["outL"][-1, IN], r["inL"][-1, IN] * gain, rtol=1e-9)
+    assert np.allclose(r["outR"][-1, IN], r["inR"][-1, IN] * gain, rtol=1e-9)
+
+
+def test_upper_half_of_the_spectrum_mirrors_the_lower_gains():
+    r = run(resonance(4096), smoothAmt=1)
+    g = r["outL"][-1] / r["inL"][-1]
+    assert np.allclose(g[1025:], g[1:1024][::-1], rtol=1e-9) and g.real.min() < 0.5
+
+
+def test_reference_has_no_dip_at_a_peak():
+    r = run(resonance(6144), smoothAmt=1)
+    S, p = r["S"][-1], bins_of(1000)
+    assert S[p] >= S[bins_of(1000 / 2 ** (1 / 3))] and S[p] >= S[bins_of(1000 * 2 ** (1 / 3))]
+    assert np.all(S[p - 2:p + 3] > S[p] - 0.5)
+
+
+@pytest.mark.parametrize("sc", [
+    lambda n: tones(n, (200.0, 0.3), (800.0, 0.2), floor=1e-5),
+    lambda n: tones(n, (65.0, 0.4), (130.0, 0.2), (195.0, 0.15), (260.0, 0.05), floor=1e-4),
+])
+def test_space_matches_model(sc):
+    x, s = pad(6144), sc(6144)
+    r = run(x, sc=s, smoothAmt=0, spaceAmt=1)
+    ref = real.space_bins(s, x, space=1.0, max_cut=12.0)
+    assert np.max(np.abs(r["rp"][1:, IN] - ref[:-1, IN])) < TOL_DB
+    assert np.all(r["rp"][0] == 0.0) and ref[:, IN].max() > 8.0
+
+
+def test_space_cuts_only_near_the_prominent_sidechain_frequencies():
+    r = run(pad(8192), sc=tones(8192, (200.0, 0.3), (1600.0, 0.3), (6000.0, 0.01), floor=1e-5),
+            smoothAmt=0, spaceAmt=1, spaceAttackMs=0.5, spaceReleaseMs=10)
+    rp = r["rp"][15]                                      # last frame that lies wholly inside the signal
+    assert rp[bins_of(200)] > 11.0 and rp[bins_of(1600)] > 11.0
+    for hz in (100, 500, 800, 3200, 6000, 10000):          # 6 kHz is 30 dB under the sidechain maximum
+        assert rp[bins_of(hz)] == 0.0, hz
+
+
+def test_space_needs_an_audible_sidechain():
+    r = run(pad(6144), sc=tones(6144, (200.0, 1e-4), floor=1e-7), smoothAmt=0, spaceAmt=1)   # -80 dB
+    assert np.all(r["rp"] == 0.0)
+
+
+def test_total_cut_never_exceeds_max_cut():
+    sig = resonance(8192)
+    kw = dict(maxCutDb=6.0, attackMs=0.5, spaceAttackMs=0.5)
+    alone_s = run(sig, smoothAmt=1, **kw)["rs"][-1][bins_of(1000)]
+    alone_p = run(sig, sc=sig, smoothAmt=0, spaceAmt=1, **kw)["rp"][-1][bins_of(1000)]
+    r = run(sig, sc=sig, smoothAmt=1, spaceAmt=1, **kw)
+    total = r["rs"] + r["rp"]
+    assert alone_s + alone_p > 9.0
+    assert total.max() <= 6.0 + 1e-9 and total[-1, bins_of(1000)] > 5.99
+    ratio = np.abs(r["outL"][:, IN]) / np.abs(r["inL"][:, IN])
+    assert ratio.min() >= 10 ** (-6.0 / 20) - 1e-9
+
+
+def test_delta_outputs_what_is_removed():
+    x, s = resonance(4096), tones(4096, (400.0, 0.3))
+    a = run(x, sc=s, smoothAmt=1, spaceAmt=1)
+    d = run(x, sc=s, smoothAmt=1, spaceAmt=1, deltaOn=1)
+    assert np.allclose(d["outL"], a["inL"] - a["outL"], atol=1e-9)
+    assert np.allclose(d["outR"], a["inR"] - a["outR"], atol=1e-9)
+    assert np.abs(d["outL"]).max() > 1.0
+
+
+@pytest.mark.parametrize("sr", [44100, 48000, 96000])
+def test_attack_and_release_per_hop_at_each_sample_rate(sr):
+    f0 = 43 * sr / N
+    main = tones(N, (f0, 0.3), floor=1e-3, sr=sr)
+    L, R = (a[-1] for a in spectra(main))
+    quiet = np.zeros(N, complex)
+    e = Engine(sr, smoothAmt=0, spaceAmt=1, maxCutDb=12, spaceAttackMs=40, spaceReleaseMs=200)
+    e.frame(L, R, quiet)
+    e.frame(L, R, L)                                  # sidechain on: analysed, applied from the next frame
+    got = [e.frame(L, R, L)[2][2][43] for _ in range(4)]
+    a = np.exp(-512 / (sr * 0.040))
+    assert np.allclose(got, [12 * (1 - a ** n) for n in range(1, 5)], atol=1e-6)
+    e.frame(L, R, quiet)                              # still the loud table, one more attack step
+    held = 12 * (1 - a ** 5)
+    got = [e.frame(L, R, quiet)[2][2][43] for _ in range(3)]
+    rel = np.exp(-512 / (sr * 0.200))
+    assert np.allclose(got, [held * rel ** n for n in range(1, 4)], atol=1e-6)
+
+
+def test_release_ends_in_exact_unity():
+    e = Engine(smoothAmt=1, releaseMs=10)
+    L, R = (a[-1] for a in spectra(resonance(4096)))
+    for _ in range(4):
+        e.frame(L, R, 0 * L)
+    e.set(smoothAmt=0)
+    for _ in range(14):
+        a, b, d = e.frame(L, R, 0 * L)
+    assert np.all(d[1] == 0.0) and np.array_equal(a, L) and np.array_equal(b, R)
+
+
+def steady(e, L, R, n=12):
+    for _ in range(n):
+        d = e.frame(L, R, 0 * L)[2]
+    return d
+
+
+def test_node_weights_scale_the_smooth_cut():
+    x = resonance(4096)
+    L, R = (a[7] for a in spectra(x))                     # a frame wholly inside the signal
+    lv = bc.levels_db(np.abs(np.fft.rfft(0.5 * (bc.frames(x[:, 0])[7] + bc.frames(x[:, 1])[7]) * bc.window(N))) ** 2, N)
+    S = bc.to_bins(bc.reference(bc.env_grid(lv), 1.0, 0.5, 3.0)) - 1.0
+    e = Engine(smoothAmt=0.5, attackMs=0.5, releaseMs=10, n1On=0, n6On=0)
+    steady(e, L, R)
+    e.set(n3On=1, n3Type=1, n3Freq=1000, n3Amt=-0.75, n3Width=2.0, n5On=1, n5Type=2, n5Freq=3000, n5Amt=0.5, n5Width=1.0)
+    got = steady(e, L, R)[1]
+    f = np.arange(BINS) * DF
+    nodes = [sd.Node(True, "bell", 1000.0, -0.75, 2.0), sd.Node(True, "high", 3000.0, 0.5, 1.0)]
+    raw = np.clip(0.5 * sd.node_weights(nodes, np.maximum(f, 1e-3)) * sd.knee(lv - S, 1.5), -6, 12)
+    a = np.pad(np.abs(raw), 1)
+    want = np.maximum(np.maximum(a[:-2], a[1:-1]), a[2:])
+    assert np.max(np.abs(got[IN] - want[IN])) < TOL_DB
+    assert want[bins_of(1000)] > 1.0
+
+
+@pytest.mark.parametrize("sr", [44100, 48000, 96000])
+def test_range_limits_cuts_to_the_bin_frequencies(sr):
+    x = resonance(4096)
+    r = run(x, sc=x, sr=sr, smoothAmt=1, spaceAmt=1, rangeLoHz=800, rangeHiHz=5000)
+    f = np.arange(BINS) * sr / N
+    out = (f < 800) | (f > 5000)
+    total = r["rs"][-1] + r["rp"][-1]
+    assert np.all(total[out] == 0.0) and total[~out].max() > 3.0
+    assert np.array_equal(r["outL"][-1, :BINS][out], r["inL"][-1, :BINS][out])
+
+
+@pytest.mark.parametrize("sr", [44100, 96000])
+def test_reference_grid_follows_the_sample_rate(sr):
+    """A flat spectrum gives a flat reference 1 dB under the level (soft top and mean agree) at every rate."""
+    L = np.full(N, 512.0 * 0.1, complex)              # every bin -20 dB re full-scale sine (detail = power)
+    e = Engine(sr, smoothAmt=1, **NO_NODES)
+    d = steady(e, L, L)
+    want = 10 * np.log10((0.1 * 512) ** 2 / (0.625 * 512 ** 2))
+    f = np.arange(BINS) * sr / N
+    seen = (f >= 20) & (f <= 20000)                       # the default Range
+    assert np.allclose(d[0][seen], want - 1.0, atol=1e-6)
+    assert np.allclose(d[1][seen], sd.knee(1.0, 1.5), atol=1e-6) and np.all(d[1][f > 20000] == 0.0)
+
+
+@pytest.mark.parametrize("change", ["rate", "spread"])
+def test_a_change_while_running_rebuilds_the_tables(change):
+    """After a new sample rate / Spread the engine settles where a fresh engine with that setting settles."""
+    x = tones(4096, (3000.0, 0.25), floor=0.02)          # 3 kHz at 48 kHz, 6 kHz (outside Range) at 96 kHz
+    L, R = (a[7] for a in spectra(x))
+    kw = dict(smoothAmt=1, releaseMs=10, rangeHiHz=5000)
+    old = Engine(48000, **kw)
+    before = steady(old, L, R)
+    if change == "rate":
+        old.g.data("metaBuf")[4] = 96000.0
+        fresh = Engine(96000, **kw)
+    else:
+        old.set(spreadOct=2.5)
+        fresh = Engine(48000, spreadOct=2.5, **kw)
+    got, want = steady(old, L, R, 24), steady(fresh, L, R, 24)
+    assert np.allclose(got, want, atol=1e-3) and np.abs(got - before).max() > 0.5
