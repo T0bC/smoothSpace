@@ -8,16 +8,25 @@
         is used, the same scenarios run before and after internal refactors.
  WHY    A refactor must be invisible: identical commands = identical picture.
  SCENARIOS
-   unbound          paint before buffers() (grid only, no meters)
-   silence          bound, all peaks 0 (no bars)
-   meters_m6_m20    main -6 dB / sidechain -20 dB (bars at fixed heights), then sizes 420 x 169 -> 212 x 100 -> 420 x 169
-   meters_clip      peaks at 0 dB and above (record-colour cap), peaks below the floor
-   meters_move      eight frames with changing levels
-   hover_1k         mouse at 1 kHz / -12 dB (tooltip text "1.00 kHz"), moves to the edges (tooltip flips), mouse leaves
-   theme            theme request (token names on the outlet), replies change the bar colours
+   unbound          paint before buffers() (grid, curve, handles; no spectrum)
+   silence          bound, levels at the floor, then repeated polls
+   plain            spectrum without any cut
+   smooth_cut       one resonance with a Smooth cut, then Mix 50 %, then size 212 x 100 and back
+   boost            negative Smooth (lifted dip)
+   space_cut        sidechain routed with a violet Space cut on top of a Smooth cut
+   delta            the same data with Delta on (cut colours + output line only)
+   analyze_off      no spectrum or cut colours, curve / range lines / handles stay
+   range            Range Low / High narrowed (dimmed outside, line labels)
+   selected_node    three On nodes, node 2 selected, then node 2 Off
+   quiet_auto       quiet input: display gain chip and lifted spectrum, gain moving over several polls
+   hover            pointer readout, info icon hover / click / update dot, mouse leaves
+   edit_hover       pointer on a handle, then on a range line (highlight)
+   edit_drag        press on a handle and drag it, frames before and after the release
+   notch            a tracking-notch slot in the gains buffer
+   theme            theme request (token names on outlet 0), replies change colours, a dark foreground is ignored
    unknown_buffer   buffers() with a buffer that does not exist (one Console error line, paint still works)
  Extra mode "none" (no module can be found): every message and paint must still run without an exception; the Console
-   gets one "could not load module" line per module and no success line.
+ gets one "could not load module" line per module and no success line.
  Usage: jsc mocks.js fixtures.js regression.js -- <deviceRoot> [requireMode]
 */
 
@@ -31,19 +40,29 @@ function begin() {
     FX.reset();
     TEST.cache = {}; TEST.reqLog = []; TEST.posts = [];
     TEST.nStrokes = 0; TEST.nBlits = 0; TEST.colors = {}; TEST.out = [];
-    mgraphics.size = [420, 169];
+    TEST.nRedraw = 0; TEST.nPatterns = 0;
+    clock = 1000000;
+    mgraphics.size = [360, 125];
     mgraphics.cmds = [];
     cur = { frames: [], texts: [] };
     DEBUG_ON = true;   // goldens include the informational Console lines
     load(TEST.root + ENTRY);
 }
 
-// bind(): send the buffers message (as the patch does at loadbang)
-function bind() { buffers("m"); }
+var clock = 1000000;     // ms, advanced by the scenarios that need time to pass
+Date.now = function () { return clock; };
 
-// frame(meta): publish the meta values (if given), paint once, record the frame
-function frame(meta) {
+// bind(): send the buffers message (as the patch does at loadbang)
+function bind() { buffers("m", "s"); }
+
+// echo(name, v): a parameter echo as Max delivers it
+function echo(name, v) { messagename = name; anything(v); }
+
+// frame(meta, spec): publish meta / spec values (if given), poll once, paint once, record the frame
+function frame(meta, spec) {
     if (meta) FX.setMeta(meta);
+    if (spec) FX.setSpec(spec);
+    bang();
     mgraphics.cmds = [];
     paint();
     var c = mgraphics.cmds;
@@ -63,6 +82,7 @@ function finish(name) {
         strokes: TEST.nStrokes, blits: TEST.nBlits, colors: Object.keys(TEST.colors).length, surfaces: TEST.surfaces
     };
     if (TEST.out.length) RESULTS[name].out = TEST.out.slice();
+    if (cur.redraws !== undefined) RESULTS[name].redraws = cur.redraws;
 }
 
 // run(name, fn): execute a scenario; an exception is recorded as the result (shows up as a diff)
@@ -77,13 +97,16 @@ if (TEST.reqMode === "none") {
     var failRes = { error: null };
     try {
         begin(); bind(); frame(); frame();
-        onidle(5, 5); anything(1, 0, 0, 1); theme(); frame();
-        onidleout(); bang(); onresize(420, 169); ondrag(9, 9, 1); frame();
+        onidle(5, 5); messagename = "live_value_arc"; anything(1, 0, 0, 1); theme(); echo("mixAmt", 0.5); selNode(2); analyzeOn(0); updateDot(1); frame();
+        onidleout(); bang(); onresize(360, 125); ondrag(9, 9, 1); onclick(350, 117, 1); frame();
         failRes.frames = cur.frames.length; failRes.posts = TEST.posts.slice();
     } catch (e) { failRes.error = String(e); }
     print("@@RESULT@@" + JSON.stringify({ mode: "none", loaderFail: failRes }));
     quit();
 }
+
+var LOUD = { mainL: -20, mainR: -22 };
+var PEAK = { peak: 30, cut: 7 };
 
 run("unbound", function () {
     begin();
@@ -93,53 +116,112 @@ run("unbound", function () {
 
 run("silence", function () {
     begin(); bind();
-    frame({}); frame(); frame();
+    frame({}, { silence: true }); frame(); frame();
+    cur.redraws = TEST.nRedraw;
 });
 
-run("meters_m6_m20", function () {
+run("plain", function () {
     begin(); bind();
-    frame({ mainL: -6, mainR: -6, scL: -20, scR: -20 });
-    frame();
+    frame(LOUD, {});
+});
+
+run("smooth_cut", function () {
+    begin(); bind();
+    frame(LOUD, PEAK);
+    echo("mixAmt", 0.5); frame();
     mgraphics.size = [212, 100]; onresize(212, 100); frame();
-    mgraphics.size = [420, 169]; onresize(420, 169); frame();
+    mgraphics.size = [360, 125]; onresize(360, 125); frame();
 });
 
-run("meters_clip", function () {
+run("boost", function () {
     begin(); bind();
-    frame({ mainL: 0, mainR: 3, scL: -1, scR: 0.5 });
-    frame({ mainL: -59, mainR: -61, scL: -90, scR: -200 });
-    frame({ mainL: -120 });
+    frame(LOUD, { boost: 20 });
 });
 
-run("meters_move", function () {
+run("space_cut", function () {
     begin(); bind();
-    var lv = [-40, -30, -18, -12, -6, -3, -9, -24];
-    for (var i = 0; i < lv.length; i++) frame({ mainL: lv[i], mainR: lv[(i + 3) % 8], scL: lv[(i + 5) % 8] - 6, scR: lv[(i + 1) % 8] - 10 });
+    echo("spaceAmt", 0.8);
+    frame({ mainL: -20, scL: -14 }, { peak: 30, cut: 5, space: 24 });
 });
 
-run("hover_1k", function () {
+run("delta", function () {
     begin(); bind();
-    var x1k = mAxes.freqToX(1000, 420, 20, 20000), y12 = mAxes.dbToY(-12, 169, -60, 0);
-    frame({ mainL: -6, mainR: -8, scL: -20, scR: -22 });
-    onidle(x1k, y12); frame();
-    onidle(2, 3); frame();            // tooltip stays inside at the top-left corner
-    onidle(418, 167); frame();        // tooltip flips left / up at the bottom-right corner
-    ondrag(500, -10, 1); frame();     // outside the view: clamped
+    echo("deltaOn", 1); echo("spaceAmt", 0.8);
+    frame({ mainL: -20, scL: -14 }, { peak: 30, cut: 7, space: 24 });
+});
+
+run("analyze_off", function () {
+    begin(); bind();
+    analyzeOn(0);
+    frame(LOUD, PEAK);
+});
+
+run("range", function () {
+    begin(); bind();
+    echo("rangeLoHz", 80); echo("rangeHiHz", 9000);
+    frame(LOUD, PEAK);
+});
+
+run("selected_node", function () {
+    begin(); bind();
+    echo("n2On", 1); echo("n2Freq", 1180); echo("n2Amt", 0.6); selNode(2);
+    frame(LOUD, PEAK);
+    echo("n2On", 0); frame();
+});
+
+run("quiet_auto", function () {
+    begin(); bind();
+    frame({ mainL: -44, mainR: -46 }, { level: -24, peak: 30, cut: 7 });
+    for (var i = 0; i < 4; i++) { clock += 500; frame({ mainL: -34, mainR: -34 }); }
+});
+
+run("hover", function () {
+    begin(); bind();
+    frame(LOUD, PEAK);
+    onidle(180, 60); frame();
+    onidle(352, 117); frame();            // over the info icon
+    onclick(352, 117, 1);
+    updateDot(1); frame();
     onidleout(); frame();
+});
+
+run("edit_hover", function () {
+    begin(); bind();
+    echo("rangeLoHz", 100);
+    frame(LOUD, PEAK);
+    onidle(350, 115); frame();            // corner: the icon
+    onidle(8 + Math.log(16000 / 20) / Math.log(1000) * 344, 115); frame();       // handle of node 6
+    onidle(8 + Math.log(5) / Math.log(1000) * 344, 70); frame();                 // Range Low line
+});
+
+run("edit_drag", function () {
+    begin(); bind();
+    frame(LOUD, PEAK);
+    onclick(8 + Math.log(3) / Math.log(1000) * 344, 115, 1, 0, 0, 0, 0, 0); frame();    // node 1 (60 Hz, -100 %)
+    ondrag(200, 40, 1); frame();
+    ondrag(200, 40, 0); frame();
+});
+
+run("notch", function () {
+    begin();
+    TEST.store.g = { frames: 66, chans: 2, d: [new Float64Array(66), new Float64Array(66)] };
+    buffers("m", "s", "g");
+    frame(LOUD, {});
+    TEST.store.g.d[0][60] = 30.2; TEST.store.g.d[1][60] = 8; frame();
 });
 
 run("theme", function () {
     begin(); bind();
-    frame({ mainL: -10, mainR: -10, scL: -10, scR: -10 });
     theme();
-    messagename = "live_value_arc"; anything(0.1, 0.9, 0.2, 1); frame();
-    messagename = "live_control_selection"; anything(0.9, 0.1, 0.9, 1); frame();
-    messagename = "live_unknown"; anything(1, 1, 1, 1); frame();     // not a theme token: ignored
+    messagename = "live_value_arc"; anything(0.1, 0.9, 0.9, 1);
+    messagename = "live_control_selection"; anything(0.9, 0.9, 0.1, 1);
+    messagename = "live_control_fg"; anything(0.05, 0.05, 0.05, 1);      // unreadable on the canvas: fallback stays
+    frame(LOUD, PEAK);
 });
 
 run("unknown_buffer", function () {
     begin();
-    buffers("nope");
+    buffers("nope", "s");
     frame(); frame();
 });
 
