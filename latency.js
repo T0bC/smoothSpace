@@ -1,31 +1,27 @@
 /*
- * latency.js - classic `js` object: reported latency, TEMP CPU-test pfft~ mutes, latency into the meta buffer.
+ * latency.js - classic `js` object: reported latency, latency into the meta buffer and the latency readout.
  *
  * What: sets the patcher `latency` attribute to LAT_P = PFFT_N - SIGNAL_VECTOR (the delay a pfft~ has inside a Live
  *       device; the device is FFT only, so the latency is always this value) and writes it into the meta buffer
- *       (frame 8). It also mutes the two extra pfft~ of the TEMP CPU test while that test is off.
+ *       (frame 8) and gives the readout its text in ms at the current sample rate.
  * Why:  the FFT path delays the audio by the FFT frame; Live (and every device that reads the latency of the devices
  *       before it) must know it. LAT_P is the single constant of the latency chain: the pfft~ N in the patch, the
  *       static patcher latency, this file and the unit test must agree.
  *
  * Messages in:  meta <name> (resolved name of the meta buffer; also applies the state once: the setup trigger sends it
- *                 at load),
- *               cpuTest <0..2> (TEMP, CPU measuring menu; see the TEMP block below).
- * Outlets (all `mute <0|1>` messages to a pfft~ left inlet): 0 -> pfft~ 4096 (TEMP), 1 -> pfft~ 1024 (TEMP).
+ *                 at load); samplerate <Hz> (from dspstate~; 0 while audio is off is ignored).
+ * Outlets:      0 -> `set <ms> ms` for the readout comment, only when the number changes.
  * Constants: PFFT_N = 2048 (MUST match the `pfft~ smothe_fft~ 2048 4` box), SIGNAL_VECTOR = 64 (measured pfft~
  *       delay is N - 64). Console: errors only (DEBUG for info lines).
- * Pattern of the runtime latency report and the pfft~ mute from the Linear crossover support of duckScope.
+ * Pattern of the runtime latency report from the Linear crossover support of duckScope.
  * Verified in duckScope; not yet loaded in the template.
- *
- * TEMP (CPU measuring, remove before release): cpuTest picks ONE extra load to run on top of the audio pfft~:
- *       0 Off, 1 FFT 4096, 2 FFT 4096 + 1024. Only pfftMutes() and the cpuTest handler belong to it.
  */
 
 "use strict";
 // Max js globals: plain assignment (a `var` here shadows the js object property, Max then ignores it)
 autowatch = 0;
 inlets = 1;
-outlets = 2;
+outlets = 1;
 var self = this;   // the js object (strict mode: a plain function call has no `this`)
 
 var DEBUG = (typeof DEBUG_ON !== "undefined") ? DEBUG_ON : false;  // informational Console output (tests set DEBUG_ON); errors always print
@@ -35,16 +31,9 @@ var SIGNAL_VECTOR = 64;                  // signal vector size in a Live device 
 var LAT_P = PFFT_N - SIGNAL_VECTOR;      // reported latency (1984 samples)
 var META_LATENCY = 8;                    // frame of the meta buffer
 
-var cpuTestVal = 0;                      // TEMP: 0 Off, 1 FFT 4096, 2 FFT 4096 + 1024
 var metaName = "";                       // resolved meta buffer name ("" = not known yet)
 var lastLatency = -1;                    // last value sent to the patcher (-1 = none yet)
-var lastMutes = [-1, -1];                // last mute value sent per outlet
-
-/* [mute for the TEMP pfft~ 4096, 1024] (1 = muted) for a CPU test: the 4096 runs for tests 1 and 2, the 1024 for test 2 only. */
-function pfftMutes(cpu) {
-    var c = Number(cpu);
-    return [(c === 1 || c === 2) ? 0 : 1, (c === 2) ? 0 : 1];
-}
+var lastMs = -1;                         // last readout value in ms (-1 = none yet)
 
 /* Write the patcher latency attribute (guarded: no patcher in the unit test). Only when the value changed. */
 function applyLatency(n) {
@@ -65,16 +54,9 @@ function publishMeta() {
     }
 }
 
-/* Apply the whole state: latency, TEMP pfft~ mutes (only the ones that changed), meta frame. */
+/* Apply the whole state: latency and meta frame. */
 function apply() {
     applyLatency(LAT_P);
-    var m = pfftMutes(cpuTestVal);
-    for (var i = 0; i < m.length; i++) {
-        if (m[i] !== lastMutes[i]) {
-            lastMutes[i] = m[i];
-            outlet(i, "mute", m[i]);
-        }
-    }
     publishMeta();
 }
 
@@ -84,8 +66,12 @@ function meta(name) {
     apply();
 }
 
-/* cpuTest <0..2>: TEMP CPU measuring menu. */
-function cpuTest(v) {
-    cpuTestVal = Math.max(0, Math.min(2, Math.round(Number(v)) || 0));
-    apply();
+/* samplerate <Hz>: the latency in whole ms for the readout. */
+function samplerate(sr) {
+    sr = Number(sr);
+    if (!(sr > 0)) return;
+    var ms = Math.round(LAT_P * 1000 / sr);
+    if (ms === lastMs) return;
+    lastMs = ms;
+    outlet(0, "set", ms, "ms");
 }
