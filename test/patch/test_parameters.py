@@ -1,0 +1,412 @@
+"""Live parameters of the packed device and their wiring to gen~ and to the view. The expected table is written out here
+(names, ranges, defaults as specified for the device); the gen~ side is parsed from gen/main.genexpr. The wiring tests follow
+the patchlines: every parameter must reach `send ---param` / `send ---view` under the right name and scale, and every name the
+display may send through `receive ---set` must come back to the matching control."""
+import json
+import math
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+
+from amxd import read_amxd  # noqa: E402
+
+GEN_TEXT = (ROOT / "gen" / "main.genexpr").read_text()
+
+FLOAT, INT, ENUM = 0, 1, 2
+FLOAT_UNIT, TIME, HERTZ, DB, PERCENT, CUSTOM, UNIT_INT = 1, 2, 3, 4, 5, 9, 0
+Q_LO, Q_HI, Q_DEFAULT = 0.27, 5.7, 1.4142
+
+
+def q_to_oct(q):
+    """Bandwidth in octaves of a filter with quality q: the two half-power frequencies f2 / f1 = 2^oct satisfy
+    f2 - f1 = f0 / q and f1 * f2 = f0^2, so with f0 = 1: f2 = sqrt(1 + 1 / (4 q^2)) + 1 / (2 q)."""
+    return 2.0 * math.log2(math.sqrt(1.0 + 0.25 / (q * q)) + 0.5 / q)
+
+
+def oct_to_q(octaves):
+    """Quality of a filter whose half-power frequencies f0 * 2^(+-octaves / 2) are that far apart: f0 / (f2 - f1)."""
+    return 1.0 / (2.0 ** (octaves / 2.0) - 2.0 ** (-octaves / 2.0))
+
+
+def run_expr(text, x):
+    """Value of a one-inlet Max `expr` object text for the float input x (only the functions the refpage lists)."""
+    body = re.fullmatch(r"expr (.+)", text).group(1).replace("\\,", ",").replace("$f1", "(%r)" % float(x))
+    names = dict(log=math.log, exp=math.exp, sqrt=math.sqrt, sinh=math.sinh, pow=pow)
+    return eval(body, {"__builtins__": {}}, names)
+OFF_ON = ["Off", "On"]
+TYPES = ["Low Shelf", "Bell", "High Shelf"]
+
+
+def num(longname, obj, var, lo, hi, default, unit, scale=1.0):
+    """Table row of a float parameter."""
+    return dict(longname=longname, obj=obj, var=var, kind=FLOAT, lo=lo, hi=hi, default=default, unit=unit, scale=scale)
+
+
+def enum(longname, obj, var, items, default, scale=1.0):
+    """Table row of an enum / toggle parameter."""
+    return dict(longname=longname, obj=obj, var=var, kind=ENUM, items=items, default=default, scale=scale)
+
+
+NB, DIAL, TEXT, MENU = "live.numbox", "live.dial", "live.text", "live.menu"
+TABLE = [
+    num("Smooth", NB, "smoothAmt", -100, 100, 50, PERCENT, 0.01),
+    num("Spread", NB, "spreadOct", 0.25, 3, 1, CUSTOM),
+    num("Focus", NB, "focusAmt", 0, 100, 50, PERCENT, 0.01),
+    num("Attack", NB, "attackMs", 0.5, 500, 5, TIME),
+    num("Release", NB, "releaseMs", 10, 5000, 120, TIME),
+    num("Space", NB, "spaceAmt", 0, 100, 0, PERCENT, 0.01),
+    num("Space Attack", NB, "spaceAttackMs", 0.5, 500, 10, TIME),
+    num("Space Release", NB, "spaceReleaseMs", 10, 5000, 100, TIME),
+    num("Max Cut", NB, "maxCutDb", 1, 24, 12, DB),
+    num("Max Boost", NB, "maxBoostDb", 0, 12, 6, DB),
+    num("Range Low", NB, "rangeLoHz", 20, 20000, 20, HERTZ),
+    num("Range High", NB, "rangeHiHz", 20, 20000, 20000, HERTZ),
+    num("Mix", NB, "mixAmt", 0, 200, 100, PERCENT, 0.01),
+    num("Output", NB, "outGainDb", -12, 12, 0, DB),
+    enum("Delta", TEXT, "deltaOn", OFF_ON, 0),
+]
+NODE_FREQ = [60, 200, 800, 3000, 8000, 16000]
+NODE_AMT = [-100, 0, 0, 0, 0, -100]
+NODE_TYPE = [0, 1, 1, 1, 1, 2]
+NODE_ON = [1, 0, 0, 0, 0, 1]
+for n in range(1, 7):
+    TABLE += [
+        enum("%d On" % n, TEXT, "n%dOn" % n, OFF_ON, NODE_ON[n - 1]),
+        enum("%d Type" % n, MENU, "n%dType" % n, TYPES, NODE_TYPE[n - 1]),
+        num("%d Freq" % n, DIAL, "n%dFreq" % n, 20, 20000, NODE_FREQ[n - 1], HERTZ),
+        num("%d Amount" % n, DIAL, "n%dAmt" % n, -100, 100, NODE_AMT[n - 1], PERCENT, 0.01),
+        num("%d Q" % n, DIAL, "n%dQ" % n, Q_LO, Q_HI, Q_DEFAULT, FLOAT_UNIT),
+    ]
+# view state: stored with the set, not automatable
+VIEW = [
+    dict(longname="Selected Node", obj=NB, var="selNode", kind=INT, lo=1, hi=6, default=1, unit=UNIT_INT),
+    dict(longname="Analyze", obj=TEXT, var="analyzeOn", kind=ENUM, items=OFF_ON, default=1),
+]
+# names the display / node strip may write back
+SETTABLE = ["n%d%s" % (n, k) for n in range(1, 7) for k in ("On", "Type", "Freq", "Amt", "Width")]
+SETTABLE += ["rangeLoHz", "rangeHiHz", "selNode", "analyzeOn", "deltaOn"]
+
+
+def patch():
+    """The patcher of the packed device."""
+    return json.loads(read_amxd(ROOT / "smotheSpace.amxd")[2])["patcher"]
+
+
+def boxes_by_id():
+    """{id: box} of the top level (gen~ reuses ids inside)."""
+    return {w["box"]["id"]: w["box"] for w in json.loads(read_amxd(ROOT / "smotheSpace.amxd")[2])["patcher"]["boxes"]}
+
+
+def param_boxes():
+    """{longname: box} of every parameter-enabled box in the packed device."""
+    out = {}
+    for w in json.loads(read_amxd(ROOT / "smotheSpace.amxd")[2])["patcher"]["boxes"]:
+        b = w["box"]
+        if b.get("parameter_enable") == 1:
+            out[b["saved_attribute_attributes"]["valueof"]["parameter_longname"]] = b
+    return out
+
+
+def valueof(box):
+    """The parameter attributes of a box."""
+    return box["saved_attribute_attributes"]["valueof"]
+
+
+def gen_params():
+    """{name: (default, min, max)} of the gen~ Param declarations (min / max None where not declared)."""
+    out = {}
+    for line in GEN_TEXT.splitlines():
+        if not line.startswith("Param "):
+            continue
+        body = line[len("Param "):].split(";")[0]
+        for name, args in re.findall(r"(\w+)\(([^()]*)\)", body):
+            parts = [a.strip() for a in args.split(",")]
+            kw = dict(a.split("=") for a in parts[1:])
+            out[name] = (float(parts[0]), float(kw["min"]) if "min" in kw else None, float(kw["max"]) if "max" in kw else None)
+    return out
+
+
+def lines():
+    """[((source id, outlet), (destination id, inlet))] of the top level."""
+    return [(tuple(w["patchline"]["source"]), tuple(w["patchline"]["destination"]))
+            for w in json.loads(read_amxd(ROOT / "smotheSpace.amxd")[2])["patcher"]["lines"]]
+
+
+def targets(box_id, outlet=0):
+    """[(destination id, inlet)] of one outlet."""
+    return [(d, i) for (s, o), (d, i) in lines() if s == box_id and o == outlet]
+
+
+def text_of(box_id):
+    """Object text of a box."""
+    return boxes_by_id()[box_id].get("text", "")
+
+
+def echo(box):
+    """Follow outlet 0 of a parameter box: [* k] -> prepend <name> -> send ---x. Returns (bus, name, scale)."""
+    nxt = targets(box["id"])
+    assert len(nxt) == 1, "%s: outlet 0 must feed exactly one echo chain, got %s" % (box["varname"], [text_of(d) for d, _ in nxt])
+    node, scale = nxt[0][0], 1.0
+    if text_of(node).startswith("expr "):
+        (node, _), = targets(node)
+    mul = re.fullmatch(r"\* ([0-9.]+)", text_of(node))
+    if mul:
+        scale = float(mul.group(1))
+        (node, _), = targets(node)
+    pre = re.fullmatch(r"prepend (\w+)", text_of(node))
+    assert pre, "%s: expected prepend, got %r" % (box["varname"], text_of(node))
+    (snd, _), = targets(node)
+    bus = re.fullmatch(r"send (---\w+)", text_of(snd))
+    assert bus, "%s: expected send, got %r" % (box["varname"], text_of(snd))
+    return bus.group(1), pre.group(1), scale
+
+
+def receivers(boxes, bus):
+    """Every (box text or varname, inlet) fed by `receive <bus>` boxes."""
+    out = []
+    for i, b in boxes.items():
+        if b.get("text") == "receive " + bus:
+            out += [(boxes_by_id()[d].get("varname") or boxes_by_id()[d].get("text"), inl) for d, inl in targets(i)]
+    return sorted(out)
+
+
+def bus_name(var):
+    """Name on ---param / ---set of the control with this scripting name (the node Q dials speak octaves there)."""
+    return re.sub(r"^(n[1-6])Q$", r"\1Width", var)
+
+
+def is_q(p):
+    """Is this table row a node Q dial?"""
+    return bool(re.fullmatch(r"n[1-6]Q", p["var"]))
+
+
+def test_parameter_set_is_exactly_the_specified_one():
+    """All DSP and view parameters exist (plus the sidechain routing menus); no template leftovers."""
+    want = {p["longname"] for p in TABLE + VIEW} | {"SC From", "SC Tap"}
+    assert set(param_boxes()) == want
+
+
+def test_parameter_types_ranges_defaults():
+    """Object class, scripting name, type, range / items, default, unit style and modulation mode per parameter."""
+    boxes = param_boxes()
+    for p in TABLE + VIEW:
+        b = boxes[p["longname"]]
+        v = valueof(b)
+        name = p["longname"]
+        assert (b["maxclass"], b["varname"], v["parameter_type"]) == (p["obj"], p["var"], p["kind"]), name
+        assert v["parameter_initial_enable"] == 1, name
+        assert v["parameter_initial"] == [p["default"]], name
+        if p["kind"] == ENUM:
+            assert v["parameter_enum"] == p["items"] and v["parameter_mmax"] == len(p["items"]) - 1, name
+            assert v["parameter_modmode"] == 0, name
+        else:
+            assert (v["parameter_mmin"], v["parameter_mmax"], v["parameter_unitstyle"]) == (p["lo"], p["hi"], p["unit"]), name
+            assert v["parameter_modmode"] == (2 if p["kind"] == FLOAT else 0), name
+        if p["obj"] == TEXT:
+            assert b["outputmode"] == 1 and [b["automation"], b["automationon"]] == OFF_ON, name
+        if is_q(p):
+            assert "parameter_units" not in v, name
+        if p.get("unit") == CUSTOM:
+            assert v["parameter_units"].endswith(" oct"), name
+
+
+def test_view_state_is_stored_only_and_deferred():
+    """Selected Node and Analyze: stored with the set, not automatable, deferred; every DSP parameter is automatable."""
+    boxes = param_boxes()
+    for p in VIEW:
+        v = valueof(boxes[p["longname"]])
+        assert (v.get("parameter_invisible"), v.get("parameter_defer")) == (1, 1), p["longname"]
+    for p in TABLE:
+        assert valueof(boxes[p["longname"]]).get("parameter_invisible", 0) == 0, p["longname"]
+
+
+def test_exponential_scaling_keeps_low_end_usable():
+    """Frequencies: mid travel sits near the geometric centre. Times: mid travel is far below the linear mean."""
+    boxes = param_boxes()
+    for p in TABLE:
+        if p.get("unit") not in (HERTZ, TIME):
+            continue
+        v = valueof(boxes[p["longname"]])
+        mid = p["lo"] + (p["hi"] - p["lo"]) * 0.5 ** v["parameter_exponent"]
+        geo = (p["lo"] * p["hi"]) ** 0.5
+        factor = 1.2 if p["unit"] == HERTZ else 2.5
+        assert geo / factor <= mid <= geo * factor, "%s: mid %.1f vs geometric %.1f" % (p["longname"], mid, geo)
+
+
+def test_every_control_has_info_text():
+    """annotation, annotation_name, hint and parameter_annotation_name on each parameter control."""
+    for name, b in param_boxes().items():
+        if name in ("SC From", "SC Tap"):
+            continue
+        assert len(b["annotation"]) > 30 and b["hint"] == b["annotation"], name
+        assert b["annotation_name"] == valueof(b)["parameter_annotation_name"] == name, name
+
+
+def test_defaults_and_ranges_match_gen():
+    """Parameter default times its scale = the gen~ Param default; the scaled range fits the Param's min / max."""
+    gen = gen_params()
+    for p in TABLE:
+        d, lo, hi = gen[bus_name(p["var"])]
+        if is_q(p):
+            continue                                          # converted: test_q_default_and_range_in_gen_units
+        assert abs(p["scale"] * p["default"] - d) < 1e-9, p["var"]
+        real = valueof(param_boxes()[p["longname"]])
+        assert abs(real["parameter_initial"][0] * p["scale"] - d) < 1e-9, p["var"]
+        if p["kind"] == ENUM:
+            rmin, rmax = 0, real["parameter_mmax"]
+        else:
+            rmin, rmax = real["parameter_mmin"] * p["scale"], real["parameter_mmax"] * p["scale"]
+        assert lo is None or rmin >= lo - 1e-9, p["var"]
+        assert hi is None or rmax <= hi + 1e-9, p["var"]
+
+
+def test_dsp_parameters_echo_to_param_bus():
+    """Each DSP parameter sends `<gen name> <value in gen units>` into send ---param."""
+    boxes = param_boxes()
+    for p in TABLE:
+        bus, name, scale = echo(boxes[p["longname"]])
+        assert (bus, name) == ("---param", bus_name(p["var"])), p["longname"]
+        assert abs(scale - p["scale"]) < 1e-12, p["longname"]
+
+
+def test_view_parameters_echo_to_view_bus():
+    """Selected Node / Analyze go to send ---view, unscaled."""
+    boxes = param_boxes()
+    for p in VIEW:
+        assert echo(boxes[p["longname"]]) == ("---view", p["var"], 1.0), p["longname"]
+
+
+def test_only_declared_names_reach_gen():
+    """Everything fed into send ---param is a declared gen~ Param, and nothing else reaches gen~ through prepend."""
+    gen = gen_params()
+    sends = [i for i, b in boxes_by_id().items() if b.get("text") == "send ---param"]
+    names = [re.fullmatch(r"prepend (\w+)", text_of(s)).group(1) for (s, _), (d, _) in lines() if d in sends]
+    assert names and set(names) <= set(gen)
+    direct = [text_of(s) for (s, _), (d, inl) in lines() if text_of(d) == "gen~" and text_of(s).startswith("prepend")]
+    assert direct == []
+
+
+def test_bus_receivers():
+    """---param reaches gen~, both views and the dim script; ---view the views, the dim script and the knob selection."""
+    assert receivers(boxes_by_id(), "---param") == sorted([("gen~", 0), ("mainView", 0), ("nodeStrip", 0), ("js ui_dim.js", 0)])
+    assert receivers(boxes_by_id(), "---view") == sorted([("mainView", 0), ("nodeStrip", 0), ("js ui_dim.js", 0), ("js node_select.js", 0)])
+
+
+def set_route(boxes, name):
+    """Follow `receive ---set` -> route -> [* k] -> control for one name. Returns (control varname, scale)."""
+    found = []
+    for i, b in boxes.items():
+        if b.get("text") != "receive ---set":
+            continue
+        for r, _ in targets(i):
+            args = text_of(r).split()
+            assert args[0] == "route", text_of(r)
+            if name in args[1:]:
+                for d, _ in targets(r, args[1:].index(name)):
+                    scale = 1.0
+                    if text_of(d).startswith("expr "):
+                        (d, _), = targets(d)
+                    mul = re.fullmatch(r"\* ([0-9.]+)", text_of(d))
+                    if mul:
+                        scale = float(mul.group(1))
+                        (d, _), = targets(d)
+                    found.append((boxes_by_id()[d].get("varname"), scale))
+    assert len(found) == 1, "%s: routed to %s" % (name, found)
+    return found[0]
+
+
+def test_set_bus_routes_back_to_the_control():
+    """Each settable name arrives at the control of the same scripting name, percent values multiplied by 100."""
+    scales = {p["var"]: p.get("scale", 1.0) for p in TABLE + VIEW}
+    boxes = boxes_by_id()
+    for name in SETTABLE:
+        control, scale = set_route(boxes, name)
+        assert bus_name(control) == name, name
+        assert abs(scale * scales[control] - 1.0) < 1e-12, name
+
+
+def echo_expr(boxes, n):
+    """Object text of the box between dial n<n>Q and its prepend."""
+    (d, _), = targets(boxes["%d Q" % n]["id"])
+    return text_of(d)
+
+
+def set_expr(boxes, n):
+    """Object text of the box between `route ... n<n>Width` and dial n<n>Q."""
+    dial = boxes["%d Q" % n]["id"]
+    (s,), = [[s] for (s, _), (d, _) in lines() if d == dial]
+    return text_of(s)
+
+
+@pytest.mark.parametrize("n", range(1, 7))
+def test_q_dial_sends_octaves(n):
+    """Q 1.4142 = 1 oct, Q 0.6667 = 2 oct, Q 2.8710 = 0.5 oct, and the whole dial range follows the definition."""
+    boxes = param_boxes()
+    for q, octaves in ((1.4142, 1.0), (0.6667, 2.0), (2.8710, 0.5)):
+        assert run_expr(echo_expr(boxes, n), q) == pytest.approx(octaves, abs=1e-4)
+    for q in (Q_LO, 0.5, 1.0, 3.3, Q_HI):
+        assert run_expr(echo_expr(boxes, n), q) == pytest.approx(q_to_oct(q), rel=1e-9)
+
+
+@pytest.mark.parametrize("n", range(1, 7))
+def test_octaves_from_the_view_set_q(n):
+    """1 oct = Q 1.4142, 2 oct = Q 0.6667, 0.5 oct = Q 2.8710; oct -> Q -> oct returns the input."""
+    boxes = param_boxes()
+    for octaves, q in ((1.0, 1.4142), (2.0, 0.6667), (0.5, 2.8710)):
+        assert run_expr(set_expr(boxes, n), octaves) == pytest.approx(q, abs=1e-4)
+    for octaves in (0.26, 0.7, 1.2, 3.9):
+        assert run_expr(set_expr(boxes, n), octaves) == pytest.approx(oct_to_q(octaves), rel=1e-9)
+        assert run_expr(echo_expr(boxes, n), run_expr(set_expr(boxes, n), octaves)) == pytest.approx(octaves, rel=1e-9)
+
+
+@pytest.mark.parametrize("n", range(1, 7))
+def test_q_default_and_range_in_gen_units(n):
+    """The dial default gives the gen~ default width; both ends of the dial stay inside the gen~ Param range."""
+    default, lo, hi = gen_params()["n%dWidth" % n]
+    boxes = param_boxes()
+    v = valueof(boxes["%d Q" % n])
+    assert run_expr(echo_expr(boxes, n), v["parameter_initial"][0]) == pytest.approx(default, abs=1e-4)
+    assert lo <= run_expr(echo_expr(boxes, n), v["parameter_mmax"]) <= run_expr(echo_expr(boxes, n), v["parameter_mmin"]) <= hi
+
+
+def test_q_mid_travel_and_info_text():
+    """Mid travel sits near the geometric centre of the Q range; the info text says which way Q works."""
+    for n in range(1, 7):
+        box = param_boxes()["%d Q" % n]
+        v = valueof(box)
+        mid = Q_LO + (Q_HI - Q_LO) * 0.5 ** v["parameter_exponent"]
+        assert mid == pytest.approx(math.sqrt(Q_LO * Q_HI), rel=0.05), n
+        assert v["parameter_shortname"] == "%d Q" % n
+        assert "Higher Q = narrower bell / steeper shelf" in box["annotation"], n
+
+
+def test_view_box_outlets_and_buffers():
+    """mainView: outlet 1 -> send ---set, outlet 2 -> the link opener; the buffers message names meta, spec and gains."""
+    view = next(b for b in boxes_by_id().values() if b.get("varname") == "mainView")
+    assert view["numoutlets"] == 3
+    assert [text_of(d) for d, _ in targets(view["id"], 1)] == ["send ---set"]
+    assert [text_of(d) for d, _ in targets(view["id"], 2)] == ["js about_link.js"]
+    assert [b["text"] for b in boxes_by_id().values() if b.get("text", "").startswith("buffers ")] == ["buffers ---meta ---spec ---gains"]
+
+
+def test_banks():
+    """Push banks: the specified order, only existing longnames."""
+    banks = patch()["parameters"]["parameterbanks"]
+    want = [["Smooth", "Spread", "Attack", "Release", "Space", "Max Cut", "Mix", "Output"]]
+    for a, b in ((1, 2), (3, 4), (5, 6)):
+        want.append(["%d %s" % (n, k) for n in (a, b) for k in ("On", "Freq", "Amount", "Q")])
+    want.append(["Delta"] + ["%d Type" % n for n in range(1, 7)] + ["Focus"])
+    assert [banks[str(i)]["parameters"] for i in range(len(banks))] == want
+    assert {p for bank in want for p in bank} <= set(param_boxes())
+
+
+def test_no_template_leftovers():
+    """No CPU test boxes, no example dial, no print boxes."""
+    texts = [b.get("text", "") for b in boxes_by_id().values()]
+    assert not [t for t in texts if t.startswith(("cpuTest", "print", "*~ 0"))]
+    assert not [t for t in texts if t.startswith("pfft~") and t != "pfft~ smothe_fft~ 2048 4"]
