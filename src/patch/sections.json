@@ -1,8 +1,8 @@
 {
   "_about": "Which patch section each Max box belongs to (obj-N = box id from Max, no meaning of its own; look one up with: python3 tools/patch.py show obj-N). Add a new box's id here. See README.md.",
   "audio_io": ["obj-1", "obj-2", "obj-3"],
-  "dsp_gen": ["obj-5", "obj-4"],
-  "buffers": ["obj-10", "obj-11", "obj-12", "obj-13", "obj-14", "obj-15", "obj-16", "obj-95", "obj-96", "obj-97", "obj-98", "obj-99", "obj-100"],
+  "dsp_gen": ["obj-5", "obj-4", "obj-103", "obj-104"],
+  "buffers": ["obj-10", "obj-11", "obj-12", "obj-13", "obj-14", "obj-15", "obj-16", "obj-95", "obj-96", "obj-97", "obj-98", "obj-99", "obj-100", "obj-101", "obj-102"],
   "main_view": ["obj-20", "obj-21", "obj-22", "obj-23"],
   "sidechain_routing": ["obj-30", "obj-31", "obj-35", "obj-32", "obj-33", "obj-34", "obj-37", "obj-38", "obj-36"],
   "about": ["obj-40", "obj-50", "obj-51", "obj-52", "obj-53", "obj-54", "obj-55", "obj-56", "obj-57", "obj-58", "obj-59"],
