@@ -448,3 +448,25 @@ def test_call_runs_a_top_level_function_of_a_real_file():
     assert g.call("stereoPos", 0.0, 0.0) == 0.0                               # silence
     assert g.call("stereoCorr", 1.0, 1.0, -1.0) == pytest.approx(-1.0, abs=1e-12)
     assert g.call("autoGainDb", 1.0, 1.0, 0.0, 1.0, 0.0, 0.0, 1.0) == pytest.approx(0.0, abs=1e-12)   # identity matrix
+
+
+# ================================================================ runaway loop guard (gen~ aborts a loop past 100000 iterations)
+def test_an_endless_while_loop_raises_a_runaway_error_like_gen():
+    with pytest.raises(GenError, match="runaway"):
+        first("x = 0; while (1) { x += 1; } out1 = x;")
+
+
+def test_an_endless_for_loop_raises_a_runaway_error_like_gen():
+    with pytest.raises(GenError, match="runaway"):
+        first("x = 0; for (i = 0; i < 1; i += 0) { x += 1; } out1 = x;")
+
+
+def test_a_loop_of_exactly_the_limit_runs_and_one_more_raises():
+    assert first("x = 0; for (i = 0; i < 100000; i += 1) { x += 1; } out1 = x;") == 100000.0
+    with pytest.raises(GenError, match="runaway"):
+        first("x = 0; for (i = 0; i < 100001; i += 1) { x += 1; } out1 = x;")
+
+
+def test_the_limit_counts_per_loop_run_not_per_program():
+    # two loops of 60000 each = 120000 iterations in one sample, each loop under the limit
+    assert first("x = 0; for (i = 0; i < 60000; i += 1) { x += 1; } for (j = 0; j < 60000; j += 1) { x += 1; } out1 = x;") == 120000.0
