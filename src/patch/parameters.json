@@ -1,10 +1,320 @@
 {
-  "obj-70": ["Enable", "Enable", 0],
-  "obj-71": ["Example", "Example", 0],
-  "obj-103": ["Delta", "Delta", 0],
-  "obj-32": ["SC From", "SC From", 0],
-  "obj-87": ["CPU Test", "CPU Test", 0],
-  "obj-34": ["SC Tap", "SC Tap", 0],
-  "parameterbanks": {"0": {"index": 0, "name": "Main", "parameters": ["Enable", "Example", "Delta", "-", "-", "-", "-", "-"]}},
+  "obj-103": [
+    "Delta",
+    "Delta",
+    0
+  ],
+  "obj-32": [
+    "SC From",
+    "SC From",
+    0
+  ],
+  "obj-34": [
+    "SC Tap",
+    "SC Tap",
+    0
+  ],
+  "parameterbanks": {
+    "0": {
+      "index": 0,
+      "name": "Main",
+      "parameters": [
+        "Smooth",
+        "Spread",
+        "Attack",
+        "Release",
+        "Space",
+        "Max Cut",
+        "Mix",
+        "Output"
+      ]
+    },
+    "1": {
+      "index": 1,
+      "name": "Nodes 1-2",
+      "parameters": [
+        "1 On",
+        "1 Freq",
+        "1 Amount",
+        "1 Q",
+        "2 On",
+        "2 Freq",
+        "2 Amount",
+        "2 Q"
+      ]
+    },
+    "2": {
+      "index": 2,
+      "name": "Nodes 3-4",
+      "parameters": [
+        "3 On",
+        "3 Freq",
+        "3 Amount",
+        "3 Q",
+        "4 On",
+        "4 Freq",
+        "4 Amount",
+        "4 Q"
+      ]
+    },
+    "3": {
+      "index": 3,
+      "name": "Nodes 5-6",
+      "parameters": [
+        "5 On",
+        "5 Freq",
+        "5 Amount",
+        "5 Q",
+        "6 On",
+        "6 Freq",
+        "6 Amount",
+        "6 Q"
+      ]
+    },
+    "4": {
+      "index": 4,
+      "name": "Types",
+      "parameters": [
+        "Delta",
+        "1 Type",
+        "2 Type",
+        "3 Type",
+        "4 Type",
+        "5 Type",
+        "6 Type",
+        "Focus"
+      ]
+    }
+  },
+  "obj-109": [
+    "Smooth",
+    "Smooth",
+    0
+  ],
+  "obj-112": [
+    "Spread",
+    "Spread",
+    0
+  ],
+  "obj-114": [
+    "Focus",
+    "Focus",
+    0
+  ],
+  "obj-117": [
+    "Attack",
+    "Attack",
+    0
+  ],
+  "obj-119": [
+    "Release",
+    "Release",
+    0
+  ],
+  "obj-121": [
+    "Space",
+    "Space",
+    0
+  ],
+  "obj-124": [
+    "Space Attack",
+    "Space Attack",
+    0
+  ],
+  "obj-126": [
+    "Space Release",
+    "Space Release",
+    0
+  ],
+  "obj-128": [
+    "Max Cut",
+    "Max Cut",
+    0
+  ],
+  "obj-130": [
+    "Max Boost",
+    "Max Boost",
+    0
+  ],
+  "obj-132": [
+    "Range Low",
+    "Range Low",
+    0
+  ],
+  "obj-134": [
+    "Range High",
+    "Range High",
+    0
+  ],
+  "obj-136": [
+    "Mix",
+    "Mix",
+    0
+  ],
+  "obj-139": [
+    "Output",
+    "Output",
+    0
+  ],
+  "obj-141": [
+    "Selected Node",
+    "Selected Node",
+    0
+  ],
+  "obj-142": [
+    "Analyze",
+    "Analyze",
+    0
+  ],
+  "obj-149": [
+    "1 On",
+    "1 On",
+    0
+  ],
+  "obj-150": [
+    "1 Type",
+    "1 Type",
+    0
+  ],
+  "obj-151": [
+    "1 Freq",
+    "1 Freq",
+    0
+  ],
+  "obj-152": [
+    "1 Amount",
+    "1 Amount",
+    0
+  ],
+  "obj-153": [
+    "1 Q",
+    "1 Q",
+    0
+  ],
+  "obj-162": [
+    "2 On",
+    "2 On",
+    0
+  ],
+  "obj-163": [
+    "2 Type",
+    "2 Type",
+    0
+  ],
+  "obj-164": [
+    "2 Freq",
+    "2 Freq",
+    0
+  ],
+  "obj-165": [
+    "2 Amount",
+    "2 Amount",
+    0
+  ],
+  "obj-166": [
+    "2 Q",
+    "2 Q",
+    0
+  ],
+  "obj-175": [
+    "3 On",
+    "3 On",
+    0
+  ],
+  "obj-176": [
+    "3 Type",
+    "3 Type",
+    0
+  ],
+  "obj-177": [
+    "3 Freq",
+    "3 Freq",
+    0
+  ],
+  "obj-178": [
+    "3 Amount",
+    "3 Amount",
+    0
+  ],
+  "obj-179": [
+    "3 Q",
+    "3 Q",
+    0
+  ],
+  "obj-188": [
+    "4 On",
+    "4 On",
+    0
+  ],
+  "obj-189": [
+    "4 Type",
+    "4 Type",
+    0
+  ],
+  "obj-190": [
+    "4 Freq",
+    "4 Freq",
+    0
+  ],
+  "obj-191": [
+    "4 Amount",
+    "4 Amount",
+    0
+  ],
+  "obj-192": [
+    "4 Q",
+    "4 Q",
+    0
+  ],
+  "obj-201": [
+    "5 On",
+    "5 On",
+    0
+  ],
+  "obj-202": [
+    "5 Type",
+    "5 Type",
+    0
+  ],
+  "obj-203": [
+    "5 Freq",
+    "5 Freq",
+    0
+  ],
+  "obj-204": [
+    "5 Amount",
+    "5 Amount",
+    0
+  ],
+  "obj-205": [
+    "5 Q",
+    "5 Q",
+    0
+  ],
+  "obj-214": [
+    "6 On",
+    "6 On",
+    0
+  ],
+  "obj-215": [
+    "6 Type",
+    "6 Type",
+    0
+  ],
+  "obj-216": [
+    "6 Freq",
+    "6 Freq",
+    0
+  ],
+  "obj-217": [
+    "6 Amount",
+    "6 Amount",
+    0
+  ],
+  "obj-218": [
+    "6 Q",
+    "6 Q",
+    0
+  ],
   "inherited_shortname": 1
 }
