@@ -88,7 +88,7 @@ def test_nothing_is_visible_before_the_delay_and_the_first_notch_appears_exactly
     g.run([], n=K * d)                                                   # ticks 1..d: the ring still hands out older (empty) ticks
     assert not any(g.buffer("notchBuf"))
     g.run([], n=K)
-    assert max(g.buffer("notchBuf")) > 8.0
+    assert np.max(np.abs(np.array(g.buffer("notchBuf")) - expected_db([(30.0, 9.0)]))) < 1e-9
 
 
 def test_a_moved_notch_leaves_no_trace_in_its_old_bins_and_a_removed_one_clears_fully():
