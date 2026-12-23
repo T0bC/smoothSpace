@@ -24,6 +24,8 @@ var TEST = {
     posts: [],
     nStrokes: 0,      // strokes issued on any surface (non-triviality check)
     nBlits: 0,        // image blits
+    nRedraw: 0,       // redraw requests
+    nPatterns: 0,     // gradient patterns created
     colors: {},       // distinct stroke colors seen on any surface
     store: {},
     cache: {},
@@ -38,6 +40,10 @@ var inlets = 1, outlets = 0, inlet = 0, messagename = "";   // Max js object pro
 TEST.out = [];
 function outlet() { TEST.out.push(Array.prototype.join.call(arguments, " ")); }
 Date.now = function () { return 1000000; };   // constant: paint timings are all 0.00, runs are deterministic
+
+// box: the v8ui's own box object; annotation messages are recorded in TEST.annot
+TEST.annot = [];
+var box = { message: function (name, text) { if (name === "annotation") TEST.annot.push(String(text)); } };
 
 // post(...): Max Console line; recorded (trailing newline removed).
 function post() {
@@ -60,10 +66,11 @@ function hashStr(s) {
 // ("name arg arg ..."), in order. Used for the main canvas and for every offscreen MGraphics.
 function makeCtx(w, h) {
     var ctx = { size: [w, h], cmds: [], lastColor: "", relative_coords: 1, autofill: 1,
-        init: function () {}, redraw: function () {},
+        init: function () {}, redraw: function () { TEST.nRedraw++; },
         text_measure: function (s) { return [String(s).length * 5, 10]; } };
     ["set_source_rgba", "set_line_width", "set_line_cap", "set_line_join", "move_to", "line_to", "stroke", "fill",
-     "rectangle", "arc", "arc_negative", "close_path", "select_font_face", "set_font_size", "show_text"].forEach(function (name) {
+     "rectangle", "arc", "arc_negative", "close_path", "select_font_face", "set_font_size", "show_text",
+     "curve_to", "set_dash", "save", "restore"].forEach(function (name) {
         ctx[name] = function () {
             var a = [name];
             for (var i = 0; i < arguments.length; i++) a.push(r6(arguments[i]));
@@ -72,6 +79,14 @@ function makeCtx(w, h) {
             if (name === "stroke") { TEST.nStrokes++; TEST.colors[ctx.lastColor] = 1; }
         };
     });
+    // linear gradient: the returned pattern keeps its stops; set_source records geometry + all stops
+    ctx.pattern_create_linear = function (x0, y0, x1, y1) {
+        var p = { geom: [r6(x0), r6(y0), r6(x1), r6(y1)].join(" "), stops: [] };
+        p.add_color_stop_rgba = function () { p.stops.push(Array.prototype.map.call(arguments, r6).join(",")); };
+        TEST.nPatterns++;
+        return p;
+    };
+    ctx.set_source = function (p) { ctx.cmds.push("set_source " + p.geom + " " + p.stops.join(" ")); ctx.lastColor = "gradient"; };
     // blit of an offscreen Image: record the arguments and a hash of the image's own commands
     ctx.image_surface_draw = function (im) {
         TEST.nBlits++;
@@ -133,7 +148,7 @@ function resolve(n) {
     }
     if (mode === "bare") {
         if (!isRootBare) return null;
-        var dirs = ["js/core/", "js/color/", "js/shape/", ""];
+        var dirs = ["js/core/", "js/model/", "js/view/", "js/color/", "js/shape/", ""];
         for (var i = 0; i < dirs.length; i++) if (fileExists(root + dirs[i] + n)) return root + dirs[i] + n;
         return null;
     }
