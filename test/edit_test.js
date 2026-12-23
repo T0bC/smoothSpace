@@ -14,7 +14,7 @@ function near(a, b, tol) { return Math.abs(a - b) <= (tol === undefined ? 1e-6 :
 var W = 360, H = 125;
 var lx = function (f) { return 8 + Math.log(f / 20) / Math.log(1000) * 344; };   // axis: 20 Hz..20 kHz, 8 px padding
 var ay = function (a) { return 62.5 - a * 52.5; };                               // centre 62.5, amplitude 52.5
-var icon = function (x, y) { return Math.abs(x - 352) <= 7 && Math.abs(y - 117) <= 7; };
+var icon = function (x, y) { return Math.abs(x - 352) <= 7 && Math.abs(y - 8) <= 7; };
 var chip = function (x, y) { return x >= 24 && x <= 80 && y >= 12 && y <= 22; };
 var OPT = { icon: icon, chip: chip };
 
@@ -43,8 +43,8 @@ var hl = e.hit(lx(100) + 3.9, 80, W, H, r, 1, OPT), hh = e.hit(lx(5000) - 3.9, 8
 check(hl.kind === "range" && hl.which === "lo" && hh.kind === "range" && hh.which === "hi", "range lines within 4 px");
 check(e.hit(lx(100) + 4.1, 80, W, H, r, 1, OPT).kind === "empty", "range line 4.1 px away");
 check(e.hit(lx(100), ay(0), W, H, params({ rangeLoHz: 100, n1On: 1, n1Freq: 100 }), 1, OPT).kind === "handle", "handle wins over range line");
-check(e.hit(352, 117, W, H, params({}), 1, OPT).kind === "icon", "icon wins over the Range High line under it");
-check(e.hit(lx(20000), ay(-1), W, H, params({ n1On: 1, n1Freq: 20000, n1Amt: -1 }), 1, OPT).kind === "handle", "handle wins over icon");
+check(e.hit(352, 8, W, H, params({}), 1, OPT).kind === "icon", "icon wins over the Range High line under it");
+check(e.hit(lx(20000), ay(1), W, H, params({ n1On: 1, n1Freq: 20000, n1Amt: 1 }), 1, OPT).kind === "handle", "handle wins over icon");
 check(e.hit(40, 17, W, H, params({}), 1, OPT).kind === "chip", "chip");
 
 // ---- handle press / drag
@@ -108,7 +108,7 @@ check(str(msgs) === "n3Freq 3000|n3Amt -0.25|n3Width 1|n3On 1|selNode 3", "bell 
 check(!e.dragging(), "no drag after creating");
 var full = params({ n1On: 1, n2On: 1, n3On: 1, n4On: 1, n5On: 1, n6On: 1 });
 check(str(e.dblclick(lx(3000), ay(-0.25), W, H, full, 1, OPT, false)) === "", "no free node: nothing");
-check(str(e.dblclick(352, 117, W, H, p, 1, OPT, false)) === "" && str(e.dblclick(40, 17, W, H, p, 1, OPT, false)) === "", "icon and chip are not empty display");
+check(str(e.dblclick(352, 8, W, H, p, 1, OPT, false)) === "" && str(e.dblclick(40, 17, W, H, p, 1, OPT, false)) === "", "icon and chip are not empty display");
 
 // ---- keyboard
 p = params({ n2On: 1, n2Freq: 1000, n2Amt: 0.5 });
