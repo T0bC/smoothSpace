@@ -1,9 +1,9 @@
 {
   "boxes": [
-    {"box": {"hidden": 0, "id": "obj-10", "maxclass": "comment", "numinlets": 1, "numoutlets": 0, "patching_rect": [700, 8, 460, 34], "text": "BUFFERS + SETUP: buffer~ ---meta (16 x 1), ---spec (360 x 1), ---gains (66 x 2) and ---binmap (1024 x 2: per-bin band table for the pfft~), all written by gen~. At loadbang one trigger fires right to left: bind ---binmap, ---gains and ---spec to gen~, give latency.js the meta buffer name, bind ---meta, ask live.colors for the theme, start the redraw timer"}},
+    {"box": {"hidden": 0, "id": "obj-10", "maxclass": "comment", "numinlets": 1, "numoutlets": 0, "patching_rect": [700, 8, 460, 34], "text": "BUFFERS + SETUP: buffer~ ---meta (16 x 1), ---spec (360 x 1), ---gains (66 x 2), ---binmap (1024 x 2: per-bin band table for the pfft~) and ---notchdb (1024 x 1: per-bin notch depth in dB), all written by gen~. At loadbang one trigger fires right to left: bind ---notchdb, ---binmap, ---gains and ---spec to gen~, give latency.js the meta buffer name, bind ---meta, ask live.colors for the theme, start the redraw timer"}},
     {"box": {"id": "obj-11", "maxclass": "newobj", "numinlets": 1, "numoutlets": 2, "patching_rect": [700.0, 200.0, 200.0, 22.0], "text": "buffer~ ---meta @samps 16 @chans 1", "outlettype": ["float", "bang"]}},
     {"box": {"id": "obj-12", "maxclass": "newobj", "numinlets": 1, "numoutlets": 1, "patching_rect": [700.0, 50.0, 60.0, 22.0], "text": "loadbang", "outlettype": ["bang"]}},
-    {"box": {"id": "obj-13", "maxclass": "newobj", "numinlets": 1, "numoutlets": 8, "outlettype": ["bang", "bang", "bang", "bang", "bang", "bang", "bang", "bang"], "patching_rect": [700.0, 85.0, 90.0, 22.0], "text": "t b b b b b b b b"}},
+    {"box": {"id": "obj-13", "maxclass": "newobj", "numinlets": 1, "numoutlets": 9, "outlettype": ["bang", "bang", "bang", "bang", "bang", "bang", "bang", "bang", "bang"], "patching_rect": [700.0, 85.0, 90.0, 22.0], "text": "t b b b b b b b b b"}},
     {"box": {"id": "obj-14", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [700.0, 140.0, 100.0, 22.0], "text": "metaBuf ---meta"}},
     {"box": {"id": "obj-15", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [830.0, 140.0, 100.0, 22.0], "text": "buffers ---meta"}},
     {"box": {"id": "obj-16", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [960.0, 140.0, 50.0, 22.0], "text": "theme"}},
@@ -12,7 +12,9 @@
     {"box": {"id": "obj-97", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [1090.0, 140.0, 110.0, 22.0], "text": "specBuf ---spec"}},
     {"box": {"id": "obj-98", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [1220.0, 140.0, 120.0, 22.0], "text": "gainsBuf ---gains"}},
     {"box": {"id": "obj-99", "maxclass": "newobj", "numinlets": 1, "numoutlets": 2, "patching_rect": [1400.0, 200.0, 220.0, 22.0], "text": "buffer~ ---binmap @samps 1024 @chans 2", "outlettype": ["float", "bang"]}},
-    {"box": {"id": "obj-100", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [1360.0, 140.0, 130.0, 22.0], "text": "binmapBuf ---binmap"}}
+    {"box": {"id": "obj-100", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [1360.0, 140.0, 130.0, 22.0], "text": "binmapBuf ---binmap"}},
+    {"box": {"id": "obj-101", "maxclass": "newobj", "numinlets": 1, "numoutlets": 2, "patching_rect": [1640.0, 200.0, 220.0, 22.0], "text": "buffer~ ---notchdb @samps 1024 @chans 1", "outlettype": ["float", "bang"]}},
+    {"box": {"id": "obj-102", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [1520.0, 140.0, 130.0, 22.0], "text": "notchBuf ---notchdb"}}
   ],
   "lines": [
     {"patchline": {"source": ["obj-12", 0], "destination": ["obj-13", 0]}},
@@ -29,6 +31,8 @@
     {"patchline": {"source": ["obj-97", 0], "destination": ["obj-5", 0]}},
     {"patchline": {"source": ["obj-98", 0], "destination": ["obj-5", 0]}},
     {"patchline": {"source": ["obj-13", 7], "destination": ["obj-100", 0]}},
-    {"patchline": {"source": ["obj-100", 0], "destination": ["obj-5", 0]}}
+    {"patchline": {"source": ["obj-100", 0], "destination": ["obj-5", 0]}},
+    {"patchline": {"source": ["obj-13", 8], "destination": ["obj-102", 0]}},
+    {"patchline": {"source": ["obj-102", 0], "destination": ["obj-5", 0]}}
   ]
 }
