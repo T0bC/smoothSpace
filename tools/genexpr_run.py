@@ -47,6 +47,9 @@ Semantics (decisions; refpage / RNBO-source backed unless marked "assumption"):
     registers it with set_buffer(name, ...) under its declaration name.
   * Param: set_param before run(); a value is clamped to min / max when they are declared (gen~ does the same).
   * fixdenorm zeroes |x| < 2.2250738585072014e-308 (double); Python itself keeps denormals elsewhere.
+  * Runaway guard: one run of a loop (for / while / do-while) past LOOP_BAIL = 100000 iterations raises GenError
+    "too many iterations (runaway loop?)", where gen~ aborts audio processing with that console message and goes silent
+    (limit from Cycling '74 forum reports of GENLIB_LOOPCOUNT_BAIL; per loop run = assumption).
 
 Used by: test/tools/test_genexpr_run.py and the gen~ core tests that call the shipped files.
 """
@@ -630,7 +633,8 @@ OPS = {
 }
 RT_OPS = {f"_op_{k}": v[0] for k, v in OPS.items() if callable(v[0])}
 
-RT = {**RT_OPS, "_bidx": _bidx, "_peek": _peek, "_poke": _poke, "_dread": _dread, "_mod": _mod, "_bitop": _bitop, "math": math, "GenError": GenError}
+LOOP_BAIL = 100000                 # gen~ limit per loop run (genlib GENLIB_LOOPCOUNT_BAIL)
+RT = {**RT_OPS, "_bidx": _bidx, "_peek": _peek, "_poke": _poke, "_dread": _dread, "_mod": _mod, "_bitop": _bitop, "math": math, "GenError": GenError, "_LOOPS": range(LOOP_BAIL)}
 
 
 # ================================================================ translator (GenExpr AST -> Python source)
@@ -671,6 +675,7 @@ class Translator:
         self.ntmp = 0
         self.used_in, self.used_out = set(), set()
         self.loops = []           # innermost loop first: callable(indent) emitting the code `continue` must run first
+        self.loop_n = 0           # running number: one iteration counter per loop (runaway guard, LOOP_BAIL)
         self.cur_arity = None     # return-value count of the function being translated (None in the main body)
         self.depth = 0            # nesting of expression translation (0 = outermost expression, linted)
 
@@ -951,6 +956,21 @@ class Translator:
         if len(self.lines) == before:
             self.emit(ind, "pass")
 
+
+    def loop_head(self, ind, cond):
+        """Emit the head of one loop run: Python counts the iterations itself (for over range(LOOP_BAIL)), cheaper
+        than a counter in the body. `cond` = Python condition checked before each iteration (None = do-while)."""
+        self.loop_n += 1
+        self.emit(ind, f"for _lc{self.loop_n} in _LOOPS:")
+        if cond is not None:
+            self.emit(ind + 1, f"if not {cond}: break")
+
+    def loop_tail(self, ind, cond, line):
+        """Emit the else branch reached after LOOP_BAIL iterations without a break: if the loop would go on, gen~
+        aborts audio processing ("Too many iterations (runaway loop?)"); the runner raises GenError instead of hanging."""
+        self.emit(ind, "else:")
+        self.emit(ind + 1, f"if {cond}: raise GenError('line {line}: too many iterations (runaway loop?)')")
+
     def st(self, s, scope, ind):
         """Emit the Python lines of one statement."""
         k = s[0]
@@ -967,26 +987,31 @@ class Translator:
                 self.emit(ind, "else:")
                 self.body(s[3], scope, ind + 1)
         elif k == "while":
-            self.emit(ind, f"while {self.cond(s[1], scope)}:")
+            c = self.cond(s[1], scope)
+            self.loop_head(ind, c)
             self.loops.insert(0, lambda i: None)
             self.body(s[2], scope, ind + 1)
             self.loops.pop(0)
+            self.loop_tail(ind, c, s[-1])
         elif k == "dowhile":
-            self.emit(ind, "while True:")
+            self.loop_head(ind, None)
             self.loops.insert(0, lambda i, c=s[1]: self.emit(i, f"if not {self.cond(c, scope)}: break"))
             self.body(s[2], scope, ind + 1)
             self.loops.pop(0)
             self.emit(ind + 1, f"if not {self.cond(s[1], scope)}: break")
+            self.loop_tail(ind, "True", s[-1])
         elif k == "for":
             inner = Scope(scope, "block")
             self.st(s[1], inner, ind)
-            self.emit(ind, f"while {self.cond(s[2], inner)}:")
+            c = self.cond(s[2], inner)
+            self.loop_head(ind, c)
             upd = s[3]
             self.loops.insert(0, (lambda i: self.st(upd, inner, i)) if upd else (lambda i: None))
             self.body(s[4], inner, ind + 1)
             self.loops.pop(0)
             if upd:
                 self.st(upd, inner, ind + 1)
+            self.loop_tail(ind, c, s[-1])
         elif k in ("break", "continue"):
             if not self.loops:
                 raise GenError(f"line {s[1]}: '{k}' outside a loop")
