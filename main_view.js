@@ -1,27 +1,30 @@
 /*
  main_view.js  --  smotheSpace v8ui entry file: messages, state, paint order
 
- WHAT   The spectrum display and its mouse / keyboard editing: grid, sidechain spectrum, output fill, cut and boost colours, output line, range
-        dimming, node weight curve with handles, range lines, gain chip, largest cut, pointer readout and info icon.
-        The engine publishes the data in the spec and meta buffers; this file never computes audio results.
+ WHAT   The spectrum display and its mouse / keyboard editing: grid, spectrum outline with cut areas and sidechain, range
+        dimming, node weight curve with handles, range lines, gain chip, pointer readout and info icon.
+        The engine publishes the data in the display and meta buffers; this file never computes audio results.
  WHY    This file keeps only what must be a v8ui global: message handlers, the state they set and the paint order.
         The logic is in modules (loaded with require, see loadModule):
           js/core/prims.js, axes.js        small drawing helpers, frequency text
           js/model/spectrum_reader.js      buffer values -> drawable arrays, change detection, display gain
+          js/model/fft_columns.js          FFT bin magnitudes and per-bin engine tables -> one value per pixel column
           js/model/nodes.js                node weight formula
           js/view/layout.js                pure position maps (used for mouse editing too)
           js/view/edit.js                  hit test, drags, double-click and keyboard rules, Info View texts
-          js/view/paths.js, grid_view.js, spectrum_view.js, curve_view.js, text_view.js, info_view.js
+          js/view/grid_view.js, spectrum_view.js, curve_view.js, text_view.js, info_view.js
  MODULE LOADING: loadModule(sub, name) tries require("./<sub>/<name>"), then require("<name>"). If both fail: Console
         line "smotheSpace: could not load module <name>" and the view shows a red hint.
  COLOURS: canvas, grid and the spectrum data colours (frequency hues, Space violet, neutral grey) are fixed. UI colours
         are Live theme tokens asked from live.colors (`theme` -> outlet 0, replies `<token> r g b a`), with fallbacks
         until they arrive. A foreground too dark to read on the canvas (light theme) keeps the fallback.
  Messages (from the patch):
-   buffers <metaName> <specName> [<gainsName>]  bind the buffers (gains: the tracking-notch slots, optional)
+   buffers <metaName> <dispName> <viewName>  bind the buffers (disp: 1025 bins x reference, Smooth cut, Space cut
+                         in dB; view: FFT magnitudes, ch 1 main, ch 2 sidechain)
    <param> <value>       parameter echo in gen~ units (names = the Param block of gen/main.genexpr)
    selNode <1..6>        selected node
    analyzeOn <0|1>       0 = no spectrum and cut colours
+   viewOut <0|1>         1 = show the output spectrum instead of input and cuts (Delta wins)
    updateDot <0|1>       a newer release exists
    bang                  poll the buffers, repaint only if something changed (qmetro, ~30 fps)
    theme                 request the theme colours
@@ -77,22 +80,23 @@ function loadModule(sub, name) {
 var mPrims = loadModule("js/core", "prims.js");
 var mAxes = loadModule("js/core", "axes.js");
 var mReader = loadModule("js/model", "spectrum_reader.js");
+var mFft = loadModule("js/model", "fft_columns.js");
 var mNodes = loadModule("js/model", "nodes.js");
 var mLayout = loadModule("js/view", "layout.js");
-var mPaths = loadModule("js/view", "paths.js");
 var mGridView = loadModule("js/view", "grid_view.js");
 var mSpectrumView = loadModule("js/view", "spectrum_view.js");
 var mCurveView = loadModule("js/view", "curve_view.js");
 var mTextView = loadModule("js/view", "text_view.js");
 var mInfoView = loadModule("js/view", "info_view.js");
 var mEdit = loadModule("js/view", "edit.js");
-var modulesOk = !!(mPrims && mAxes && mReader && mNodes && mLayout && mPaths && mGridView && mSpectrumView && mCurveView && mTextView && mInfoView && mEdit);
+var modulesOk = !!(mPrims && mAxes && mReader && mFft && mNodes && mLayout && mGridView && mSpectrumView && mCurveView && mTextView && mInfoView && mEdit);
 if (DEBUG && loadedVia.length > 0) post(tag + ": modules loaded via " + loadedVia.join(", ") + "\n");
 
 // per-view objects made by the modules (null if a module is missing -> paint shows a hint)
 var reader = modulesOk ? mReader.create() : null;
+var fft = modulesOk ? mFft.create(mLayout) : null;
 var gridView = modulesOk ? mGridView.create(mLayout, mPrims) : null;
-var spectrumView = modulesOk ? mSpectrumView.create(mLayout, mPaths) : null;
+var spectrumView = modulesOk ? mSpectrumView.create(mLayout) : null;
 var curveView = modulesOk ? mCurveView.create(mLayout, mNodes, mPrims) : null;
 var textView = modulesOk ? mTextView.create(mLayout, mAxes) : null;
 var infoView = modulesOk ? mInfoView.create() : null;
@@ -103,7 +107,7 @@ var viewBox = (this && this.box) ? this.box : null;   // for the Info View text 
 // Parameter values in gen~ units; the defaults are the gen~ Param defaults until the echoes arrive.
 var params = {
     smoothAmt: 0.5, spaceAmt: 0, maxCutDb: 12, maxBoostDb: 6, mixAmt: 1, rangeLoHz: 20, rangeHiHz: 20000,
-    scAnalyse: 0, deltaOn: 0
+    scAnalyse: 0, deltaOn: 0, outGainDb: 0
 };
 (function () {
     var on = [1, 0, 0, 0, 0, 1], type = [0, 1, 1, 1, 1, 2], freq = [60, 200, 800, 3000, 8000, 16000], amt = [-1, 0, 0, 0, 0, -1];
@@ -117,6 +121,7 @@ var params = {
 })();
 var sel = 1;                // selected node 1..6
 var analyze = 1;
+var outView = 0;            // 1 = output spectrum view
 var dot = 0;                // newer release exists
 
 // Theme tokens asked from live.colors, their role and fallback
@@ -129,7 +134,9 @@ var FALLBACK = {
 };
 var colors = { curve: FALLBACK.curve, accent: FALLBACK.accent, fg: FALLBACK.fg, dim: FALLBACK.dim, record: FALLBACK.record };
 
-var bufMeta = null, bufSpec = null, bufGains = null;   // Buffer objects, null = not bound
+var bufMeta = null, bufDisp = null, bufView = null;    // Buffer objects, null = not bound
+var sampleRate = 48000;
+var DISP_BINS = 1025, VIEW_BINS = 4096;                // frames of the display and view buffers
 var lastMs = null;          // time of the last poll
 var hover = null;           // {x, y} while the mouse is over the view, else null
 var hot = false;            // pointer over the info icon
@@ -142,21 +149,21 @@ function toArray(v) {
     return (typeof v === "number") ? [v] : v;
 }
 
-// buffers(metaName, specName, gainsName): bind the buffers (message from the patch, sent at loadbang).
-function buffers(metaName, specName, gainsName) {
+// buffers(metaName, dispName, viewName): bind the buffers (message from the patch, at loadbang).
+function buffers(metaName, dispName, viewName) {
     try {
         bufMeta = new Buffer(metaName);
-        bufSpec = new Buffer(specName);
-        if (DEBUG) post(tag + ": bound buffers " + metaName + " " + specName + " (spec frames=" + bufSpec.framecount() + ")\n");
+        bufDisp = new Buffer(dispName);
+        if (DEBUG) post(tag + ": bound buffers " + metaName + " " + dispName + " (frames=" + bufDisp.framecount() + ")\n");
     } catch (e) {
         post(tag + ": buffers() failed: " + e + "\n");
         bufMeta = null;
-        bufSpec = null;
+        bufDisp = null;
     }
-    bufGains = null;
-    if (gainsName !== undefined) {
-        try { bufGains = new Buffer(gainsName); }
-        catch (e2) { post(tag + ": buffers() failed: " + e2 + "\n"); }
+    bufView = null;
+    if (viewName !== undefined) {
+        try { bufView = new Buffer(viewName); }
+        catch (e) { post(tag + ": buffers() failed: " + e + "\n"); }
     }
     mgraphics.redraw();
 }
@@ -194,21 +201,35 @@ function analyzeOn(v) {
     if (v !== analyze) { analyze = v; mgraphics.redraw(); }
 }
 
+// viewOut(v): output spectrum view on / off.
+function viewOut(v) {
+    v = Number(v) ? 1 : 0;
+    if (v !== outView) { outView = v; mgraphics.redraw(); }
+}
+
 // updateDot(v): a newer release exists (1) or not (0).
 function updateDot(v) {
     v = Number(v) ? 1 : 0;
     if (v !== dot) { dot = v; mgraphics.redraw(); }
 }
 
-// bang(): poll both buffers once; repaint only if the reader reports a visible change.
+// bang(): poll the buffers once; repaint only if the reader or the columns report a visible change.
 function bang() {
-    if (!modulesOk || !bufMeta || !bufSpec) return;
+    if (!modulesOk || !bufMeta || !bufDisp) return;
     var now = Date.now();
-    var dt = lastMs === null ? 0 : Math.min(1, (now - lastMs) / 1000);
+    var first = lastMs === null;
+    var dt = first ? 0 : Math.min(1, (now - lastMs) / 1000);
     lastMs = now;
-    // notch slots: frames 60..65, channel 1 = fractional band index, channel 2 = depth dB
-    var notch = bufGains ? { idx: toArray(bufGains.peek(1, 60, 6)), db: toArray(bufGains.peek(2, 60, 6)) } : null;
-    if (reader.update(toArray(bufSpec.peek(1, 0, 360)), toArray(bufMeta.peek(1, 0, 4)), params, dt, notch)) mgraphics.redraw();
+    var meta = toArray(bufMeta.peek(1, 0, 5));
+    if (meta[4] > 0) sampleRate = meta[4];
+    var disp = [1, 2, 3].map(function (ch) { return toArray(bufDisp.peek(ch, 0, DISP_BINS)); });
+    var changed = reader.update(disp, meta, dt);
+    if (analyze && bufView) {
+        var sc = reader.sidechain ? toArray(bufView.peek(2, 0, VIEW_BINS)) : null;   // no signal: no read
+        // the first frame shows the spectrum at once instead of rising from the floor
+        if (fft.update(toArray(bufView.peek(1, 0, VIEW_BINS)), sc, sampleRate, Math.round(mgraphics.size[0]), first ? 1 : dt)) changed = true;
+    }
+    if (changed) mgraphics.redraw();
 }
 
 // overlays(): where the info icon and the gain chip are, for the hit test
@@ -317,13 +338,16 @@ function paint() {
     var g = mgraphics, W = g.size[0], H = g.size[1];
     var data = analyze && reader.valid;
     gridView.drawGrid(g, W, H);
-    if (data) spectrumView.draw(g, W, H, reader, params.deltaOn > 0.5);
+    if (data && fft.main.length === Math.round(W)) {
+        var mode = mSpectrumView.viewMode(params.deltaOn > 0.5, outView);
+        spectrumView.draw(g, Math.round(W), H, reader, fft, sampleRate, mode, params.outGainDb);
+    }
     curveView.drawDim(g, W, H, params);
     curveView.draw(g, W, H, params, sel, colors, lit);
     gridView.drawLabels(g, W, H, colors);
     if (data) textView.drawStatus(g, W, H, reader, colors);
     else textView.hide();
-    if (hover && !hot) textView.drawHover(g, W, H, reader, hover, colors, data);
+    if (hover && !hot) textView.drawHover(g, W, H, reader, hover, colors, data, spectrumView.cutAt(hover.x));
     infoView.draw(g, W, H, hot, dot, colors);
 }
 
