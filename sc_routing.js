@@ -12,7 +12,8 @@
 //       `plugin~ 1 2 3 4`) and midi_inputs[0] are used.
 // Messages in: bang (from live.thisdevice: Live API ready -> init), source 0|1|2 (SC Source),
 //       type <menu index>, channel <menu index>.
-// Outlets: 0 -> From live.menu, 1 -> Tap live.menu (`_parameter_range <name> ...` then `set <index>`).
+// Outlets: 0 -> From live.menu, 1 -> Tap live.menu (`_parameter_range <name> ...` then `set <index>`),
+//       2 -> `scOn 0|1` (a sidechain source is chosen; sent at load and on every routing refresh).
 //       Trailing "-" items (empty list / own track hidden) are placeholders: picking one is ignored.
 // Own track hidden - the From menu never lists the track this device sits
 //       on (Live delays an own-track sidechain by one buffer, and it can feed back).
@@ -29,7 +30,7 @@
 // Max js globals: plain assignment (a `var` here shadows the js object property, Max then ignores it)
 autowatch = 0;
 inlets = 1;
-outlets = 2;
+outlets = 3;
 var self = this;   // the js object: Max's outlet() needs it as `this` (strict mode: plain calls have none)
 
 var AUDIO_SC_INDEX = 1;   // audio_inputs[1] = sidechain pair (index 0 = main input, never touched)
@@ -190,6 +191,11 @@ function checkOwnCurrent(curType) {
     else if (ownLogged === "cur") ownLogged = "";
 }
 
+// sendScOn(type): tell the dimming whether a sidechain source is chosen (no type / "No Input" = none).
+function sendScOn(type) {
+    outlet(2, "scOn", type && type.display_name !== "No Input" ? 1 : 0);
+}
+
 // refresh(): show the current Device I/O's types (From) and channels (Tap) with their selection.
 function refresh() {
     if (!ready) return;
@@ -197,11 +203,13 @@ function refresh() {
     if (!cur) {
         fillMenu(0, [], null);
         fillMenu(1, [], null);
+        sendScOn(null);
         return;
     }
     var curType = readProp(cur, "routing_type");
     fillMenu(0, tracksOnly(readProp(cur, "available_routing_types")), curType);
     checkOwnCurrent(curType);
+    sendScOn(curType);
     fillMenu(1, readProp(cur, "available_routing_channels"), readProp(cur, "routing_channel"));
 }
 
@@ -240,6 +248,7 @@ function init() {
         refresh();
     } catch (e) {
         log("sidechain routing init failed: " + e);
+        sendScOn(null);
     }
 }
 
