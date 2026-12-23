@@ -1,17 +1,17 @@
 {
  "analyze_off": {
   "blits": 0,
-  "colors": 9,
+  "colors": 8,
   "frames": [
    {
-    "h": "fd7de918",
-    "n": 604
+    "h": "46d95494",
+    "n": 704
    }
   ],
   "posts": [
-   "smotheSpace: bound buffers m s (spec frames=360)"
+   "smotheSpace: bound buffers m d (frames=1025)"
   ],
-  "strokes": 20,
+  "strokes": 40,
   "surfaces": 0,
   "texts": [
    [
@@ -32,17 +32,17 @@
  },
  "boost": {
   "blits": 0,
-  "colors": 14,
+  "colors": 11,
   "frames": [
    {
-    "h": "a200b0d0",
-    "n": 1071
+    "h": "15c69928",
+    "n": 2108
    }
   ],
   "posts": [
-   "smotheSpace: bound buffers m s (spec frames=360)"
+   "smotheSpace: bound buffers m d (frames=1025)"
   ],
-  "strokes": 25,
+  "strokes": 43,
   "surfaces": 0,
   "texts": [
    [
@@ -58,24 +58,23 @@
     "100",
     "1k",
     "10k",
-    "Auto +8 dB",
-    "max cut -0.0 dB"
+    "Auto +8 dB"
    ]
   ]
  },
  "delta": {
   "blits": 0,
-  "colors": 12,
+  "colors": 10,
   "frames": [
    {
-    "h": "fd649028",
-    "n": 993
+    "h": "aef5d8f0",
+    "n": 1067
    }
   ],
   "posts": [
-   "smotheSpace: bound buffers m s (spec frames=360)"
+   "smotheSpace: bound buffers m d (frames=1025)"
   ],
-  "strokes": 23,
+  "strokes": 42,
   "surfaces": 0,
   "texts": [
    [
@@ -91,40 +90,39 @@
     "100",
     "1k",
     "10k",
-    "Auto +8 dB",
-    "max cut -10.6 dB @ 670 Hz"
+    "Auto +8 dB"
    ]
   ]
  },
  "edit_drag": {
   "blits": 0,
-  "colors": 14,
+  "colors": 11,
   "frames": [
    {
-    "h": "631018c4",
-    "n": 1071
+    "h": "a9cb1134",
+    "n": 2108
    },
    {
-    "h": "631018c4",
-    "n": 1071
+    "h": "a9cb1134",
+    "n": 2108
    },
    {
-    "h": "f90f5e4c",
-    "n": 1076
+    "h": "15ca2058",
+    "n": 2113
    },
    {
-    "h": "f90f5e4c",
-    "n": 1076
+    "h": "15ca2058",
+    "n": 2113
    }
   ],
   "out": [
    "1 n1Freq 945.04",
-   "1 n1Amt 0.43"
+   "1 n1Amt 0.33"
   ],
   "posts": [
-   "smotheSpace: bound buffers m s (spec frames=360)"
+   "smotheSpace: bound buffers m d (frames=1025)"
   ],
-  "strokes": 100,
+  "strokes": 172,
   "surfaces": 0,
   "texts": [
    [
@@ -140,8 +138,22 @@
     "100",
     "1k",
     "10k",
-    "Auto +8 dB",
-    "max cut -7.0 dB @ 670 Hz"
+    "Auto +8 dB"
+   ],
+   [
+    "20 Hz",
+    "20 k",
+    "6",
+    "1",
+    "+100",
+    "+50",
+    "0",
+    "-50",
+    "-100",
+    "100",
+    "1k",
+    "10k",
+    "Auto +8 dB"
    ],
    [
     "20 Hz",
@@ -157,7 +169,7 @@
     "1k",
     "10k",
     "Auto +8 dB",
-    "max cut -7.0 dB @ 670 Hz"
+    "945 Hz  A#4  -32.2 dB  cut 1.0 dB"
    ],
    [
     "20 Hz",
@@ -173,53 +185,35 @@
     "1k",
     "10k",
     "Auto +8 dB",
-    "max cut -7.0 dB @ 670 Hz",
-    "945 Hz  A#4  -33.8 dB  cut 0.9 dB"
-   ],
-   [
-    "20 Hz",
-    "20 k",
-    "6",
-    "1",
-    "+100",
-    "+50",
-    "0",
-    "-50",
-    "-100",
-    "100",
-    "1k",
-    "10k",
-    "Auto +8 dB",
-    "max cut -7.0 dB @ 670 Hz",
-    "945 Hz  A#4  -33.8 dB  cut 0.9 dB"
+    "945 Hz  A#4  -32.2 dB  cut 1.0 dB"
    ]
   ]
  },
  "edit_hover": {
   "blits": 0,
-  "colors": 15,
+  "colors": 12,
   "frames": [
    {
-    "h": "084be254",
-    "n": 1073
+    "h": "469a2a70",
+    "n": 2110
    },
    {
-    "h": "a74470d4",
-    "n": 1073
+    "h": "53b529d4",
+    "n": 2110
    },
    {
-    "h": "e5587614",
-    "n": 1078
+    "h": "9176c4c4",
+    "n": 2115
    },
    {
-    "h": "79072cd8",
-    "n": 1078
+    "h": "ccae95c0",
+    "n": 2115
    }
   ],
   "posts": [
-   "smotheSpace: bound buffers m s (spec frames=360)"
+   "smotheSpace: bound buffers m d (frames=1025)"
   ],
-  "strokes": 100,
+  "strokes": 172,
   "surfaces": 0,
   "texts": [
    [
@@ -235,8 +229,22 @@
     "100",
     "1k",
     "10k",
-    "Auto +8 dB",
-    "max cut -7.0 dB @ 670 Hz"
+    "Auto +8 dB"
+   ],
+   [
+    "100 Hz",
+    "20 k",
+    "6",
+    "1",
+    "+100",
+    "+50",
+    "0",
+    "-50",
+    "-100",
+    "100",
+    "1k",
+    "10k",
+    "Auto +8 dB"
    ],
    [
     "100 Hz",
@@ -252,7 +260,7 @@
     "1k",
     "10k",
     "Auto +8 dB",
-    "max cut -7.0 dB @ 670 Hz"
+    "16.00 kHz  B8  -76.8 dB  cut 0.0 dB"
    ],
    [
     "100 Hz",
@@ -268,60 +276,42 @@
     "1k",
     "10k",
     "Auto +8 dB",
-    "max cut -7.0 dB @ 670 Hz",
-    "16.00 kHz  B8  -81.8 dB  cut 0.0 dB"
-   ],
-   [
-    "100 Hz",
-    "20 k",
-    "6",
-    "1",
-    "+100",
-    "+50",
-    "0",
-    "-50",
-    "-100",
-    "100",
-    "1k",
-    "10k",
-    "Auto +8 dB",
-    "max cut -7.0 dB @ 670 Hz",
-    "100 Hz  G1  -53.0 dB  cut 0.0 dB"
+    "100 Hz  G1  -50.1 dB  cut 0.0 dB"
    ]
   ]
  },
  "hover": {
   "blits": 0,
-  "colors": 14,
+  "colors": 11,
   "frames": [
    {
-    "h": "631018c4",
-    "n": 1071
+    "h": "a9cb1134",
+    "n": 2108
    },
    {
-    "h": "85660c00",
-    "n": 1076
+    "h": "6a3991f0",
+    "n": 2113
    },
    {
-    "h": "855654b8",
-    "n": 1071
+    "h": "3434a844",
+    "n": 2108
    },
    {
-    "h": "0ef27edc",
-    "n": 1074
+    "h": "38832068",
+    "n": 2111
    },
    {
-    "h": "be1366a8",
-    "n": 1074
+    "h": "0fb2ab10",
+    "n": 2111
    }
   ],
   "out": [
    "2 bang"
   ],
   "posts": [
-   "smotheSpace: bound buffers m s (spec frames=360)"
+   "smotheSpace: bound buffers m d (frames=1025)"
   ],
-  "strokes": 125,
+  "strokes": 215,
   "surfaces": 0,
   "texts": [
    [
@@ -337,8 +327,7 @@
     "100",
     "1k",
     "10k",
-    "Auto +8 dB",
-    "max cut -7.0 dB @ 670 Hz"
+    "Auto +8 dB"
    ],
    [
     "20 Hz",
@@ -354,8 +343,7 @@
     "1k",
     "10k",
     "Auto +8 dB",
-    "max cut -7.0 dB @ 670 Hz",
-    "632 Hz  D#4  -46.6 dB  cut 7.0 dB"
+    "632 Hz  D#4  -44.1 dB  cut 6.3 dB"
    ],
    [
     "20 Hz",
@@ -370,8 +358,7 @@
     "100",
     "1k",
     "10k",
-    "Auto +8 dB",
-    "max cut -7.0 dB @ 670 Hz"
+    "Auto +8 dB"
    ],
    [
     "20 Hz",
@@ -386,8 +373,7 @@
     "100",
     "1k",
     "10k",
-    "Auto +8 dB",
-    "max cut -7.0 dB @ 670 Hz"
+    "Auto +8 dB"
    ],
    [
     "20 Hz",
@@ -402,28 +388,27 @@
     "100",
     "1k",
     "10k",
-    "Auto +8 dB",
-    "max cut -7.0 dB @ 670 Hz"
+    "Auto +8 dB"
    ]
   ]
  },
- "notch": {
+ "narrow_cut": {
   "blits": 0,
-  "colors": 14,
+  "colors": 11,
   "frames": [
    {
-    "h": "208dc084",
-    "n": 948
+    "h": "5d59a6ac",
+    "n": 1415
    },
    {
-    "h": "220bae50",
-    "n": 1071
+    "h": "2a8b6648",
+    "n": 2108
    }
   ],
   "posts": [
-   "smotheSpace: bound buffers m s (spec frames=360)"
+   "smotheSpace: bound buffers m d (frames=1025)"
   ],
-  "strokes": 50,
+  "strokes": 86,
   "surfaces": 0,
   "texts": [
    [
@@ -439,8 +424,7 @@
     "100",
     "1k",
     "10k",
-    "Auto +8 dB",
-    "max cut -0.0 dB"
+    "Auto +8 dB"
    ],
    [
     "20 Hz",
@@ -455,24 +439,55 @@
     "100",
     "1k",
     "10k",
-    "Auto +8 dB",
-    "max cut -8.0 dB @ 670 Hz"
+    "Auto +8 dB"
+   ]
+  ]
+ },
+ "output_view": {
+  "blits": 0,
+  "colors": 10,
+  "frames": [
+   {
+    "h": "ccd8b39c",
+    "n": 1067
+   }
+  ],
+  "posts": [
+   "smotheSpace: bound buffers m d (frames=1025)"
+  ],
+  "strokes": 42,
+  "surfaces": 0,
+  "texts": [
+   [
+    "20 Hz",
+    "20 k",
+    "6",
+    "1",
+    "+100",
+    "+50",
+    "0",
+    "-50",
+    "-100",
+    "100",
+    "1k",
+    "10k",
+    "Auto +8 dB"
    ]
   ]
  },
  "plain": {
   "blits": 0,
-  "colors": 14,
+  "colors": 11,
   "frames": [
    {
-    "h": "208dc084",
-    "n": 948
+    "h": "5d59a6ac",
+    "n": 1415
    }
   ],
   "posts": [
-   "smotheSpace: bound buffers m s (spec frames=360)"
+   "smotheSpace: bound buffers m d (frames=1025)"
   ],
-  "strokes": 25,
+  "strokes": 43,
   "surfaces": 0,
   "texts": [
    [
@@ -488,40 +503,39 @@
     "100",
     "1k",
     "10k",
-    "Auto +8 dB",
-    "max cut -0.0 dB"
+    "Auto +8 dB"
    ]
   ]
  },
  "quiet_auto": {
   "blits": 0,
-  "colors": 14,
+  "colors": 11,
   "frames": [
    {
-    "h": "7708ea90",
-    "n": 1071
+    "h": "081dd454",
+    "n": 2108
    },
    {
-    "h": "29144b24",
-    "n": 1071
+    "h": "48d46a30",
+    "n": 2108
    },
    {
-    "h": "37374d20",
-    "n": 1071
+    "h": "c9450c18",
+    "n": 2108
    },
    {
-    "h": "ae836808",
-    "n": 1071
+    "h": "61436208",
+    "n": 2108
    },
    {
-    "h": "8a289778",
-    "n": 1071
+    "h": "5ca71cf0",
+    "n": 2108
    }
   ],
   "posts": [
-   "smotheSpace: bound buffers m s (spec frames=360)"
+   "smotheSpace: bound buffers m d (frames=1025)"
   ],
-  "strokes": 125,
+  "strokes": 215,
   "surfaces": 0,
   "texts": [
    [
@@ -537,8 +551,7 @@
     "100",
     "1k",
     "10k",
-    "Auto +32 dB",
-    "max cut -7.0 dB @ 670 Hz"
+    "Auto +32 dB"
    ],
    [
     "20 Hz",
@@ -553,8 +566,7 @@
     "100",
     "1k",
     "10k",
-    "Auto +31 dB",
-    "max cut -7.0 dB @ 670 Hz"
+    "Auto +31 dB"
    ],
    [
     "20 Hz",
@@ -569,8 +581,7 @@
     "100",
     "1k",
     "10k",
-    "Auto +29 dB",
-    "max cut -7.0 dB @ 670 Hz"
+    "Auto +29 dB"
    ],
    [
     "20 Hz",
@@ -585,8 +596,7 @@
     "100",
     "1k",
     "10k",
-    "Auto +27 dB",
-    "max cut -7.0 dB @ 670 Hz"
+    "Auto +27 dB"
    ],
    [
     "20 Hz",
@@ -601,24 +611,23 @@
     "100",
     "1k",
     "10k",
-    "Auto +26 dB",
-    "max cut -7.0 dB @ 670 Hz"
+    "Auto +26 dB"
    ]
   ]
  },
  "range": {
   "blits": 0,
-  "colors": 14,
+  "colors": 11,
   "frames": [
    {
-    "h": "a1b6972c",
-    "n": 1075
+    "h": "1214d5b8",
+    "n": 2112
    }
   ],
   "posts": [
-   "smotheSpace: bound buffers m s (spec frames=360)"
+   "smotheSpace: bound buffers m d (frames=1025)"
   ],
-  "strokes": 25,
+  "strokes": 43,
   "surfaces": 0,
   "texts": [
    [
@@ -634,28 +643,27 @@
     "100",
     "1k",
     "10k",
-    "Auto +8 dB",
-    "max cut -7.0 dB @ 670 Hz"
+    "Auto +8 dB"
    ]
   ]
  },
  "selected_node": {
   "blits": 0,
-  "colors": 14,
+  "colors": 11,
   "frames": [
    {
-    "h": "571ded14",
-    "n": 1084
+    "h": "ae5bdb94",
+    "n": 2121
    },
    {
-    "h": "814ce2e0",
-    "n": 1066
+    "h": "cc46fa5c",
+    "n": 2103
    }
   ],
   "posts": [
-   "smotheSpace: bound buffers m s (spec frames=360)"
+   "smotheSpace: bound buffers m d (frames=1025)"
   ],
-  "strokes": 50,
+  "strokes": 86,
   "surfaces": 0,
   "texts": [
    [
@@ -672,8 +680,7 @@
     "100",
     "1k",
     "10k",
-    "Auto +8 dB",
-    "max cut -7.0 dB @ 670 Hz"
+    "Auto +8 dB"
    ],
    [
     "20 Hz",
@@ -688,33 +695,32 @@
     "100",
     "1k",
     "10k",
-    "Auto +8 dB",
-    "max cut -7.0 dB @ 670 Hz"
+    "Auto +8 dB"
    ]
   ]
  },
  "silence": {
   "blits": 0,
-  "colors": 14,
+  "colors": 10,
   "frames": [
    {
-    "h": "4ecc1764",
-    "n": 948
+    "h": "190cfefc",
+    "n": 1067
    },
    {
-    "h": "4ecc1764",
-    "n": 948
+    "h": "190cfefc",
+    "n": 1067
    },
    {
-    "h": "4ecc1764",
-    "n": 948
+    "h": "190cfefc",
+    "n": 1067
    }
   ],
   "posts": [
-   "smotheSpace: bound buffers m s (spec frames=360)"
+   "smotheSpace: bound buffers m d (frames=1025)"
   ],
   "redraws": 2,
-  "strokes": 75,
+  "strokes": 126,
   "surfaces": 0,
   "texts": [
    [
@@ -730,8 +736,7 @@
     "100",
     "1k",
     "10k",
-    "Auto 0 dB",
-    "max cut -0.0 dB"
+    "Auto 0 dB"
    ],
    [
     "20 Hz",
@@ -746,8 +751,7 @@
     "100",
     "1k",
     "10k",
-    "Auto 0 dB",
-    "max cut -0.0 dB"
+    "Auto 0 dB"
    ],
    [
     "20 Hz",
@@ -762,36 +766,35 @@
     "100",
     "1k",
     "10k",
-    "Auto 0 dB",
-    "max cut -0.0 dB"
+    "Auto 0 dB"
    ]
   ]
  },
  "smooth_cut": {
   "blits": 0,
-  "colors": 14,
+  "colors": 11,
   "frames": [
    {
-    "h": "631018c4",
-    "n": 1071
+    "h": "a9cb1134",
+    "n": 2108
    },
    {
-    "h": "63951fdc",
-    "n": 1071
+    "h": "a9cb1134",
+    "n": 2108
    },
    {
-    "h": "797395b0",
-    "n": 1071
+    "h": "22f66220",
+    "n": 1316
    },
    {
-    "h": "63951fdc",
-    "n": 1071
+    "h": "a844fbc8",
+    "n": 1760
    }
   ],
   "posts": [
-   "smotheSpace: bound buffers m s (spec frames=360)"
+   "smotheSpace: bound buffers m d (frames=1025)"
   ],
-  "strokes": 100,
+  "strokes": 170,
   "surfaces": 0,
   "texts": [
    [
@@ -807,8 +810,7 @@
     "100",
     "1k",
     "10k",
-    "Auto +8 dB",
-    "max cut -7.0 dB @ 670 Hz"
+    "Auto +8 dB"
    ],
    [
     "20 Hz",
@@ -823,8 +825,7 @@
     "100",
     "1k",
     "10k",
-    "Auto +8 dB",
-    "max cut -3.5 dB @ 670 Hz"
+    "Auto +8 dB"
    ],
    [
     "20 Hz",
@@ -839,8 +840,7 @@
     "100",
     "1k",
     "10k",
-    "Auto +8 dB",
-    "max cut -3.5 dB @ 670 Hz"
+    "Auto +8 dB"
    ],
    [
     "20 Hz",
@@ -855,24 +855,23 @@
     "100",
     "1k",
     "10k",
-    "Auto +8 dB",
-    "max cut -3.5 dB @ 670 Hz"
+    "Auto +8 dB"
    ]
   ]
  },
  "space_cut": {
   "blits": 0,
-  "colors": 15,
+  "colors": 13,
   "frames": [
    {
-    "h": "11bf2cbc",
-    "n": 1256
+    "h": "ba378d4c",
+    "n": 4046
    }
   ],
   "posts": [
-   "smotheSpace: bound buffers m s (spec frames=360)"
+   "smotheSpace: bound buffers m d (frames=1025)"
   ],
-  "strokes": 26,
+  "strokes": 45,
   "surfaces": 0,
   "texts": [
    [
@@ -888,18 +887,17 @@
     "100",
     "1k",
     "10k",
-    "Auto +8 dB",
-    "max cut -8.6 dB @ 670 Hz"
+    "Auto +8 dB"
    ]
   ]
  },
  "theme": {
   "blits": 0,
-  "colors": 14,
+  "colors": 11,
   "frames": [
    {
-    "h": "16cc315c",
-    "n": 1071
+    "h": "ed37524c",
+    "n": 2108
    }
   ],
   "out": [
@@ -910,9 +908,9 @@
    "0 live_record"
   ],
   "posts": [
-   "smotheSpace: bound buffers m s (spec frames=360)"
+   "smotheSpace: bound buffers m d (frames=1025)"
   ],
-  "strokes": 25,
+  "strokes": 43,
   "surfaces": 0,
   "texts": [
    [
@@ -928,30 +926,29 @@
     "100",
     "1k",
     "10k",
-    "Auto +8 dB",
-    "max cut -7.0 dB @ 670 Hz"
+    "Auto +8 dB"
    ]
   ]
  },
  "unbound": {
   "blits": 0,
-  "colors": 9,
+  "colors": 8,
   "frames": [
    {
-    "h": "fd7de918",
-    "n": 604
+    "h": "46d95494",
+    "n": 704
    },
    {
-    "h": "fd7de918",
-    "n": 604
+    "h": "46d95494",
+    "n": 704
    },
    {
-    "h": "92416cdc",
-    "n": 609
+    "h": "7f666550",
+    "n": 709
    }
   ],
   "posts": [],
-  "strokes": 60,
+  "strokes": 120,
   "surfaces": 0,
   "texts": [
    [
@@ -1001,21 +998,21 @@
  },
  "unknown_buffer": {
   "blits": 0,
-  "colors": 9,
+  "colors": 8,
   "frames": [
    {
-    "h": "fd7de918",
-    "n": 604
+    "h": "46d95494",
+    "n": 704
    },
    {
-    "h": "fd7de918",
-    "n": 604
+    "h": "46d95494",
+    "n": 704
    }
   ],
   "posts": [
    "smotheSpace: buffers() failed: Error: no such buffer nope"
   ],
-  "strokes": 40,
+  "strokes": 80,
   "surfaces": 0,
   "texts": [
    [
