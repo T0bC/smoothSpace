@@ -1,0 +1,17 @@
+{
+  "boxes": [
+    {"box": {"hidden": 0, "id": "obj-281", "maxclass": "comment", "numinlets": 1, "numoutlets": 0, "patching_rect": [3400, 8, 460, 34], "text": "VIEW FFT: display only. The mid of the undelayed main and sidechain inputs feeds pfft~ smothe_view_fft~, which writes bin magnitudes into ---viewfft; no audio leaves it"}},
+    {"box": {"id": "obj-282", "maxclass": "newobj", "numinlets": 2, "numoutlets": 1, "patching_rect": [3400, 60, 40.0, 22.0], "text": "+~", "outlettype": ["signal"]}},
+    {"box": {"id": "obj-283", "maxclass": "newobj", "numinlets": 2, "numoutlets": 1, "patching_rect": [3400, 100, 50.0, 22.0], "text": "*~ 0.5", "outlettype": ["signal"]}},
+    {"box": {"id": "obj-284", "maxclass": "newobj", "numinlets": 2, "numoutlets": 1, "patching_rect": [3520, 60, 40.0, 22.0], "text": "+~", "outlettype": ["signal"]}},
+    {"box": {"id": "obj-285", "maxclass": "newobj", "numinlets": 2, "numoutlets": 1, "patching_rect": [3520, 100, 50.0, 22.0], "text": "*~ 0.5", "outlettype": ["signal"]}},
+    {"box": {"id": "obj-286", "maxclass": "newobj", "numinlets": 2, "numoutlets": 0, "patching_rect": [3400, 150, 180.0, 22.0], "text": "pfft~ smothe_view_fft~ 8192 4"}}
+  ],
+  "lines": [
+    {"patchline": {"source": ["obj-282", 0], "destination": ["obj-283", 0]}},
+    {"patchline": {"source": ["obj-284", 0], "destination": ["obj-285", 0]}},
+    {"patchline": {"source": ["obj-283", 0], "destination": ["obj-286", 0]}},
+    {"patchline": {"source": ["obj-285", 0], "destination": ["obj-286", 1]}},
+    {"patchline": {"source": ["obj-285", 0], "destination": ["obj-85", 2]}}
+  ]
+}
