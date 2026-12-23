@@ -1,8 +1,7 @@
-// latency_test.js - jsc test for latency.js (latency chain, TEMP pfft~ mutes, meta frame 8)
+// latency_test.js - jsc test for latency.js (latency chain, meta frame 8)
 // What: loads latency.js with mocks for the Max js globals and checks the latency chain: LAT_P = N - 64 = 1984,
 //       the pfft~ N in the patch source equals PFFT_N, the static patcher latency equals LAT_P, the runtime report is
-//       always LAT_P (no mode switch, no mute of the audio pfft~), the TEMP CPU-test pfft~ mutes follow the CPU test,
-//       and the latency is written to meta frame 8.
+//       always LAT_P (no mode switch), and the latency is written to meta frame 8.
 // Why:  the latency constant lives in several places (patch pfft~ box, latency.js, patcher latency); this guards that
 //       they agree.
 // Run:  jsc test/latency_test.js -- <project root>   (tools/run_tests.py does this)
@@ -47,26 +46,25 @@ check(binmapBoxes.length === 1 && binmapBoxes[0].box.text === "buffer~ ---binmap
 // ---- no mode switch any more
 check(typeof procMode === "undefined" && typeof latencyFor === "undefined", "no procMode / latencyFor: the device is FFT only");
 
-// ---- TEMP CPU-test mutes: [4096, 1024], 1 = muted
+// ---- the setup message applies the state once; no outlet, no CPU test leftovers
 function eq(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
-check(eq(pfftMutes(0), [1, 1]), "CPU test Off: both extra pfft~ muted");
-check(eq(pfftMutes(1), [0, 1]), "CPU test 1: FFT 4096");
-check(eq(pfftMutes(2), [0, 0]), "CPU test 2: FFT 4096 + 1024");
-
-// ---- messages: init, cpu test
-meta("---meta");   // setup trigger: applies the state once
-check(eq(latencySets, [["latency", 1984]]), "initial latency 1984");
-check(outs.length === 2 && outs.every(function (o) { return o[1] === "mute" && o[2] === 1; }), "initial: both TEMP pfft~ muted, nothing sent to the audio pfft~");
-check(eq(last(metaPokes), ["---meta", 1, 8, 1984]) && !metaPokes.some(function (p) { return p[2] === 7; }), "meta frame 8 = 1984, frame 7 untouched");
-
-var n = outs.length;
+check(typeof cpuTest === "undefined" && typeof pfftMutes === "undefined", "no CPU test code");
+check(outlets === 1, "one outlet (readout text), got " + outlets);
 meta("---meta");
-check(outs.length === n && latencySets.length === 1, "unchanged state: no repeated mute / latency messages");
-
-cpuTest(2);
-check(eq(outs.slice(n), [[0, "mute", 0], [1, "mute", 0]]), "CPU test 2 un-mutes 4096 and 1024");
-check(latencySets.length === 1 && eq(last(metaPokes), ["---meta", 1, 8, 1984]), "latency stays 1984 during the CPU test");
-cpuTest(0);
-check(eq(outs.slice(-2), [[0, "mute", 1], [1, "mute", 1]]), "CPU test Off mutes 4096 and 1024");
+check(eq(latencySets, [["latency", 1984]]), "initial latency 1984");
+check(outs.length === 0, "no outlet messages: " + JSON.stringify(outs));
+check(eq(last(metaPokes), ["---meta", 1, 8, 1984]) && !metaPokes.some(function (p) { return p[2] === 7; }), "meta frame 8 = 1984, frame 7 untouched");
+meta("---meta");
+check(latencySets.length === 1, "unchanged state: no repeated latency write");
 check(posts.length === 0, "Console silent: " + JSON.stringify(posts));
-print("LATENCY TEST OK (" + latencySets.length + " latency write, " + outs.length + " mute messages)");
+// readout: 1984 samples in ms at the current sample rate, sent only when the text changes
+samplerate(48000);
+check(eq(outs, [[0, "set", 41, "ms"]]), "48 kHz -> 41 ms");
+samplerate(48000);
+check(outs.length === 1, "same rate: nothing");
+samplerate(44100); samplerate(96000);
+check(eq(outs.slice(1), [[0, "set", 45, "ms"], [0, "set", 21, "ms"]]), "44.1 kHz -> 45 ms, 96 kHz -> 21 ms");
+samplerate(0);
+check(outs.length === 3, "audio off (rate 0): readout kept");
+check(posts.length === 0, "Console silent");
+print("LATENCY TEST OK (" + latencySets.length + " latency write)");
