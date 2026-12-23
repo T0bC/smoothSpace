@@ -1,14 +1,34 @@
 {
   "boxes": [
-    {"box": {"hidden": 0, "id": "obj-20", "maxclass": "comment", "numinlets": 1, "numoutlets": 0, "patching_rect": [700, 250, 460, 34], "text": "MAIN VIEW: v8ui main_view.js draws the grid and the peak meters, redrawn ~30 fps by the qmetro (started by the setup trigger); its colours come from live.colors"}},
+    {"box": {"hidden": 0, "id": "obj-20", "maxclass": "comment", "numinlets": 1, "numoutlets": 0, "patching_rect": [700, 250, 460, 34], "text": "VIEWS: v8ui main_view.js (display) and v8ui node_strip.js (node cells + readout), each with its own live.colors for the theme. Parameter values arrive through receive ---param / ---view; changes made in a view go to send ---set; a click on the info icon leaves mainView outlet 2 (ABOUT). The qmetro redraws the display ~30 fps"}},
     {"box": {"id": "obj-21", "maxclass": "newobj", "numinlets": 2, "numoutlets": 1, "patching_rect": [700.0, 295.0, 70.0, 22.0], "text": "qmetro 33", "outlettype": ["bang"]}},
-    {"box": {"filename": "main_view.js", "id": "obj-22", "maxclass": "v8ui", "numinlets": 1, "numoutlets": 1, "outlettype": [""], "parameter_enable": 0, "patching_rect": [700.0, 330.0, 210.0, 84.0], "presentation": 1, "presentation_rect": [2.0, 2.0, 300.0, 150.0], "textfile": {"filename": "main_view.js", "flags": 0, "embed": 0, "autowatch": 1}, "varname": "mainView", "annotation": "Frequency grid with peak meters for the main input (L / R) and the sidechain input (L / R). Hover for frequency and level.", "hint": "Frequency grid with peak meters for the main input (L / R) and the sidechain input (L / R). Hover for frequency and level."}},
-    {"box": {"id": "obj-23", "maxclass": "newobj", "numinlets": 1, "numoutlets": 2, "outlettype": ["", "bang"], "patching_rect": [960.0, 330.0, 110.0, 22.0], "text": "live.colors"}}
+    {"box": {"filename": "main_view.js", "id": "obj-22", "maxclass": "v8ui", "numinlets": 1, "numoutlets": 3, "outlettype": ["", "", ""], "parameter_enable": 0, "patching_rect": [700.0, 330.0, 360.0, 125.0], "presentation": 1, "presentation_rect": [58.0, 4.0, 360.0, 125.0], "textfile": {"filename": "main_view.js", "flags": 0, "embed": 0, "autowatch": 1}, "varname": "mainView", "annotation": "Spectrum display with the node curve: drag a node to set frequency and amount, drag the range lines, hover for frequency and level. The i icon opens the smotheSpace page (the releases page when a newer version is available).", "hint": "Spectrum display with the node curve: drag a node to set frequency and amount, drag the range lines, hover for frequency and level. The i icon opens the smotheSpace page (the releases page when a newer version is available).", "border": 0}},
+    {"box": {"id": "obj-23", "maxclass": "newobj", "numinlets": 1, "numoutlets": 2, "outlettype": ["", "bang"], "patching_rect": [960.0, 330.0, 110.0, 22.0], "text": "live.colors"}},
+    {"box": {"id": "obj-229", "maxclass": "newobj", "numinlets": 0, "numoutlets": 1, "outlettype": [""], "patching_rect": [790.0, 295.0, 110.0, 22.0], "text": "receive ---param"}},
+    {"box": {"id": "obj-230", "maxclass": "newobj", "numinlets": 0, "numoutlets": 1, "outlettype": [""], "patching_rect": [910.0, 295.0, 100.0, 22.0], "text": "receive ---view"}},
+    {"box": {"id": "obj-231", "maxclass": "newobj", "numinlets": 1, "numoutlets": 0, "patching_rect": [820.0, 430.0, 80.0, 22.0], "text": "send ---set"}},
+    {"box": {"filename": "node_strip.js", "id": "obj-233", "maxclass": "v8ui", "numinlets": 1, "numoutlets": 2, "outlettype": ["", ""], "parameter_enable": 0, "patching_rect": [1250.0, 330.0, 360.0, 32.0], "presentation": 1, "presentation_rect": [58.0, 133.0, 360.0, 32.0], "textfile": {"filename": "node_strip.js", "flags": 0, "embed": 0, "autowatch": 1}, "varname": "nodeStrip", "annotation": "Node strip: click a number to select the node for the knobs, the square switches it on or off, the type button cycles Low Shelf, Bell and High Shelf.", "hint": "Node strip: click a number to select the node for the knobs, the square switches it on or off, the type button cycles Low Shelf, Bell and High Shelf.", "border": 0}},
+    {"box": {"id": "obj-234", "maxclass": "newobj", "numinlets": 1, "numoutlets": 2, "patching_rect": [1510.0, 400.0, 110.0, 22.0], "text": "live.colors", "outlettype": ["", "bang"]}},
+    {"box": {"id": "obj-235", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [1630.0, 400.0, 50.0, 22.0], "text": "theme"}},
+    {"box": {"id": "obj-236", "maxclass": "newobj", "numinlets": 0, "numoutlets": 1, "patching_rect": [1250.0, 295.0, 110.0, 22.0], "text": "receive ---param", "outlettype": [""]}},
+    {"box": {"id": "obj-237", "maxclass": "newobj", "numinlets": 0, "numoutlets": 1, "patching_rect": [1370.0, 295.0, 100.0, 22.0], "text": "receive ---view", "outlettype": [""]}},
+    {"box": {"id": "obj-238", "maxclass": "newobj", "numinlets": 1, "numoutlets": 0, "patching_rect": [1370.0, 400.0, 80.0, 22.0], "text": "send ---set"}}
   ],
   "lines": [
     {"patchline": {"source": ["obj-21", 0], "destination": ["obj-22", 0]}},
     {"patchline": {"source": ["obj-22", 0], "destination": ["obj-23", 0]}},
     {"patchline": {"source": ["obj-23", 0], "destination": ["obj-22", 0]}},
-    {"patchline": {"source": ["obj-23", 1], "destination": ["obj-16", 0]}}
+    {"patchline": {"source": ["obj-23", 1], "destination": ["obj-16", 0]}},
+    {"patchline": {"source": ["obj-229", 0], "destination": ["obj-22", 0]}},
+    {"patchline": {"source": ["obj-230", 0], "destination": ["obj-22", 0]}},
+    {"patchline": {"source": ["obj-22", 1], "destination": ["obj-231", 0]}},
+    {"patchline": {"source": ["obj-233", 0], "destination": ["obj-234", 0]}},
+    {"patchline": {"source": ["obj-234", 0], "destination": ["obj-233", 0]}},
+    {"patchline": {"source": ["obj-234", 1], "destination": ["obj-235", 0]}},
+    {"patchline": {"source": ["obj-235", 0], "destination": ["obj-233", 0]}},
+    {"patchline": {"source": ["obj-236", 0], "destination": ["obj-233", 0]}},
+    {"patchline": {"source": ["obj-237", 0], "destination": ["obj-233", 0]}},
+    {"patchline": {"source": ["obj-233", 1], "destination": ["obj-238", 0]}},
+    {"patchline": {"source": ["obj-22", 2], "destination": ["obj-239", 0]}}
   ]
 }
