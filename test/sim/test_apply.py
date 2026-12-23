@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 from scipy import signal
 
-from smothe_dsp import (Cfg, band_centres, band_index, peaking_coeffs, bell_scale, apply_zero, bin_map, bin_gains_db,
+from smothe_dsp import (control_run, Params, Cfg, band_centres, band_index, peaking_coeffs, bell_scale, apply_zero, bin_map, bin_gains_db,
                         notch_shape_db, bell_taps, bell_gains, sharpness, pick_notches, track_slots, gain_delay, apply_precise)
 
 CFG = Cfg()
@@ -48,24 +48,40 @@ def test_notch_shape_is_hann_in_hz_with_minimum_width_in_bins():
     f = np.array([1500.0 - 1, 1500.0, 1500.0 + 1])
     Wf = max(1500.0 * (2 ** CFG.notch_half_oct - 1), CFG.notch_min_bins * df)
     s = notch_shape_db(np.array([1500.0, 1500.0 + Wf / 2, 1500.0 + Wf, 1500.0 + 2 * Wf, 1500.0 - Wf / 2]), 1500.0, 10.0, CFG)
-    assert s == pytest.approx([10.0, 5.0, 0.0, 0.0, 5.0], abs=1e-9)
-    # at 100 Hz the bin minimum dominates: half width 1.5 bins
+    mul = 1 + 0.5 * (1.5 * df / Wf) ** 2                       # makes up the STFT window loss of narrow notches
+    assert 1.2 < mul < 1.25
+    assert s == pytest.approx([10.0 * mul, 5.0 * mul, 0.0, 0.0, 5.0 * mul], abs=1e-9)
+    # at 100 Hz the bin minimum dominates: half width 1.5 bins, depth x 1.5
     s = notch_shape_db(np.array([100.0 + 1.5 * df, 100.0 + 0.75 * df]), 100.0, 10.0, CFG)
-    assert s == pytest.approx([0.0, 5.0], abs=1e-9)
+    assert s == pytest.approx([0.0, 7.5], abs=1e-9)
 
 
 def test_sharpness_separates_tone_from_broad_bump():
     L = np.full((1, 60), -40.0)
     tone = L.copy(); tone[0, 30] += 12.0
     bump = L.copy(); bump[0, 28:33] += 12.0
-    mid = L.copy(); mid[0, 30] += 5.0
+    mid = L.copy(); mid[0, 30] += 3.5
     assert sharpness(tone)[0, 30] == 1.0
     assert sharpness(tone)[0, 29] == 0.0
     assert sharpness(bump)[0, 30] == 0.0
-    assert sharpness(mid)[0, 30] == pytest.approx(0.5)           # P = 5 dB: t = (5 - 2.5) / 5 = 0.5 -> smoothstep 0.5
-    weak = L.copy(); weak[0, 30] += 2.5
+    assert sharpness(mid)[0, 30] == pytest.approx(0.5)           # P = 3.5 dB: t = (3.5 - 1) / 5 = 0.5 -> smoothstep 0.5
+    weak = L.copy(); weak[0, 30] += 1.0
     assert sharpness(weak)[0, 30] == 0.0                         # at the lower edge of the ramp
     assert np.all(sharpness(tone)[0, [0, 1, 58, 59]] == 0.0)
+
+
+@pytest.mark.parametrize("smooth", [-1.0, 0.0, 0.5, 1.0])
+def test_notch_depth_drive_and_offset_of_the_control_chain(smooth):
+    """A lone 12 dB tone (sharpness 1): depth = Smooth^0.7 * knee(12 + width gain + 2); Smooth <= 0 gives no notch."""
+    L = np.full((300, 60), -40.0)
+    L[:, 30] += 12.0
+    prm = Params(smooth=smooth, focus=0.0, nodes=[], notches=True, attack_ms=0.5, release_ms=10.0, max_cut=24.0)
+    depth = control_run(L, np.full_like(L, -120.0), CFG, prm)['notches'][1]
+    band_hz = FC[30] * (2 ** (CFG.oct_per_band / 2) - 2 ** (-CFG.oct_per_band / 2))
+    wf = max(FC[30] * (2 ** (1 / 20) - 1), 1.5 * FS / 2048)
+    want = max(smooth, 0.0) ** 0.7 * (12.0 + 10 * np.log10(max(band_hz / wf, 1.0)) + 2.0 - 1.5)
+    assert np.all(np.isfinite(depth))
+    assert depth[-1, 0] == pytest.approx(want, abs=1e-6) and np.all(depth[-1, 1:] == 0.0)
 
 
 def test_pick_notches_refines_with_parabola_and_keeps_strongest_separated_peaks():
@@ -235,9 +251,11 @@ def test_apply_precise_wide_notch_hits_depth_and_narrow_one_loses_depth_to_windo
     notch = (np.full((T, 1), float(band_index(f, CFG))), np.full((T, 1), 12.0))
     wide = apply_precise(x, np.zeros((T, 60)), Cfg(notch_half_oct=0.5), notches=notch)
     assert _gain_db(wide[:, 0], np.roll(x[:, 0], 1984)) == pytest.approx(-12.0, abs=0.1)
-    narrow = apply_precise(x, np.zeros((T, 60)), CFG, notches=notch)
-    g = _gain_db(narrow[:, 0], np.roll(x[:, 0], 1984))
+    plain = apply_precise(x, np.zeros((T, 60)), Cfg(notch_comp=0.0), notches=notch)
+    g = _gain_db(plain[:, 0], np.roll(x[:, 0], 1984))
     assert -11.5 < g < -8.0                                                          # Hann leakage into the less-cut neighbour bins
+    made_up = apply_precise(x, np.zeros((T, 60)), CFG, notches=notch)
+    assert _gain_db(made_up[:, 0], np.roll(x[:, 0], 1984)) == pytest.approx(-12.0, abs=1.0)     # the compensation restores it
 
 
 def _half_crossing(la_ms, mode):
