@@ -1,5 +1,5 @@
 /*
- layout.js  --  pure layout maps of the spectrum display (design size 360 x 125)
+ layout.js  --  pure layout maps of the spectrum display (design size 360 x 133)
 
  WHAT   Frequency <-> x (log 20 Hz..20 kHz, 8 px padding), level dB <-> y (-4 dB at y 6, -70 dB at H - 16, shifted
         by the display offset), node weight / amount <-> y (centre H / 2, amplitude H / 2 - 10), handle and range
