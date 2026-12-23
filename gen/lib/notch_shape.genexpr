@@ -2,7 +2,9 @@
 //
 // WHAT   notchBuf (pfN / 2 frames x 1 channel, dB, positive = cut) = sum over the six slots of  depth * Hann(f)  evaluated at the bin
 //        frequencies f_k = k * samplerate / pfN: Hann in Hz centred on the slot frequency fn = 20 * 1000^((index + 0.5) / nB),
-//        half width Wf = max(fn * (2^(1/20) - 1), 1.5 bins),  shape = depth * 0.5 * (1 + cos(pi * |f_k - fn| / Wf)) for |f_k - fn| < Wf.
+//        half width Wf = max(fn * (2^(1/20) - 1), 1.5 bins),  shape = dc * 0.5 * (1 + cos(pi * |f_k - fn| / Wf)) for |f_k - fn| < Wf,
+//        dc = depth * (1 + 0.5 * (1.5 bins / Wf)^2): makes up what the STFT window takes from narrow notches (x 1.5 at the width
+//        floor, about x 1 for wide ones; dc may exceed Max Cut, the slot depth in ---gains stays the plain depth).
 //        Input = the slots of the tick that is handed to the apply stage (tables gdSlI / gdSlD at ring position gdR, the same
 //        delay as the band reductions). Sparse: nothing is written while no slot changed; when one did, the bins of the previous
 //        shapes (tables nsLo / nsHi) are cleared and the new shapes added (overlapping notches add), so only the bins inside
@@ -44,12 +46,13 @@ if (nsN > 0 && nsCh > 0) {
         if (nsD > 0) {
             nsFn = 20 * pow(1000, (nsU + 0.5) / nB);
             nsWf = max(nsFn * (pow(2, 0.05) - 1), 1.5 * nsHz);
+            nsDc = nsD * (1 + 0.5 * pow(1.5 * nsHz / nsWf, 2));   // nsD itself stays: it is the change detection value
             nsA = max(ceil((nsFn - nsWf) / nsHz), 0);
             nsE = min(floor((nsFn + nsWf) / nsHz), nsN - 1);
             for (k = nsA; k <= nsE; k += 1) {
                 nsX = abs(k * nsHz - nsFn) / nsWf;
                 if (nsX < 1) {
-                    nsV = peek(notchBuf, k) + nsD * 0.5 * (1 + cos(pi * nsX));
+                    nsV = peek(notchBuf, k) + nsDc * 0.5 * (1 + cos(pi * nsX));
                     poke(notchBuf, nsV, k);
                 }
             }
