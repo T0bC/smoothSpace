@@ -1,27 +1,27 @@
 /*
  * ui_dim.js - classic `js` object: greys out controls that currently have no effect.
  *
- * What: keeps the few state values that decide whether a control matters (here: Enable and device on / off) and
- *       gives every affected control the theme's "zombie" colours (or the normal ones). The controls stay
- *       fully editable (no `active 0`).
+ * What: keeps the few state values that decide whether a control matters (device on / off, the six node
+ *       switches, the selected node and whether a sidechain source is chosen) and gives every affected control the theme's "zombie" colours (or the normal ones). The
+ *       controls stay fully editable (no `active 0`).
  * Why:  one place holds the dim rules; colours always come from the Live theme via live.colors,
  *       so the look follows theme changes.
- * Inlets (numbers): 0 Enable (1 = on), 1 device on (1) / off (0), 2 live.colors output (`<token> r g b a`) and
- *       bang = (re)request colours.
+ * Inlets: 0 the parameter stream `<name> <value>` plus `selNode <n>` and `scOn <0|1>` (node switches
+ *         n1On .. n6On, the selected node and the sidechain state are used, everything else is ignored), 1 device on (1) / off (0), 2 live.colors output (`<token> r g b a`) and bang = (re)request
+ *         colours.
  * Outlet 0: colour token names for live.colors (one message per token).
  * Outlet 1: `script sendbox <varname> <attr> r g b a` for thispatcher. Only changed controls are sent,
  *       everything again after a theme change. Nothing is sent before all colours are known.
  * Console prefix "smotheSpace:". The rules (dimRules) are testable without Max (test/ui_dim_test.js).
  *
  * HOW TO ADD A RULE
- *   1. Give the box a scripting name (varname) in the patch, e.g. "myDial".
- *   2. If the rule needs a new state value: add a key to `st`, a name to the `keys` list in setState(), raise
- *      `inlets`, and wire the parameter into that inlet (the colour inlet is always the LAST one: update
- *      COLOR_INLET).
- *   3. Add one line to CONTROLS: [varname, kind, function (s) { return <true when dimmed>; }]. `kind` is a key of
- *      KINDS (dial, numbox, menu, text, umenu, label) = which colour attributes are switched.
+ *   1. Give the box a scripting name (varname) in the patch.
+ *   2. If the rule needs a new state value: add a key to `st` and store it in anything() (parameter stream) or
+ *      msg_int (a new inlet; keep the colour inlet LAST and update COLOR_INLET).
+ *   3. Add a row to CONTROLS with addControls([varname, ...], kind, function (s) { return <true when dimmed>; }).
+ *      `kind` is a key of KINDS (dial, numbox, scNumbox, menu, text, umenu, label) = which colour attributes are switched.
+ *      The device-off condition is added to every rule automatically.
  *   4. Extend test/ui_dim_test.js with the new truth table rows.
- * EXAMPLE RULE (shipped): the dial with varname "exampleDial" is dimmed while Enable is off or the device is off.
  */
 
 "use strict";
@@ -43,6 +43,8 @@ var KINDS = {
         ["activeneedlecolor", "live_dial_needle", "live_dial_needle_zombie"], ["textcolor", "live_control_fg", "live_control_zombie"]],
     // bar fill only: the value text keeps its normal colour so it stays readable (like Live's own devices when off)
     numbox: [["activeslidercolor", "live_value_bar", "live_value_arc_zombie"]],
+    // Space controls without a sidechain: the value text dims too (not every box has a fill bar)
+    scNumbox: [["activeslidercolor", "live_value_bar", "live_value_arc_zombie"], ["textcolor", "live_control_fg", "live_control_zombie"]],
     menu: [["textcolor", "live_control_fg", "live_control_zombie"], ["tricolor", "live_control_fg", "live_control_zombie"]],
     text: [["activebgoncolor", "live_control_selection", "live_control_zombie"], ["activetextcolor", "live_control_fg_off", "live_control_fg_off_zombie"], ["activetextoncolor", "live_control_fg_on", "live_control_fg_on_zombie"]],
     umenu: [["textcolor", "live_control_fg", "live_control_zombie"], ["arrowcolor", "live_control_fg", "live_control_zombie"],
@@ -50,15 +52,40 @@ var KINDS = {
     label: [["textcolor", "live_control_fg", "live_control_zombie"]]
 };
 
-// State (defaults = the parameters' initial values; device is on until told otherwise)
-var st = { enable: 0, device: 1 };
+// State (defaults = the parameters' initial values: nodes 1 and 6 on; device is on until told otherwise)
+var st = { device: 1, nodeOn: [1, 0, 0, 0, 0, 1], sel: 1, sc: 0 };
 
 var COLOR_INLET = 2;   // inlet of the live.colors replies (the last one)
 
-// Controls and their dim rule: [varname, kind, function(state) -> true when dimmed]. ONE example rule (see header).
-var CONTROLS = [
-    ["exampleDial", "dial", function (s) { return !s.enable || !s.device; }]
-];
+// The rule table: [varname, kind, function(state) -> true when dimmed] per control
+var CONTROLS = [];
+
+// Adds one rule for several controls of one kind (device off dims them in any case).
+function addControls(names, kind, when) {
+    var rule = function (s) { return !s.device || !!(when && when(s)); };
+    for (var i = 0; i < names.length; i++) CONTROLS.push([names[i], kind, rule]);
+}
+
+// global parameters and switches: dimmed with the device only
+addControls(["smoothAmt", "spreadOct", "focusAmt", "attackMs", "releaseMs", "maxCutDb", "maxBoostDb", "mixAmt", "outGainDb"], "numbox");
+addControls(["deltaOn", "analyzeOn"], "text");
+
+// Space does nothing without a sidechain source
+var noSidechain = function (s) { return !s.sc; };
+addControls(["spaceAmt", "spaceAttackMs", "spaceReleaseMs"], "scNumbox", noSidechain);
+addControls(["lblSpace", "lblSpAtk", "lblSpRel"], "label", noSidechain);
+
+// the knob labels belong to the selected node
+addControls(["lblFreq", "lblAmt", "lblQ"], "label", function (s) { return !s.nodeOn[s.sel - 1]; });
+
+// per node: the switch stays readable, the node's other controls dim while it is off
+function addNode(n) {
+    var nodeOff = function (s) { return !s.nodeOn[n - 1]; };
+    addControls(["n" + n + "On"], "text");
+    addControls(["n" + n + "Freq", "n" + n + "Amt", "n" + n + "Q"], "dial", nodeOff);
+    addControls(["n" + n + "Type"], "menu", nodeOff);
+}
+for (var node = 1; node <= 6; node++) addNode(node);
 
 var colors = {};      // token -> [r, g, b, a] (current theme)
 var got = {};         // tokens received since the last request
@@ -97,23 +124,28 @@ function refresh() {
     if (DEBUG) post("smotheSpace: ui_dim refreshed\n");
 }
 
-// Stores a state value from a state inlet (0 .. COLOR_INLET - 1) and refreshes.
-function setState(v) {
-    var keys = ["enable", "device"];
-    if (inlet < keys.length) { st[keys[inlet]] = Number(v); refresh(); }
+// Integer on inlet 1 = device on / off.
+function msg_int(v) {
+    if (inlet === 1) { st.device = Number(v); refresh(); }
 }
 
-// Integer on a state inlet = state value.
-function msg_int(v) { setState(v); }
-
-// Float on a state inlet (live.* outputs may arrive as floats).
-function msg_float(v) { setState(v); }
+// Float on inlet 1 (live.thisdevice outputs may arrive as floats).
+function msg_float(v) { msg_int(v); }
 
 // Bang on the colour inlet (device loaded / theme changed) = request the colours again.
 function bang() { if (inlet === COLOR_INLET) requestColors(); }
 
-// Message `<token> r g b a` from live.colors on the colour inlet.
+// Inlet 0: parameter stream (node switches), selected node, sidechain state. Colour inlet: `<token> r g b a` from live.colors.
 function anything() {
+    if (inlet === 0) {
+        var m = /^n([1-6])On$/.exec(messagename);
+        if (m) st.nodeOn[m[1] - 1] = Number(arguments[0]);
+        else if (messagename === "selNode") st.sel = Number(arguments[0]);
+        else if (messagename === "scOn") st.sc = Number(arguments[0]);
+        else return;
+        refresh();
+        return;
+    }
     if (inlet !== COLOR_INLET || arguments.length < 4 || TOKENS.indexOf(messagename) < 0) return;
     colors[messagename] = [Number(arguments[0]), Number(arguments[1]), Number(arguments[2]), Number(arguments[3])];
     got[messagename] = true;
