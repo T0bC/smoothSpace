@@ -1,8 +1,9 @@
 // ui_dim_test.js - jsc test for ui_dim.js
-// What: checks the example dim rule (Enable / device), that nothing is sent before all colours are known, that
-//       only changed controls are sent, and that a theme change resends everything.
+// What: checks the dim rules (device off dims every listed control; a node's dials and type menu dim while that node is
+//       Off), the state intake from the parameter stream, that nothing is sent before all colours are known, that only
+//       changed controls are sent and that a theme change resends everything.
 // Why:  the js only runs inside Max; the rules decide which controls look disabled. Add a truth-table row here
-//       for every rule you add to CONTROLS in ui_dim.js.
+//       for every rule you add in ui_dim.js.
 // Run:  jsc test/ui_dim_test.js -- <project root>   (tools/run_tests.py does this). Prints "UI DIM TEST OK".
 
 var DEBUG_ON = false;
@@ -14,53 +15,101 @@ function post() {}
 load(ROOT + "/ui_dim.js");
 
 function assert(c, m) { if (!c) throw new Error("FAIL: " + m); }
-function setIn(i, v) { inlet = i; msg_int(v); }
+function eq(a, b, m) { assert(JSON.stringify(a) === JSON.stringify(b), m + ": " + JSON.stringify(a) + " != " + JSON.stringify(b)); }
+function param(name, v) { inlet = 0; messagename = name; anything(v); }
+function device(v) { inlet = 1; msg_int(v); }
 function sends() { return outs.filter(function (o) { return o[0] === 1; }); }
-function names() { var n = {}; sends().forEach(function (o) { n[o[3]] = true; }); return Object.keys(n); }
-function deliver(shade) { TOKENS.forEach(function (t) { inlet = COLOR_INLET; messagename = t; anything(shade, 0, 0, 1); }); }
+function names() { var n = {}; sends().forEach(function (o) { n[o[3]] = true; }); return Object.keys(n).sort(); }
+function deliver(shade) { TOKENS.forEach(function (t, i) { inlet = COLOR_INLET; messagename = t; anything(shade, i, 0, 1); }); }
+// colour token a control's attribute was last sent with (decoded from the fake colour's green channel)
+function tokenOf(name, attr) {
+    var m = sends().filter(function (o) { return o[3] === name && o[4] === attr; });
+    return m.length ? TOKENS[m[m.length - 1][6]] : null;
+}
 
-assert(inlets === 3 && COLOR_INLET === 2, "3 inlets, colours on the last");
-assert(CONTROLS.length === 1 && CONTROLS[0][0] === "exampleDial" && CONTROLS[0][1] === "dial", "one example rule on exampleDial");
+var GLOBALS = ["smoothAmt", "spreadOct", "focusAmt", "attackMs", "releaseMs", "spaceAmt", "spaceAttackMs",
+    "spaceReleaseMs", "maxCutDb", "maxBoostDb", "mixAmt", "outGainDb"];
+var SPACE = ["lblSpAtk", "lblSpRel", "lblSpace", "spaceAmt", "spaceAttackMs", "spaceReleaseMs"];
+var DIAL_LABELS = ["lblAmt", "lblFreq", "lblQ"];
+var ALL = GLOBALS.concat(["deltaOn", "analyzeOn", "lblSpace", "lblSpAtk", "lblSpRel"], DIAL_LABELS);
+for (var n = 1; n <= 6; n++) ALL = ALL.concat(["n" + n + "On", "n" + n + "Type", "n" + n + "Freq", "n" + n + "Amt", "n" + n + "Q"]);
+function nodeControls(n) { return ["n" + n + "Amt", "n" + n + "Freq", "n" + n + "Q", "n" + n + "Type"]; }
+function dimmedNames() {
+    var d = dimRules(st);
+    return Object.keys(d).filter(function (k) { return d[k]; }).sort();
+}
 
-// before colours: state changes send nothing
-setIn(0, 1); setIn(1, 1);
+eq([inlets, outlets, COLOR_INLET], [3, 2, 2], "inlets / outlets");
+eq(Object.keys(dimRules(st)).sort(), ALL.slice().sort(), "controls in the rule table");
+
+// initial state = the parameter defaults: nodes 1 and 6 on, 2..5 off
+var off = [];
+[2, 3, 4, 5].forEach(function (i) { off = off.concat(nodeControls(i)); });
+eq(dimmedNames(), off.concat(SPACE).sort(), "default: nodes 2..5 and the Space controls (no sidechain) dimmed");
+
+// before colours nothing is sent
+param("n2On", 1); param("n2On", 0);
 assert(sends().length === 0, "nothing before colours");
 inlet = COLOR_INLET; bang();
 assert(outs.length === TOKENS.length && outs.every(function (o) { return o[0] === 0; }), "one token request each");
 outs = [];
 deliver(0.5);
-assert(names().length === CONTROLS.length, "all controls sent once colours are known: " + names().length);
-var dial = sends().filter(function (o) { return o[3] === "exampleDial"; });
-assert(dial.length === 4 && dial[0][2] === "sendbox" && dial[0][1] === "script", "dial sends 4 attrs");
+eq(names(), ALL.slice().sort(), "all controls sent once colours are known");
+assert(tokenOf("n2Freq", "activedialcolor") === "live_value_arc_zombie", "off node dial uses the zombie arc");
+assert(tokenOf("n1Freq", "activedialcolor") === "live_value_arc", "on node dial uses the normal arc");
+assert(tokenOf("n2On", "activebgoncolor") === "live_control_selection", "the On switch of an off node stays normal");
 
-// truth table: [enable, device] -> dimmed?
-function dimmed(a) {
-    st.enable = a[0]; st.device = a[1];
-    return dimRules(st).exampleDial;
-}
-assert(dimmed([0, 1]) === true, "Enable off: dimmed");
-assert(dimmed([1, 1]) === false, "Enable on, device on: normal");
-assert(dimmed([1, 0]) === true, "device off: dimmed");
-assert(dimmed([0, 0]) === true, "both off: dimmed");
-st.enable = 1; st.device = 1;
+// Space controls follow the sidechain source: dimmed at 0, normal at 1, text and labels included
+assert(tokenOf("spaceAmt", "activeslidercolor") === "live_value_arc_zombie" && tokenOf("spaceAttackMs", "textcolor") === "live_control_zombie", "no sidechain: Space dimmed");
+assert(tokenOf("lblSpRel", "textcolor") === "live_control_zombie", "no sidechain: Space label dimmed");
+assert(tokenOf("releaseMs", "textcolor") === null, "other numbox text is never recoloured");
+outs = [];
+param("scOn", 1);
+eq(names(), SPACE, "sidechain chosen: only the Space controls resent");
+assert(tokenOf("spaceAttackMs", "textcolor") === "live_control_fg" && tokenOf("spaceAmt", "activeslidercolor") === "live_value_bar", "Space normal");
+assert(tokenOf("lblSpace", "textcolor") === "live_control_fg", "Space label normal");
+outs = [];
+param("scOn", 0);
+eq(names(), SPACE, "sidechain removed: dimmed again");
+param("scOn", 1);
 
-// only changes are sent
-setIn(0, 1);
+// the knob labels follow the selected node's switch
 outs = [];
-setIn(0, 1); assert(sends().length === 0, "same value: no output");
-setIn(0, 0);
-assert(sends().length === 4 && names()[0] === "exampleDial", "Enable off sends the dial once");
+param("selNode", 2);
+eq(names(), DIAL_LABELS, "node 2 is off: only the knob labels dim");
+assert(tokenOf("lblFreq", "textcolor") === "live_control_zombie", "label dim");
 outs = [];
-setIn(0, 0); assert(sends().length === 0, "unchanged again: no output");
-// dim colours used: the zombie token of the first attribute differs from the normal one
-setIn(0, 1); outs = []; setIn(0, 0);
-assert(sends().every(function (o) { return o[4] !== undefined; }), "attrs present");
+param("selNode", 1);
+assert(tokenOf("lblQ", "textcolor") === "live_control_fg", "node 1 is on: label normal");
+
+// node switch dims exactly that node; other names on the stream are ignored
+outs = [];
+param("n1On", 0);
+eq(names(), nodeControls(1).concat(DIAL_LABELS).sort(), "n1 off (selected): node 1 and the knob labels resent");
+assert(tokenOf("n1Q", "textcolor") === "live_control_zombie", "dim text");
+outs = [];
+param("n1On", 0); param("smoothAmt", 0.3); param("n3Freq", 900);
+assert(sends().length === 0, "unchanged / irrelevant: no output");
+param("n3On", 1);
+eq(names(), nodeControls(3), "n3 on: only node 3 resent");
+assert(tokenOf("n3Amt", "activedialcolor") === "live_value_arc", "normal again");
+
+// device off dims everything, device on restores the node rules
+outs = [];
+device(0);
+assert(dimmedNames().length === ALL.length, "device off: all dimmed");
+assert(tokenOf("smoothAmt", "activeslidercolor") === "live_value_arc_zombie", "numbox zombie bar");
+assert(tokenOf("deltaOn", "activebgoncolor") === "live_control_zombie", "toggle zombie");
+outs = [];
+device(1);
+assert(tokenOf("smoothAmt", "activeslidercolor") === "live_value_bar", "numbox back");
+assert(tokenOf("n1Freq", "activedialcolor") === null, "node 1 is off: stays dimmed, not resent");
 
 // theme change resends everything, nothing while colours are incomplete
 outs = []; inlet = COLOR_INLET; bang();
 outs = [];
-setIn(1, 0); assert(sends().length === 0, "no output while colours incomplete");
+param("n1On", 1); assert(sends().length === 0, "no output while colours incomplete");
 deliver(0.25);
-assert(sends().filter(function (o) { return o[3] === "exampleDial"; })[0][5] === 0.25, "new colours used");
-assert(names().length === CONTROLS.length, "all controls resent after theme change");
+eq(names(), ALL.slice().sort(), "all resent after theme change");
+assert(sends()[0][5] === 0.25, "new colours used");
 print("UI DIM TEST OK");
