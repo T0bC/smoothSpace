@@ -1,0 +1,115 @@
+// fft_grid.genexpr  --  gen~ part: reference and Space activity on the 1/12 octave grid, one grid point per sample
+//
+// WHAT   Starts at bin 1026 (all levels of the frame are known) and runs in the upper half of the spectrum:
+//        job 0 / 1  Gaussian kernel (sigma = Spread / 2 oct) and row sums over the radius where it is at least
+//                   1e-6 (the radius the means use), after a Spread change
+//        job 2      peak envelopes: main = largest level within +-max(1/6 oct, 60 Hz), sidechain within +-max(1/12 oct, 30 Hz)
+//        job 3      main envelope floored 40 dB under its maximum and limited to 3 dB over its Gaussian mean
+//        job 4      soft peak-top terms
+//        job 5      reference = mean + Focus x (soft top - mean) - 1 dB; Space activity = smoothstep of the distance under
+//                   the sidechain maximum (none at spaceLoDb, full at spaceHiDb) x gate on that maximum (-70..-40 dB)
+// HOW IT IS USED  included by gen/fft_engine.genexpr after gen/lib/fft_bin.genexpr; results are used in the next frame.
+
+if (k == 1026) {
+    job = 2;
+    if (spreadOct != spLast) {
+        job = 0;
+        spLast = spreadOct;
+        kRad = 1;
+    }
+    jIdx = 0;
+    envMax = -120;
+    envTop = -120;
+} else if (k > 1026 && job < 6) {
+    i = jIdx;
+    if (job == 0) {
+        dOct = i / 12 / (max(spreadOct, 0.001) * 0.5);
+        kw = exp(-0.5 * dOct * dOct);
+        if (kw >= 0.000001) {
+            kRad = max(kRad, i);
+        } else if (kw < 0.000000000000000000000000000001) {
+            kw = 0;
+        }
+        poke(kern, kw, i);
+    } else if (job == 1) {
+        acc = 0;
+        for (j = max(0, i - kRad); j <= min(nG - 1, i + kRad); j += 1) {
+            acc += peek(kern, abs(i - j));
+        }
+        poke(kRow, acc, i);
+    } else if (job == 2) {
+        fg = 20 * pow(2, i / 12);
+        df = fsHz / 2048;
+        halfW = max(fg * (pow(2, 1 / 6) - 1), 60);
+        lo = clamp(ceil((fg - halfW) / df), 0, nBins - 1);
+        hi = clamp(floor((fg + halfW) / df), lo, nBins - 1);
+        top = -200;
+        for (j = lo; j <= hi; j += 1) {
+            top = max(top, peek(lvM, j));
+        }
+        poke(envM, top, i);
+        envMax = max(envMax, top);
+        if (scOn) {
+            halfW = max(fg * (pow(2, 1 / 12) - 1), 30);
+            lo = clamp(ceil((fg - halfW) / df), 0, nBins - 1);
+            hi = clamp(floor((fg + halfW) / df), lo, nBins - 1);
+            top = -200;
+            for (j = lo; j <= hi; j += 1) {
+                top = max(top, peek(lvSc, j));
+            }
+            poke(envSc, top, i);
+        }
+    } else if (job == 3) {
+        flo = envMax - 40;
+        acc = 0;
+        for (j = max(0, i - kRad); j <= min(nG - 1, i + kRad); j += 1) {
+            v = max(peek(envM, j), flo);
+            acc += peek(kern, abs(i - j)) * v;
+        }
+        row = peek(kRow, i);
+        v = max(peek(envM, i), flo);
+        v = min(v, acc / row + 3);
+        poke(envC, v, i);
+        envTop = max(envTop, v);
+    } else if (job == 4) {
+        poke(envX, exp(topP * (peek(envC, i) - envTop)), i);
+    } else {
+        acc = 0;
+        soft = 0;
+        for (j = max(0, i - kRad); j <= min(nG - 1, i + kRad); j += 1) {
+            kw = peek(kern, abs(i - j));
+            acc += kw * peek(envC, j);
+            soft += kw * peek(envX, j);
+        }
+        // quiet neighbourhood: the soft top then needs the far tail of the kernel too (a loud peak octaves away counts)
+        if (soft < 0.001 * peek(kRow, i)) {
+            soft = 0;
+            for (j = 0; j < nG; j += 1) {
+                soft += peek(kern, abs(i - j)) * peek(envX, j);
+            }
+        }
+        row = peek(kRow, i);
+        gMean = acc / row;
+        s = gMean;
+        if (focusAmt > 0) {
+            s = gMean + focusAmt * (log(max(soft / row, 0.000000000000000000000000000001)) / topP + envTop - gMean);
+        }
+        poke(refG, s - offDb, i);
+        act = 0;
+        if (scOn) {
+            under = scMax - max(peek(envSc, i), scMax - 60);
+            full = min(spaceHiDb, spaceLoDb - 0.1);
+            t = (spaceLoDb - under) / (spaceLoDb - full);
+            act = ramp01(t) * ramp01((scMax + 70) / 30);
+        }
+        poke(actG, act, i);
+    }
+    jIdx = jIdx + 1;
+    if (jIdx >= nG) {
+        jIdx = 0;
+        job = job + 1;
+        if (job >= 6) {
+            ready = 1;
+        }
+    }
+}
