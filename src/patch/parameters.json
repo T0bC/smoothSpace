@@ -1,4 +1,9 @@
 {
+  "obj-298": [
+    "Space Focus",
+    "Focus",
+    0
+  ],
   "obj-103": [
     "Delta",
     "Delta",
@@ -84,6 +89,13 @@
         "6 Type",
         "Focus"
       ]
+    },
+    "5": {
+      "index": 5,
+      "name": "Space",
+      "parameters": [
+        "Space Focus"
+      ]
     }
   },
   "obj-109": [
@@ -164,6 +176,11 @@
   "obj-142": [
     "Analyze",
     "Analyze",
+    0
+  ],
+  "obj-288": [
+    "Output View",
+    "Out",
     0
   ],
   "obj-149": [
