@@ -5,7 +5,8 @@
 //        main L / R (in1 / in2) and sidechain L / R (in3 / in4). Every 256 samples they are written, linear, into
 //        the meta buffer (Buffer metaBuf):
 //          frame 0 main peak L   frame 1 main peak R   frame 2 sidechain peak L   frame 3 sidechain peak R
-//          frame 4 sample rate   frames 5..15 reserved (frame 8 = reported latency, written by latency.js)
+//          frame 4 sample rate   frame 8 = reported latency (written by latency.js)   frame 9 = Delta flag (Param deltaOn, read
+//          by the pfft~: 1 = it outputs what is cut, (1 - gain) x input)   other frames reserved
 //        Output stage (gen/lib/out.genexpr): Param outGainDb scales the output (about 2 ms glide). The main audio in1 / in2 is
 //        analysed only; the pfft~ delays it by the reported latency (latency.js).
 //        A peak is held until a higher one arrives and then decays exponentially (Param meterDecayMs = time constant).
@@ -16,6 +17,8 @@
 //        Every control tick gainsBuf gets the final reductions, delayed by the look-ahead rule of the FFT apply stage
 //        (gen/lib/gain_delay.genexpr: N / 2 - 64 - min(Attack, 10 ms) samples, in whole ticks); every 512 samples specBuf gets 6 fields
 //        per band (publish.genexpr). binmapBuf (per FFT bin: lower band index, fraction) is written once per sample rate (binmap.genexpr).
+//        The six notch slots go through the same delay (gainsBuf frames 60..65) and notchBuf (per FFT bin: notch depth dB, sparse) is
+//        written from the delayed slots (gen/lib/notch_shape.genexpr).
 // WHY    Smallest complete gen~ part: shows the declaration block, the buffer name binding and the poke style, and is
 //        the place to add DSP.
 // INPUTS  in1, in2 main audio left / right (plugin~ outlets 0 / 1); in3, in4 sidechain left / right (plugin~ outlets 2 / 3);
@@ -24,8 +27,9 @@
 // BUFFERS Buffer metaBuf is bound by the message "metaBuf <buffer name>" to gen~ inlet 1 (the patch sends
 //        "metaBuf ---meta" at loadbang, the same way as the buffer names of the first device built with this template).
 //        Buffer specBuf (360 frames x 1 ch) is bound by the message "specBuf <buffer name>", Buffer gainsBuf (66 frames x 2 ch)
-//        by "gainsBuf <buffer name>", Buffer binmapBuf (1024 frames x 2 ch) by "binmapBuf <buffer name>", all to gen~ inlet 1 (the patch
-//        sends "specBuf ---spec", "gainsBuf ---gains" and "binmapBuf ---binmap" at loadbang, same as metaBuf).
+//        by "gainsBuf <buffer name>", Buffer binmapBuf (1024 frames x 2 ch) by "binmapBuf <buffer name>", Buffer notchBuf (1024 frames x 1 ch)
+//        by "notchBuf <buffer name>", all to gen~ inlet 1 (the patch sends "specBuf ---spec", "gainsBuf ---gains", "binmapBuf ---binmap" and
+//        "notchBuf ---notchdb" at loadbang, same as metaBuf).
 //        Layouts: gen/lib/publish.genexpr, gen/lib/binmap.genexpr.
 // HOW IT IS USED  tools/amxd.py pack pastes this file into the codebox at the line "// @include gen/main.genexpr".
 //        GenExpr rules that apply: declarations (Param / Buffer / History / Data / Delay) stay in THIS file, in one block
@@ -55,6 +59,7 @@ Param rangeLoHz(20, min=20, max=20000);     // Range Low
 Param rangeHiHz(20000, min=20, max=20000);  // Range High
 Param scAnalyse(0, min=0, max=1);           // 1 = run the sidechain bank even while Space is 0 (display)
 Param notchesOn(1, min=0, max=1);           // 1 = tracking notches for sharp peaks (6 slots), 0 = bands only
+Param deltaOn(0, min=0, max=1);             // 1 = the pfft~ outputs what is cut (1 - gain) instead of the processed audio
 // nodes 1..6: On, Type (0 low shelf, 1 bell, 2 high shelf), Freq Hz, Amount -1..1, Width octaves
 Param n1On(1), n1Type(0), n1Freq(60, min=20, max=20000), n1Amt(-1, min=-1, max=1), n1Width(1, min=0.25, max=4);
 Param n2On(0), n2Type(1), n2Freq(200, min=20, max=20000), n2Amt(0, min=-1, max=1), n2Width(1, min=0.25, max=4);
@@ -65,6 +70,7 @@ Param n6On(1), n6Type(2), n6Freq(16000, min=20, max=20000), n6Amt(-1, min=-1, ma
 Buffer specBuf;            // 60 bands x 6 fields, see gen/lib/publish.genexpr
 Buffer gainsBuf;           // 66 frames x 2 ch, see gen/lib/publish.genexpr
 Buffer binmapBuf;          // 1024 frames x 2 ch (lower band index, fraction per FFT bin), see gen/lib/binmap.genexpr
+Buffer notchBuf;           // 1024 frames x 1 ch (notch depth dB per FFT bin), see gen/lib/notch_shape.genexpr
 // per-band tables (60 bands; sizes are the band count B)
 Data fcD(60);              // band centre frequencies
 Data bkB0(60);             // band-pass b0 (b = [b0 0 -b0])
@@ -94,6 +100,12 @@ Data nhSh(60);             // sharpness per band, 0..1
 Data nhGn(60);             // notch width gain per band: 10 log10(band Hz / notch width), dB
 Data rnSt(60);             // notch reduction per band after attack / release
 Data gdRing(1920);         // ring of the last 32 ticks of final reductions (60 bands each), the gain stream delay
+Data gdSlI(192);           // the same ring for the notch slots: fractional band index (6 per tick)
+Data gdSlD(192);           // ... and depth dB
+Data nsLo(6);              // per slot: first / last bin of the shape written to notchBuf (hi < lo = none)
+Data nsHi(6);
+Data nsLastI(6);           // per slot: the delayed index / depth the shape was written for
+Data nsLastD(6);
 Data pkD(6);               // picked peaks: depth
 Data pkI(6);               // picked peaks: fractional band index
 Data pkU(6);               // picked peak already given a slot
@@ -173,5 +185,6 @@ if (mCnt >= 256) {
     poke(metaBuf, pkSL, 2, 0);
     poke(metaBuf, pkSR, 3, 0);
     poke(metaBuf, samplerate, 4, 0);
+    poke(metaBuf, deltaOn, 9, 0);
     mCnt = 0;
 }
