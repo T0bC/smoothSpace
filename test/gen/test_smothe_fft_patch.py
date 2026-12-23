@@ -142,6 +142,7 @@ def test_notch_depth_per_bin_adds_to_the_band_reduction_in_db():
 
 
 def test_a_notch_alone_cuts_only_its_bins_and_zero_notch_changes_nothing():
+    assert not bin_gains_db(np.zeros((1, B)), Cfg()).any()                    # no band reduction: the notch is the only cut
     frames, g = run_patch(np.zeros(B), notch=np.where(np.arange(BINS) == 300, 6.0, 0.0))
     re, _ = g.fftout(1)
     ratio = re / frames[1][0]
@@ -167,9 +168,10 @@ def test_delta_off_equals_the_plain_gain_bit_exactly_and_delta_of_no_cut_is_sile
     rng = np.random.default_rng(6)
     r = np.clip(rng.normal(3.0, 3.0, B), -6.0, 12.0)
     frames, off = run_patch(r, delta=0.0)
-    gain = 10.0 ** (-bin_gains_db(r[None, :], Cfg())[0, :BINS] / 20.0)
+    gain = off.out("obj-21", 0)                                               # the dbtoa~ output = the plain gain of the patch
+    assert np.max(np.abs(gain - 10.0 ** (-bin_gains_db(r[None, :], Cfg())[0, :BINS] / 20.0))) < 1e-9
     re, _ = off.fftout(1)
-    assert np.array_equal(re, frames[1][0] * gain)                            # d = 0: (1 - 2 d) g + d = g exactly
+    assert np.array_equal(re, frames[1][0] * gain)                            # d = 0: (1 - 2 d) g + d = g, bit exact
     frames, silent = run_patch(np.zeros(B), delta=1.0)
     for ch in (1, 2):
         re, im = silent.fftout(ch)
