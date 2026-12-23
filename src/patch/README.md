@@ -11,7 +11,7 @@ files you can read, diff and grep. `python3 tools/amxd.py pack` merges it back i
 - Every box has an **id** like `obj-91`. Max assigns it when the box is created. It has **no meaning**:
   it is just how patchlines name their ends. `obj-22:0 -> obj-23:0` = outlet 0 of `obj-22` into inlet 0 of
   `obj-23`.
-- Boxes that are scripted or are UI controls also have a **varname** (`mainView`, `Enable`, `exampleDial`).
+- Boxes that are scripted or are UI controls also have a **varname** (`mainView`, `smoothAmt`, `n1Freq`).
   That is the readable name; use it where you can.
 - To find out what an id is, don't search the files by hand:
 
@@ -41,28 +41,52 @@ The `"_about"` key at the top of `sections.json` and `order.json` is a note for 
 | Section | Concern |
 |---|---|
 | `audio_io` | `plugin~ 1 2 3 4` (main L / R + sidechain L / R) -> gen~ inlets 1..4 and main L / R -> the pfft~ boxes; `plugout~` plays gen~ outlets 1 / 2 (3 boxes) |
-| `dsp_gen` | the `gen~` box (6 in, 2 out: main L / R, sidechain L / R, pfft~ L / R) + the **Delta** toggle (live.text) -> `prepend deltaOn` -> gen~ (no presentation rect yet); its code lives in `gen/main.genexpr` (the codebox only holds `// @include gen/main.genexpr`); analysis + control (bands, notches), output gain on the pfft~ audio, peak meters into `---meta`, spectrum into `---spec`, gains + notch slots into `---gains`, per-bin notch depth into `---notchdb` |
-| `buffers` | `buffer~ ---meta` (16 x 1), `---spec` (360 x 1), `---gains` (66 x 2), `---binmap` (1024 x 2), `---notchdb` (1024 x 1) and the load-time setup: `loadbang` -> one `t b b b b b b b b b` fixes the order (first `notchBuf ---notchdb`, `binmapBuf ---binmap`, `gainsBuf ---gains` and `specBuf ---spec` to gen~, then 1 `meta ---meta` to latency.js, 2 `metaBuf ---meta` to gen~, 3 `buffers ---meta` to the view, 4 `theme` to the view, 5 start the redraw `qmetro`) |
-| `main_view` | `v8ui main_view.js` (presentation 300 x 150), its `qmetro 33` redraw timer, `live.colors` (theme tokens; its bang outlet re-sends `theme`) |
-| `sidechain_routing` | `live.thisdevice` (Live API ready) -> `t b b b b b` fans the ready bang out (ui_dim colours, info icon, update dot, update check, sc_routing.js); `js sc_routing.js` + the two hidden enum params **SC From** / **SC Tap** (audio sidechain only) + a "Sidechain" label |
-| `about` | `v8ui info_icon.js` (varname `infoIcon`) + `v8ui update_dot.js` + 2 `live.colors`, `route open` -> `; max launchbrowser $1`, `js update_check.js` with its `check` message and `qmetro 2000` -> `poll` |
-| `ui_dim` | the real parameters **Enable** (live.text toggle, outputmode 1) and **Example** (`live.dial`, varname `exampleDial`), `js ui_dim.js` (Enable / device on-off / colours in, `script sendbox` out), `live.colors`, `thispatcher` |
-| `latency` | `js latency.js` (reports the fixed FFT latency 1984 to Live, meta frame 8, mutes the two TEMP CPU-test pfft~) with its `meta ---meta` message; `pfft~ smothe_fft~ 2048 4` (the audio path: per-bin gain from `---binmap` + `---gains`, see `smothe_fft~.maxpat`) -> gen~ inlets 5 / 6 |
-| `cpu_test` | TEMP, removed before release: the **CPU Test** menu (Off, FFT 4096, FFT 4096+1024 as extra load on top of the audio pfft~), `pfft~ smothe_fft~ 4096 4` and `1024 4`, outputs through `*~ 0` into `plugout~` |
+| `dsp_gen` | the `gen~` box (6 in, 2 out: main L / R, sidechain L / R, pfft~ L / R), `receive ---param` into its first inlet, and the **Delta** toggle (live.text) -> `prepend deltaOn` -> `send ---param`; the gen~ code lives in `gen/main.genexpr` (the codebox only holds `// @include gen/main.genexpr`); analysis + control (bands, notches), output gain on the pfft~ audio, peak meters into `---meta`, spectrum into `---spec`, gains + notch slots into `---gains`, per-bin notch depth into `---notchdb` |
+| `buffers` | `buffer~ ---meta` (16 x 1), `---spec` (360 x 1), `---gains` (66 x 2), `---binmap` (1024 x 2), `---notchdb` (1024 x 1) and the load-time setup: `loadbang` -> one `t b b b b b b b b b` fixes the order (first `notchBuf ---notchdb`, `binmapBuf ---binmap`, `gainsBuf ---gains` and `specBuf ---spec` to gen~, then 1 `meta ---meta` to latency.js, 2 `metaBuf ---meta` to gen~, 3 `buffers ---meta ---spec ---gains` to the view, 4 `theme` to the view, 5 start the redraw `qmetro`) |
+| `main_view` | `v8ui main_view.js` (display, 360 x 125; outlet 0 colour tokens, 1 -> `send ---set`, 2 = info icon click -> ABOUT) and `v8ui node_strip.js` (node cells + readout, 360 x 32; outlets 0 colour tokens, 1 -> `send ---set`); each with `receive ---param` / `---view` and its own `live.colors` (bang outlet re-sends `theme`); the display's `qmetro 33` |
+| `sidechain_routing` | `live.thisdevice` (Live API ready) -> `t b b b b b` fans the ready bang out (ui_dim colours, node knobs, latency readout, update check, sc_routing.js); `js sc_routing.js` (outlet 2 `scOn` -> ui_dim) + the two hidden enum params **SC From** / **SC Tap** (audio sidechain only) |
+| `about` | `js about_link.js` (info icon click -> URL -> `; max launchbrowser $1`; `updateDot` -> mainView), `js update_check.js` with its `check` message and `qmetro 2000` -> `poll` |
+| `ui_dim` | `js ui_dim.js` (`receive ---param` / `---view`, `scOn`, device on-off, colours in, `script sendbox` out), `live.colors`, `thispatcher` |
+| `latency` | `js latency.js` (reports the fixed FFT latency 1984 to Live, meta frame 8, readout text) with `dspstate~` -> `prepend samplerate` and the readout comment; `meta ---meta` message; `pfft~ smothe_fft~ 2048 4` (the audio path: per-bin gain from `---binmap` + `---gains`, see `smothe_fft~.maxpat`) -> gen~ inlets 5 / 6 |
+| `params` | the global parameters (live.numbox) and the view state (**Selected Node**, **Analyze**) with their echo chains, and the `receive ---set` route for Range Low / High, view state and Delta |
+| `nodes` | On / Type / Freq / Amount / Q of the six nodes with their echo chains and one `receive ---set` route per node; the dials' places, `js node_select.js` + `thispatcher` show the selected node's three |
+| `labels` | static texts and separator lines: knob names, group headers and names of the control column |
+
+## Parameter buses
+
+- `---param`: `<gen~ Param name> <value in gen~ units>` from every DSP parameter (percent times 0.01). Received by gen~,
+  `main_view` and `ui_dim`.
+- `---view`: `selNode <1..6>`, `analyzeOn <0|1>`. Received by `main_view` only (gen~ has no such Params).
+- `---set`: the same names and units, sent by the view; routed back into the matching control (percent times 100),
+  which then echoes through `---param` / `---view`.
+
+Scripting names of the parameter boxes equal the names used on the buses, except the node Q dials (`n<k>Q`, bus name `n<k>Width`).
 
 ## Parameters
 
-Live parameters (every box with a longname must be in `parameters.json`):
+Live parameters (every box with a longname must be in `parameters.json`; n = 1..6):
 
-| Longname | Box | Type | Notes |
-|---|---|---|---|
-| `Enable` | live.text toggle | enum Off / On, initial Off | bank `Main` slot 1 |
-| `Example` | live.dial `exampleDial` | float 0..100 %, initial 50, modulation Bipolar | bank `Main` slot 2; dimmed while Enable / device is off |
-| `Delta` | live.text toggle `Delta` (section `dsp_gen`) | enum Off / On, initial Off | bank `Main` slot 3; no presentation rect yet |
-| `CPU Test` | live.menu `cpuTestMenu` (stored only) | enum Off / FFT 4096 / FFT 4096+1024, TEMP | not in a bank |
-| `SC From`, `SC Tap` | live.menu (hidden from automation) | enum, filled by `sc_routing.js` | not in a bank |
+| Longname | Box | Range, default |
+|---|---|---|
+| `Smooth` | live.numbox | -100..100 %, 50 |
+| `Spread` | live.numbox | 0.25..3 oct, 1 |
+| `Focus` | live.numbox | 0..100 %, 50 |
+| `Attack`, `Space Attack` | live.numbox | 0.5..500 ms (exponent 4), 5 / 10 |
+| `Release`, `Space Release` | live.numbox | 10..5000 ms (exponent 4), 120 / 100 |
+| `Space` | live.numbox | 0..100 %, 0 |
+| `Max Cut` / `Max Boost` | live.numbox | 1..24 dB, 12 / 0..12 dB, 6 |
+| `Range Low` / `Range High` | live.numbox (never shown) | 20..20000 Hz (exponent 5), 20 / 20000 |
+| `Mix` / `Output` | live.numbox | 0..200 %, 100 / -12..12 dB, 0 |
+| `Delta` | live.text toggle (section `dsp_gen`) | Off / On, Off |
+| `n On` | live.text toggle | Off / On; nodes 1 and 6 On |
+| `n Type` | live.menu | Low Shelf / Bell / High Shelf; 1 Low Shelf, 6 High Shelf, else Bell |
+| `n Freq` | live.dial | 20..20000 Hz (exponent 5), 60, 200, 800, 3000, 8000, 16000 |
+| `n Amount` | live.dial | -100..100 %; nodes 1 and 6 -100, else 0 |
+| `n Q` | live.dial | 0.27..5.7 (exponent 2.5), 1.4142; `expr` converts to / from `n<k>Width` in octaves on `---param` / `---set` |
+| `Selected Node`, `Analyze` | live.numbox / live.text | view state: stored only, deferred; 1 / On |
+| `SC From`, `SC Tap` | live.menu (hidden from automation) | filled by `sc_routing.js`, not in a bank |
 
-One parameter bank `Main` (Enable, Example; the rest `-`).
+Banks: Main, Nodes 1-2, Nodes 3-4, Nodes 5-6, Types (Delta, the six types, Focus).
 
 ## Adding to the template
 
