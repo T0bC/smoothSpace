@@ -1,21 +1,23 @@
 /*
- fixtures.js  --  synthetic meta buffer for the regression tests
+ fixtures.js  --  synthetic meta and spec buffers for the view tests
 
- WHAT   Builds what gen~ writes into the meta buffer (16 frames x 1 channel): frame 0..3 = peak main L / main R /
-        sidechain L / sidechain R (linear), frame 4 = sample rate, the rest reserved (0). FX.setMeta(o) takes dB values
-        or linear values; FX.reset() clears the buffer. The buffer lives in TEST.store.m (see mocks.js).
+ WHAT   Builds what gen~ writes: the meta buffer (16 frames x 1 channel: frame 0..3 = peak main L / main R /
+        sidechain L / R, linear; frame 4 = sample rate) as TEST.store.m, and the spec buffer (360 frames: 60 bands x
+        6 fields L, S, r_smooth, r_space, Lsc, w) as TEST.store.s. FX.setMeta(o) takes dB values; FX.setSpec(o)
+        builds a synthetic pink-like spectrum with optional resonance, boost, Space cut and level offset.
  WHY    The view is tested against fixed inputs so any change in its drawing output shows up. No random numbers:
         every run gives identical data.
 
- Globals: FX = { reset, setMeta, lin } (needs TEST from mocks.js).
+ Globals: FX = { reset, setMeta, setSpec, lin } (needs TEST from mocks.js).
 */
 
 var FX = (function () {
-    var FRAMES = 16;
+    var FRAMES = 16, BANDS = 60;
 
-    // reset(): fresh zeroed meta buffer "m" (what gen~ has written before any audio runs)
+    // reset(): fresh zeroed meta buffer "m" and spec buffer "s" (before any audio runs)
     function reset() {
         TEST.store.m = { frames: FRAMES, chans: 1, d: [new Float64Array(FRAMES)] };
+        TEST.store.s = { frames: BANDS * 6, chans: 1, d: [new Float64Array(BANDS * 6)] };
     }
 
     // lin(db): dB -> linear amplitude (null / -Infinity -> 0)
@@ -33,5 +35,21 @@ var FX = (function () {
         d[4] = o.sr || 48000;
     }
 
-    return { reset: reset, setMeta: setMeta, lin: lin };
+    // bump(i, centre, width): bell weight of band i around band `centre`
+    function bump(i, centre, width) { var d = (i - centre) / width; return Math.exp(-0.5 * d * d); }
+
+    // setSpec(o): o = {level, peak: band, cut, boost: band, space, silence}; cuts in dB
+    function setSpec(o) {
+        o = o || {};
+        var d = TEST.store.s.d[0];
+        for (var i = 0; i < BANDS; i++) {
+            var L = o.silence ? -120 : -24 - 0.3 * i + (o.level || 0), S = L, rs = 0, rp = 0, lsc = -120;
+            if (!o.silence && o.peak !== undefined) { L += 12 * bump(i, o.peak, 1.5); rs += (o.cut || 0) * bump(i, o.peak, 1.5); }
+            if (!o.silence && o.boost !== undefined) { L -= 8 * bump(i, o.boost, 2); rs -= 4 * bump(i, o.boost, 2); }
+            if (!o.silence && o.space !== undefined) { rp = 6 * bump(i, o.space, 6); lsc = -30 - 1.5 * Math.abs(i - o.space); }
+            d.set([L, S, rs, rp, lsc, 1], i * 6);
+        }
+    }
+
+    return { reset: reset, setMeta: setMeta, setSpec: setSpec, lin: lin };
 })();
