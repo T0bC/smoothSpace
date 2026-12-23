@@ -5,7 +5,7 @@
     {"box": {"id": "obj-12", "maxclass": "newobj", "numinlets": 1, "numoutlets": 1, "patching_rect": [700.0, 50.0, 60.0, 22.0], "text": "loadbang", "outlettype": ["bang"]}},
     {"box": {"id": "obj-13", "maxclass": "newobj", "numinlets": 1, "numoutlets": 9, "outlettype": ["bang", "bang", "bang", "bang", "bang", "bang", "bang", "bang", "bang"], "patching_rect": [700.0, 85.0, 90.0, 22.0], "text": "t b b b b b b b b b"}},
     {"box": {"id": "obj-14", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [700.0, 140.0, 100.0, 22.0], "text": "metaBuf ---meta"}},
-    {"box": {"id": "obj-15", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [830.0, 140.0, 100.0, 22.0], "text": "buffers ---meta"}},
+    {"box": {"id": "obj-15", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [830.0, 140.0, 100.0, 22.0], "text": "buffers ---meta ---spec ---gains"}},
     {"box": {"id": "obj-16", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [960.0, 140.0, 50.0, 22.0], "text": "theme"}},
     {"box": {"id": "obj-95", "maxclass": "newobj", "numinlets": 1, "numoutlets": 2, "patching_rect": [920.0, 200.0, 220.0, 22.0], "text": "buffer~ ---spec @samps 360 @chans 1", "outlettype": ["float", "bang"]}},
     {"box": {"id": "obj-96", "maxclass": "newobj", "numinlets": 1, "numoutlets": 2, "patching_rect": [1160.0, 200.0, 220.0, 22.0], "text": "buffer~ ---gains @samps 66 @chans 2", "outlettype": ["float", "bang"]}},
@@ -33,6 +33,7 @@
     {"patchline": {"source": ["obj-13", 7], "destination": ["obj-100", 0]}},
     {"patchline": {"source": ["obj-100", 0], "destination": ["obj-5", 0]}},
     {"patchline": {"source": ["obj-13", 8], "destination": ["obj-102", 0]}},
-    {"patchline": {"source": ["obj-102", 0], "destination": ["obj-5", 0]}}
+    {"patchline": {"source": ["obj-102", 0], "destination": ["obj-5", 0]}},
+    {"patchline": {"source": ["obj-13", 1], "destination": ["obj-235", 0]}}
   ]
 }
