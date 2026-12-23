@@ -4,7 +4,7 @@
  WHAT   create(layout, nodes, prims) -> { drawDim(g, W, H, p), draw(g, W, H, p, sel, colors, hl) }. drawDim darkens the
         area outside Range Low / High (below the curve). draw: guide line of the selected node, weight fill and
         curve (141 points, rebuilt only when a node parameter or the width changes), the two range lines with their
-        value labels (hl = "lo" / "hi": that line white 1.5 px) and the numbered handles of the On nodes, the selected one last.
+        value labels (kept clear of the info icon at the top right; hl = "lo" / "hi": that line white 1.5 px) and the numbered handles of the On nodes, the selected one last.
  WHY    Weight curve and handles stay bright on top of the dimmed spectrum; handles lie above the range lines.
         Curve and handles use the theme colours passed in.
 */
@@ -13,6 +13,8 @@
 
 var N = 140;                                   // curve segments
 var BG = 0.118;                                // canvas grey (number on a filled handle)
+
+var ICON_SPACE = 16;       // range labels end this far left of the right edge: the info icon sits in the top right corner
 
 // create(layout, nodes, prims): curve drawing with a cached weight curve
 function create(layout, nodes, prims) {
@@ -63,7 +65,7 @@ function create(layout, nodes, prims) {
         g.set_line_width(1);
         g.select_font_face("Ableton Sans Medium Regular");
         g.set_font_size(7);
-        var tw = g.text_measure(txt)[0] + 6, lx = isLow ? x + 2 : x - 2 - tw;
+        var tw = g.text_measure(txt)[0] + 6, lx = Math.min(isLow ? x + 2 : x - 2 - tw, W - ICON_SPACE - tw);
         g.set_source_rgba(BG, BG, BG, 0.92);
         g.rectangle(lx, 1, tw, 9);
         g.fill();
