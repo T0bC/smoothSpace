@@ -62,6 +62,9 @@ Patch source split. The patch JSON is not kept as one file; it lives in src/patc
     Formatting: pack writes json.dumps(indent=4). A device saved by the Max editor (Max's own
     formatting) therefore changes whitespace on the first unpack -> pack; the content stays equal.
 
+Patcher files listed in project.json "genpatchers" get their gen~ includes expanded in place by pack; check fails
+if one is stale.
+
 gen~ code includes (pack time only; Max never sees the part files):
     A gen~ codebox whose code starts with the line
         // @include gen/analysis.genexpr
@@ -299,6 +302,35 @@ def apply_includes(patch):
             box["code"] = new_code
             changed = True
     return changed
+
+
+# ================================================================ gen~ code in other patcher files
+# project.json "genpatchers": .maxpat files (pfft~ subpatchers) whose gen~ codebox starts with "// @include X.genexpr".
+# Max loads these files from disk, so pack writes the expanded code into them; check fails if one is stale.
+def load_genpatcher(rel):
+    """(patch, True if its gen~ code differs from the expanded sources)."""
+    patch = json.loads((ROOT / rel).read_text())
+    return patch, apply_includes(patch)
+
+
+def stale_genpatchers():
+    return [rel for rel in PROJECT.get("genpatchers", []) if load_genpatcher(rel)[1]]
+
+
+def expand_genpatchers():
+    """Regenerate stale gen~ code in the listed patcher files; exit 1 on a lint error in one."""
+    for rel in PROJECT.get("genpatchers", []):
+        patch, stale = load_genpatcher(rel)
+        errors = []
+        lint_patcher(patch["patcher"], errors, rel + "::")
+        for prefix, box in iter_boxes(patch["patcher"]):
+            if box.get("maxclass") == "codebox":
+                errors += check_block_scope(box["code"], rel + "::" + prefix + box["id"])
+        if errors:
+            sys.exit("LINT FAILED:\n  " + "\n  ".join(errors))
+        if stale:
+            (ROOT / rel).write_text(json.dumps(patch, indent=4, ensure_ascii=False) + "\n")
+            print(f"expanded gen~ code -> {rel}")
 
 
 # ================================================================ gen~ block-scope check
@@ -789,6 +821,7 @@ def cmd_pack():
         sys.exit(f"{SRC_HEADER} missing (e.g. {{\"device_type\": \"{DEVICE_CODE}\", \"meta\": 0}})")
     header = json.loads(SRC_HEADER.read_text())
     check_device_type()
+    expand_genpatchers()
     patch = merge_patch()
     text = build_text(patch)
     fail_on_lint(patch, text)
@@ -825,6 +858,9 @@ def cmd_check(path=DEFAULT_AMXD):
     if not Path(path).exists():
         sys.exit(f"{path} not found (run: python3 tools/amxd.py pack)")
     check_device_type()
+    stale = stale_genpatchers()
+    if stale:
+        sys.exit(f"source check FAILED: gen~ code out of date in {', '.join(stale)} (run: python3 tools/amxd.py pack)")
     original = Path(path).read_bytes()
     device_type, meta, text = read_amxd(path)
     with tempfile.TemporaryDirectory() as tmp:
