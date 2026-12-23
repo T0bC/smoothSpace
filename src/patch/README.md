@@ -41,21 +41,22 @@ The `"_about"` key at the top of `sections.json` and `order.json` is a note for 
 | Section | Concern |
 |---|---|
 | `audio_io` | `plugin~ 1 2 3 4` (main L / R + sidechain L / R) -> gen~ inlets 1..4 and main L / R -> the pfft~ boxes; `plugout~` plays gen~ outlets 1 / 2 (3 boxes) |
-| `dsp_gen` | the `gen~` box (6 in, 2 out: main L / R, sidechain L / R, pfft~ L / R), `receive ---param` into its first inlet, and the **Delta** toggle (live.text) -> `prepend deltaOn` -> `send ---param`; the gen~ code lives in `gen/main.genexpr` (the codebox only holds `// @include gen/main.genexpr`); analysis + control (bands, notches), output gain on the pfft~ audio, peak meters into `---meta`, spectrum into `---spec`, gains + notch slots into `---gains`, per-bin notch depth into `---notchdb` |
-| `buffers` | `buffer~ ---meta` (16 x 1), `---spec` (360 x 1), `---gains` (66 x 2), `---binmap` (1024 x 2), `---notchdb` (1024 x 1) and the load-time setup: `loadbang` -> one `t b b b b b b b b b` fixes the order (first `notchBuf ---notchdb`, `binmapBuf ---binmap`, `gainsBuf ---gains` and `specBuf ---spec` to gen~, then 1 `meta ---meta` to latency.js, 2 `metaBuf ---meta` to gen~, 3 `buffers ---meta ---spec ---gains` to the view, 4 `theme` to the view, 5 start the redraw `qmetro`) |
+| `dsp_gen` | the outer `gen~` box (6 in, 2 out: main L / R, sidechain L / R, pfft~ L / R; code in `gen/io.genexpr`: output gain, input peaks and sample rate into `---meta`), `receive ---param` -> `route outGainDb` -> `prepend outGainDb` (its only Param from the bus), and the **Delta** toggle -> `prepend deltaOn` -> `send ---param` |
+| `buffers` | `buffer~ ---meta` (16 x 1), `---fftdisp` (1025 x 3: reference, Smooth cut, Space cut; written by the gen~ in pfft~), `---viewfft` (4096 x 2) and the setup. `loadbang` -> `t b b b b b b` (`dispBuf ---fftdisp`, `meta ---meta`, `metaBuf ---meta`, `buffers ---meta ---fftdisp ---viewfft`, `theme`, redraw `qmetro`). `metaBuf` / `dispBuf` go to `send ---engine` (read by the pfft~ file), `metaBuf` also to the outer gen~. `live.thisdevice` -> `t b b`: first the two buffer names again, then `outputvalue` to every DSP parameter control, so the engine gets all current values |
 | `main_view` | `v8ui main_view.js` (display, 360 x 125; outlet 0 colour tokens, 1 -> `send ---set`, 2 = info icon click -> ABOUT) and `v8ui node_strip.js` (node cells + readout, 360 x 32; outlets 0 colour tokens, 1 -> `send ---set`); each with `receive ---param` / `---view` and its own `live.colors` (bang outlet re-sends `theme`); the display's `qmetro 33` |
-| `sidechain_routing` | `live.thisdevice` (Live API ready) -> `t b b b b b` fans the ready bang out (ui_dim colours, node knobs, latency readout, update check, sc_routing.js); `js sc_routing.js` (outlet 2 `scOn` -> ui_dim) + the two hidden enum params **SC From** / **SC Tap** (audio sidechain only) |
+| `sidechain_routing` | `live.thisdevice` (Live API ready) -> `t b b b b` fans the ready bang out (ui_dim colours, node knobs, update check, sc_routing.js); `js sc_routing.js` (outlet 2 `scOn` -> ui_dim) + the two hidden enum params **SC From** / **SC Tap** (audio sidechain only) |
 | `about` | `js about_link.js` (info icon click -> URL -> `; max launchbrowser $1`; `updateDot` -> mainView), `js update_check.js` with its `check` message and `qmetro 2000` -> `poll` |
 | `ui_dim` | `js ui_dim.js` (`receive ---param` / `---view`, `scOn`, device on-off, colours in, `script sendbox` out), `live.colors`, `thispatcher` |
-| `latency` | `js latency.js` (reports the fixed FFT latency 1984 to Live, meta frame 8, readout text) with `dspstate~` -> `prepend samplerate` and the readout comment; `meta ---meta` message; `pfft~ smothe_fft~ 2048 4` (the audio path: per-bin gain from `---binmap` + `---gains`, see `smothe_fft~.maxpat`) -> gen~ inlets 5 / 6 |
+| `latency` | `js latency.js` (reports the fixed FFT latency 1984 to Live, meta frame 8); `meta ---meta` message; `pfft~ smothe_engine_fft~ 2048 4 0 1` (full spectrum; inlets main L, main R, sidechain mid from the `view_fft` taps; outlets L / R -> outer gen~ inlets 5 / 6). `smothe_engine_fft~.maxpat` (device root) holds the gen~ with `gen/fft_engine.genexpr`, written into it by `tools/amxd.py pack` (`genpatchers` in project.json); it receives `---param` (without `outGainDb`) and `---engine`. `smothe_fft~.maxpat` stays on disk, unused, until the old engine is removed |
 | `params` | the global parameters (live.numbox) and the view state (**Selected Node**, **Analyze**) with their echo chains, and the `receive ---set` route for Range Low / High, view state and Delta |
 | `nodes` | On / Type / Freq / Amount / Q of the six nodes with their echo chains and one `receive ---set` route per node; the dials' places, `js node_select.js` + `thispatcher` show the selected node's three |
 | `labels` | static texts and separator lines: knob names, group headers and names of the control column |
+| `view_fft` | display only: mid of the undelayed main and sidechain inputs (`+~`, `*~ 0.5`) -> `pfft~ smothe_view_fft~ 8192 4`, which writes bin magnitudes into `---viewfft`; no audio output |
 
 ## Parameter buses
 
-- `---param`: `<gen~ Param name> <value in gen~ units>` from every DSP parameter (percent times 0.01). Received by gen~,
-  `main_view` and `ui_dim`.
+- `---param`: `<gen~ Param name> <value in gen~ units>` from every DSP parameter (percent times 0.01). Received by the gen~ in pfft~,
+  the outer gen~ (`outGainDb` only), `main_view`, `node_strip` and `ui_dim`.
 - `---view`: `selNode <1..6>`, `analyzeOn <0|1>`. Received by `main_view` only (gen~ has no such Params).
 - `---set`: the same names and units, sent by the view; routed back into the matching control (percent times 100),
   which then echoes through `---param` / `---view`.
@@ -74,6 +75,7 @@ Live parameters (every box with a longname must be in `parameters.json`; n = 1..
 | `Attack`, `Space Attack` | live.numbox | 0.5..500 ms (exponent 4), 5 / 10 |
 | `Release`, `Space Release` | live.numbox | 10..5000 ms (exponent 4), 120 / 100 |
 | `Space` | live.numbox | 0..100 %, 0 |
+| `Space Focus` | live.numbox | 0..100 %, 100 (sends `spaceLoDb` = 18 + 30 (1 - f), `spaceHiDb` = 12 + 12 (1 - f), f = value / 100) |
 | `Max Cut` / `Max Boost` | live.numbox | 1..24 dB, 12 / 0..12 dB, 6 |
 | `Range Low` / `Range High` | live.numbox (never shown) | 20..20000 Hz (exponent 5), 20 / 20000 |
 | `Mix` / `Output` | live.numbox | 0..200 %, 100 / -12..12 dB, 0 |
