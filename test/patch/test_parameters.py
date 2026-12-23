@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 from amxd import read_amxd  # noqa: E402
 
-GEN_TEXT = (ROOT / "gen" / "main.genexpr").read_text()
+GEN_TEXT = "".join((ROOT / "gen" / n).read_text() for n in ("fft_engine.genexpr", "io.genexpr"))
 
 FLOAT, INT, ENUM = 0, 1, 2
 FLOAT_UNIT, TIME, HERTZ, DB, PERCENT, CUSTOM, UNIT_INT = 1, 2, 3, 4, 5, 9, 0
@@ -86,7 +86,10 @@ for n in range(1, 7):
 VIEW = [
     dict(longname="Selected Node", obj=NB, var="selNode", kind=INT, lo=1, hi=6, default=1, unit=UNIT_INT),
     dict(longname="Analyze", obj=TEXT, var="analyzeOn", kind=ENUM, items=OFF_ON, default=1),
+    dict(longname="Output View", obj=TEXT, var="viewOut", kind=ENUM, items=OFF_ON, default=0),
 ]
+# one control for two gen~ Params (spaceLoDb / spaceHiDb, mapping: test_engine.py)
+SPACE_FOCUS = num("Space Focus", NB, "spaceFocusAmt", 0, 100, 100, PERCENT)
 # names the display / node strip may write back
 SETTABLE = ["n%d%s" % (n, k) for n in range(1, 7) for k in ("On", "Type", "Freq", "Amt", "Width")]
 SETTABLE += ["rangeLoHz", "rangeHiHz", "selNode", "analyzeOn", "deltaOn"]
@@ -187,14 +190,14 @@ def is_q(p):
 
 def test_parameter_set_is_exactly_the_specified_one():
     """All DSP and view parameters exist (plus the sidechain routing menus); no template leftovers."""
-    want = {p["longname"] for p in TABLE + VIEW} | {"SC From", "SC Tap"}
+    want = {p["longname"] for p in TABLE + VIEW + [SPACE_FOCUS]} | {"SC From", "SC Tap"}
     assert set(param_boxes()) == want
 
 
 def test_parameter_types_ranges_defaults():
     """Object class, scripting name, type, range / items, default, unit style and modulation mode per parameter."""
     boxes = param_boxes()
-    for p in TABLE + VIEW:
+    for p in TABLE + VIEW + [SPACE_FOCUS]:
         b = boxes[p["longname"]]
         v = valueof(b)
         name = p["longname"]
@@ -207,6 +210,8 @@ def test_parameter_types_ranges_defaults():
         else:
             assert (v["parameter_mmin"], v["parameter_mmax"], v["parameter_unitstyle"]) == (p["lo"], p["hi"], p["unit"]), name
             assert v["parameter_modmode"] == (2 if p["kind"] == FLOAT else 0), name
+        if p["var"] == "spaceFocusAmt":
+            assert v["parameter_shortname"] == "Focus"
         if p["obj"] == TEXT:
             assert b["outputmode"] == 1 and [b["automation"], b["automationon"]] == OFF_ON, name
         if is_q(p):
@@ -216,7 +221,7 @@ def test_parameter_types_ranges_defaults():
 
 
 def test_view_state_is_stored_only_and_deferred():
-    """Selected Node and Analyze: stored with the set, not automatable, deferred; every DSP parameter is automatable."""
+    """Selected Node, Analyze and Output View: stored with the set, not automatable, deferred; every DSP parameter is automatable."""
     boxes = param_boxes()
     for p in VIEW:
         v = valueof(boxes[p["longname"]])
@@ -275,7 +280,7 @@ def test_dsp_parameters_echo_to_param_bus():
 
 
 def test_view_parameters_echo_to_view_bus():
-    """Selected Node / Analyze go to send ---view, unscaled."""
+    """Selected Node / Analyze / Output View go to send ---view, unscaled."""
     boxes = param_boxes()
     for p in VIEW:
         assert echo(boxes[p["longname"]]) == ("---view", p["var"], 1.0), p["longname"]
@@ -288,12 +293,12 @@ def test_only_declared_names_reach_gen():
     names = [re.fullmatch(r"prepend (\w+)", text_of(s)).group(1) for (s, _), (d, _) in lines() if d in sends]
     assert names and set(names) <= set(gen)
     direct = [text_of(s) for (s, _), (d, inl) in lines() if text_of(d) == "gen~" and text_of(s).startswith("prepend")]
-    assert direct == []
+    assert direct == ["prepend outGainDb"]
 
 
 def test_bus_receivers():
     """---param reaches gen~, both views and the dim script; ---view the views, the dim script and the knob selection."""
-    assert receivers(boxes_by_id(), "---param") == sorted([("gen~", 0), ("mainView", 0), ("nodeStrip", 0), ("js ui_dim.js", 0)])
+    assert receivers(boxes_by_id(), "---param") == sorted([("route outGainDb", 0), ("mainView", 0), ("nodeStrip", 0), ("js ui_dim.js", 0)])
     assert receivers(boxes_by_id(), "---view") == sorted([("mainView", 0), ("nodeStrip", 0), ("js ui_dim.js", 0), ("js node_select.js", 0)])
 
 
@@ -386,12 +391,12 @@ def test_q_mid_travel_and_info_text():
 
 
 def test_view_box_outlets_and_buffers():
-    """mainView: outlet 1 -> send ---set, outlet 2 -> the link opener; the buffers message names meta, spec and gains."""
+    """mainView: outlet 1 -> send ---set, outlet 2 -> the link opener; the buffers message names meta, FFT display and view."""
     view = next(b for b in boxes_by_id().values() if b.get("varname") == "mainView")
     assert view["numoutlets"] == 3
     assert [text_of(d) for d, _ in targets(view["id"], 1)] == ["send ---set"]
     assert [text_of(d) for d, _ in targets(view["id"], 2)] == ["js about_link.js"]
-    assert [b["text"] for b in boxes_by_id().values() if b.get("text", "").startswith("buffers ")] == ["buffers ---meta ---spec ---gains"]
+    assert [b["text"] for b in boxes_by_id().values() if b.get("text", "").startswith("buffers ")] == ["buffers ---meta ---fftdisp ---viewfft"]
 
 
 def test_banks():
@@ -401,6 +406,7 @@ def test_banks():
     for a, b in ((1, 2), (3, 4), (5, 6)):
         want.append(["%d %s" % (n, k) for n in (a, b) for k in ("On", "Freq", "Amount", "Q")])
     want.append(["Delta"] + ["%d Type" % n for n in range(1, 7)] + ["Focus"])
+    want.append(["Space Focus"])
     assert [banks[str(i)]["parameters"] for i in range(len(banks))] == want
     assert {p for bank in want for p in bank} <= set(param_boxes())
 
@@ -408,5 +414,5 @@ def test_banks():
 def test_no_template_leftovers():
     """No CPU test boxes, no example dial, no print boxes."""
     texts = [b.get("text", "") for b in boxes_by_id().values()]
-    assert not [t for t in texts if t.startswith(("cpuTest", "print", "*~ 0"))]
-    assert not [t for t in texts if t.startswith("pfft~") and t != "pfft~ smothe_fft~ 2048 4"]
+    assert not [t for t in texts if t.startswith(("cpuTest", "print")) or t in ("*~ 0", "*~ 0.")]
+    assert not [t for t in texts if t.startswith("pfft~") and t not in ("pfft~ smothe_engine_fft~ 2048 4 0 1", "pfft~ smothe_view_fft~ 8192 4")]

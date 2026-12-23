@@ -1,5 +1,5 @@
 """Patchlines of the packed device around the views and the small logic scripts: buffers message, node strip buses and
-colours, info icon click to the browser, update dot, node selection to the dials, latency readout and sidechain state."""
+colours, info icon click to the browser, update dot, node selection to the dials, latency report and sidechain state."""
 import json
 import sys
 from pathlib import Path
@@ -47,7 +47,7 @@ def reaches(src, outlet, dst, hops=4):
 
 def test_buffers_message_has_three_names():
     load()
-    msg = box("buffers ---meta ---spec ---gains")
+    msg = box("buffers ---meta ---fftdisp ---viewfft")
     assert (box(var="mainView"), 0) in dests(msg)
     assert reaches(box("loadbang"), 0, box(var="mainView"))
 
@@ -67,7 +67,7 @@ def test_strip_colour_loop_and_theme_at_load():
     assert dests(colors, 0) == [(strip, 0)]
     (theme, _), = dests(colors, 1)
     assert BOXES[theme]["text"] == "theme" and dests(theme) == [(strip, 0)]
-    assert (theme, 0) in dests(box("t b b b b b b b b b"), 1)
+    assert (theme, 0) in dests(box("t b b b b b b"), 1)
 
 
 def test_info_click_opens_the_browser():
@@ -94,13 +94,14 @@ def test_selected_node_drives_the_dials():
     assert reaches(box("live.thisdevice"), 0, sel)
 
 
-def test_latency_readout():
+def test_latency_report_without_readout():
     load()
-    latency, dsp = box("js latency.js"), box("dspstate~")
-    (prep, _), = dests(dsp, 1)
-    assert BOXES[prep]["text"] == "prepend samplerate" and dests(prep) == [(latency, 0)]
-    assert dests(latency, 0) == [(box(var="latencyText"), 0)]
-    assert reaches(box("live.thisdevice"), 0, dsp)
+    latency = box("js latency.js")
+    assert BOXES[latency]["numoutlets"] == 0 and dests(latency, 0) == []
+    assert into(latency) == ["meta ---meta"]
+    assert reaches(box("loadbang"), 0, latency)
+    assert [b for b in BOXES.values() if b.get("varname") == "latencyText"] == []
+    assert [b for b in BOXES.values() if b.get("text") in ("dspstate~", "prepend samplerate")] == []
 
 
 def test_sidechain_state_and_selection_reach_ui_dim():
