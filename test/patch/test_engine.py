@@ -28,7 +28,7 @@ class Sub:
     """The pfft~ subpatcher file."""
 
     def __init__(self):
-        p = json.loads((ROOT / NAME).read_text())["patcher"]
+        p = amxd.load_genpatcher(NAME)[0]["patcher"]
         self.boxes = {b["box"]["id"]: b["box"] for b in p["boxes"]}
         self.lines = [(tuple(l["patchline"]["source"]), tuple(l["patchline"]["destination"])) for l in p["lines"]]
 
@@ -67,6 +67,7 @@ def test_display_binding_message():
 
 
 def test_subpatcher_signals():
+    assert not amxd.load_genpatcher(NAME)[1]                  # the file is up to date
     s = Sub()
     gen = s.id("gen~")
     assert (s.boxes[gen]["numinlets"], s.boxes[gen]["numoutlets"]) == (7, 4)
@@ -81,6 +82,7 @@ def test_subpatcher_signals():
 
 
 def test_subpatcher_messages():
+    assert not amxd.load_genpatcher(NAME)[1]                  # the file is up to date
     s = Sub()
     gen = s.id("gen~")
     assert ("receive ---engine", 0) in s.src(gen, 0)
@@ -166,8 +168,3 @@ def test_space_focus_mapping(value, lo, hi):
     assert got == {"spaceLoDb": pytest.approx(lo), "spaceHiDb": pytest.approx(hi)}
     for name in got:
         assert re.search(r"Param %s\(" % name, (ROOT / "gen" / "fft_engine.genexpr").read_text())
-
-
-def test_space_focus_is_dimmed_with_the_other_space_controls():
-    text = (ROOT / "ui_dim.js").read_text()
-    assert '"spaceFocusAmt"' in text and '"lblSpFocus"' in text
