@@ -87,7 +87,7 @@ var MIDI_INPUTS = ["id", 30];
 
 // ---- Max globals ----
 var posts = [];
-var outs = [[], []];
+var outs = [[], [], []];
 function post(s) { posts.push(String(s)); }
 // outlet(n, ...): _parameter_range is recorded as "R:<item>|<item>" (items stay separate atoms), others joined by space.
 function outlet(n) {
@@ -115,8 +115,13 @@ function lastMenu(n) {
 source(1); type(2);
 check(outs[0].length === 0 && writes.length === 0, "nothing before bang");
 
+// scOn: the last state sent on outlet 2
+function scOn() { return outs[2][outs[2].length - 1]; }
+check(outlets === 3, "three outlets");
+
 // 2. live.thisdevice -> audio SC list in From, selection No Input
 bang();
+check(scOn() === "scOn 0", "No Input at load -> scOn 0, got " + scOn());
 var m = lastMenu(0);
 check(m.items.join("|") === "Aviate|Kick|4-Audio|A-Ambience Medium|Main|No Input", "audio types in From (Ext. In + own track Bass hidden)");
 check(m.sel === 5, "No Input selected");
@@ -126,6 +131,7 @@ check(observerCount === 8, "8 observers (4 props x 2 Device I/O), got " + observ
 type(1);
 check(writes.length === 1 && writes[0][0] === 29 && writes[0][1] === "routing_type" && writes[0][2] === 34, "Kick -> id 29");
 check(lastMenu(0).sel === 1, "Kick selected");
+check(scOn() === "scOn 1", "a source is chosen -> scOn 1");
 check(lastMenu(1).items.join("|") === "Pre FX|Post FX|Post Mixer" && lastMenu(1).sel === 1, "Tap list + Post FX");
 check(posts.join("").indexOf("routing set via json form") >= 0, "set form reported once");
 
@@ -171,6 +177,8 @@ check(writes.length === nw && outs[0].length === nr + 1 && outs[0][nr].indexOf("
 var ownLines = posts.join("").split("own track selected as sidechain - choose another track").length - 1;
 check(ownLines === 1, "own-track-current logged once, got " + ownLines);
 IO[29].type = { display_name: "No Input", identifier: 18 };
+outs[2].length = 0; onLiveChange();
+check(outs[2].length === 1 && scOn() === "scOn 0", "routing changed in Live back to No Input -> scOn 0");
 
 // 9b. empty list -> "-" item + set 0; pick of it ignored
 var saveTypes = IO[29].types; IO[29].types = mkList([]); onLiveChange();
@@ -196,5 +204,13 @@ MIDI_INPUTS = [];
 posts.length = 0;
 init();
 check(posts.join("").indexOf("MIDI input") < 0, "no Console line for a missing MIDI input");
+
+// a failing Live API still reports "no sidechain"
+outs[2].length = 0;
+var realGet = LiveAPI.prototype.get;
+LiveAPI.prototype.get = function () { throw new Error("gone"); };
+init();
+LiveAPI.prototype.get = realGet;
+check(outs[2].join() === "scOn 0", "init failure -> scOn 0, got " + outs[2].join());
 
 print("SC ROUTING TEST OK (" + writes.length + " writes, " + outs[0].length + " From msgs, " + outs[1].length + " Tap msgs)");
