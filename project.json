@@ -11,6 +11,7 @@
   },
   "network_files": { "launchbrowser": ["about_link.js"], "http": ["update_check.js"] },
   "instances": {},
+  "genpatchers": ["smothe_engine_fft~.maxpat"],
   "tests": [
     { "file": "test/main_view_smoke_test.js", "ok": "MAIN VIEW TEST OK" },
     { "file": "test/shape_model_test.js",     "ok": "SHAPE TEST OK" },
@@ -24,7 +25,10 @@
     { "file": "test/node_strip_test.js",      "ok": "NODE STRIP TEST OK" },
     { "file": "test/latency_test.js",         "ok": "LATENCY TEST OK" },
     { "file": "test/node_select_test.js",     "ok": "NODE SELECT TEST OK" },
-    { "file": "test/about_link_test.js",      "ok": "ABOUT LINK TEST OK" }
+    { "file": "test/about_link_test.js",      "ok": "ABOUT LINK TEST OK" },
+    { "file": "test/fft_columns_test.js",     "ok": "FFT COLUMNS TEST OK" },
+    { "file": "test/spectrum_view_test.js",   "ok": "SPECTRUM VIEW TEST OK" },
+    { "file": "test/overlay_test.js",         "ok": "OVERLAY TEST OK" }
   ],
   "regression": { "script": "test/regression.js", "golden": "test/golden/regression.json",
                   "modes": ["dot", "bare"], "loader_modules": 12 }
