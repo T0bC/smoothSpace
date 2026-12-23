@@ -37,6 +37,9 @@ class Cfg:
     notch_count: int = 6
     notch_half_oct: float = 1 / 20
     notch_min_bins: float = 1.5
+    notch_drive_exp: float = 0.7   # notch drive = Smooth ** exp (Smooth <= 0: no notch)
+    notch_offset_db: float = 2.0   # added to the notch excess
+    notch_comp: float = 0.5        # depth x (1 + comp * (min_bins / half width in bins) ** 2): window loss of narrow notches
 
     @property
     def oct_per_band(self):
@@ -271,7 +274,8 @@ def control_run(L, Lsc, cfg, prm):
         band_hz = fcb * (2 ** (cfg.oct_per_band / 2) - 2 ** (-cfg.oct_per_band / 2))
         wf = np.maximum(fcb * (2 ** cfg.notch_half_oct - 1), cfg.notch_min_bins * cfg.fs / cfg.N)
         gain_db = 10 * np.log10(np.maximum(band_hz / wf, 1.0))                       # a tone fills one notch width, not the band
-        rn_full = np.clip(prm.smooth * red['w'] * knee(red['e'] + gain_db, cfg.thr_db), 0.0, prm.max_cut)
+        drive = prm.smooth ** cfg.notch_drive_exp if prm.smooth > 0 else 0.0
+        rn_full = np.clip(drive * red['w'] * knee(red['e'] + gain_db + cfg.notch_offset_db, cfg.thr_db), 0.0, prm.max_cut)
         rn = np.where(r_s > 0, rn_full * sh, 0.0)
         r_s = r_s * (1.0 - sh)
         rnn = ar_filter(rn, prm.attack_ms, prm.release_ms, cfg.K, cfg.fs) * mask
@@ -312,19 +316,21 @@ def bin_gains_db(r, cfg):
 
 
 def notch_shape_db(f, fn, depth, cfg):
-    """Hann-shaped cut (dB, positive) around fn: half width max(half_oct, min_bins bins) in Hz."""
+    """Hann-shaped cut (dB, positive) around fn: half width max(half_oct, min_bins bins) in Hz; the depth is raised for
+    narrow notches, which the STFT window would otherwise flatten."""
     df = cfg.fs / cfg.N
     wf = max(fn * (2 ** cfg.notch_half_oct - 1), cfg.notch_min_bins * df)
     x = np.abs(np.asarray(f, float) - fn) / wf
+    depth = depth * (1 + cfg.notch_comp * (cfg.notch_min_bins * df / wf) ** 2)
     return np.where(x < 1.0, depth * 0.5 * (1 + np.cos(np.pi * np.minimum(x, 1.0))), 0.0)
 
 
 def sharpness(L):
-    """0..1 'is a narrow peak': level over the higher of the bands two steps away, smoothstep over 2.5..7.5 dB."""
+    """0..1 'is a narrow peak': level over the higher of the bands two steps away, smoothstep over 1..6 dB."""
     L = np.asarray(L, float)
     P = np.zeros_like(L)
     P[..., 2:-2] = L[..., 2:-2] - np.maximum(L[..., :-4], L[..., 4:])
-    t = np.clip((P - 2.5) / 5.0, 0, 1)
+    t = np.clip((P - 1.0) / 5.0, 0, 1)
     s = t * t * (3 - 2 * t)
     s[..., :2] = 0.0; s[..., -2:] = 0.0
     return s
