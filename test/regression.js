@@ -14,7 +14,8 @@
    smooth_cut       one resonance with a Smooth cut, then Mix 50 %, then size 212 x 100 and back
    boost            negative Smooth (lifted dip)
    space_cut        sidechain routed with a violet Space cut on top of a Smooth cut
-   delta            the same data with Delta on (cut colours + output line only)
+   output_view      output view: outline of input - reduction + output gain only
+   delta            the same data with Delta on (outline of the removed signal only)
    analyze_off      no spectrum or cut colours, curve / range lines / handles stay
    range            Range Low / High narrowed (dimmed outside, line labels)
    selected_node    three On nodes, node 2 selected, then node 2 Off
@@ -22,7 +23,7 @@
    hover            pointer readout, info icon hover / click / update dot, mouse leaves
    edit_hover       pointer on a handle, then on a range line (highlight)
    edit_drag        press on a handle and drag it, frames before and after the release
-   notch            a tracking-notch slot in the gains buffer
+   narrow_cut       a cut in one bin of the display buffer
    theme            theme request (token names on outlet 0), replies change colours, a dark foreground is ignored
    unknown_buffer   buffers() with a buffer that does not exist (one Console error line, paint still works)
  Extra mode "none" (no module can be found): every message and paint must still run without an exception; the Console
@@ -42,7 +43,7 @@ function begin() {
     TEST.nStrokes = 0; TEST.nBlits = 0; TEST.colors = {}; TEST.out = [];
     TEST.nRedraw = 0; TEST.nPatterns = 0;
     clock = 1000000;
-    mgraphics.size = [360, 125];
+    mgraphics.size = [360, 133];
     mgraphics.cmds = [];
     cur = { frames: [], texts: [] };
     DEBUG_ON = true;   // goldens include the informational Console lines
@@ -53,7 +54,7 @@ var clock = 1000000;     // ms, advanced by the scenarios that need time to pass
 Date.now = function () { return clock; };
 
 // bind(): send the buffers message (as the patch does at loadbang)
-function bind() { buffers("m", "s"); }
+function bind() { buffers("m", "d", "v"); }
 
 // echo(name, v): a parameter echo as Max delivers it
 function echo(name, v) { messagename = name; anything(v); }
@@ -98,7 +99,7 @@ if (TEST.reqMode === "none") {
     try {
         begin(); bind(); frame(); frame();
         onidle(5, 5); messagename = "live_value_arc"; anything(1, 0, 0, 1); theme(); echo("mixAmt", 0.5); selNode(2); analyzeOn(0); updateDot(1); frame();
-        onidleout(); bang(); onresize(360, 125); ondrag(9, 9, 1); onclick(350, 117, 1); frame();
+        onidleout(); bang(); onresize(360, 133); ondrag(9, 9, 1); onclick(350, 8, 1); frame();
         failRes.frames = cur.frames.length; failRes.posts = TEST.posts.slice();
     } catch (e) { failRes.error = String(e); }
     print("@@RESULT@@" + JSON.stringify({ mode: "none", loaderFail: failRes }));
@@ -130,7 +131,7 @@ run("smooth_cut", function () {
     frame(LOUD, PEAK);
     echo("mixAmt", 0.5); frame();
     mgraphics.size = [212, 100]; onresize(212, 100); frame();
-    mgraphics.size = [360, 125]; onresize(360, 125); frame();
+    mgraphics.size = [360, 133]; onresize(360, 133); frame();
 });
 
 run("boost", function () {
@@ -142,6 +143,12 @@ run("space_cut", function () {
     begin(); bind();
     echo("spaceAmt", 0.8);
     frame({ mainL: -20, scL: -14 }, { peak: 30, cut: 5, space: 24 });
+});
+
+run("output_view", function () {
+    begin(); bind();
+    viewOut(1); echo("outGainDb", 3);
+    frame({ mainL: -20, scL: -14 }, { peak: 30, cut: 7, space: 24 });
 });
 
 run("delta", function () {
@@ -179,8 +186,8 @@ run("hover", function () {
     begin(); bind();
     frame(LOUD, PEAK);
     onidle(180, 60); frame();
-    onidle(352, 117); frame();            // over the info icon
-    onclick(352, 117, 1);
+    onidle(352, 8); frame();            // over the info icon
+    onclick(352, 8, 1);
     updateDot(1); frame();
     onidleout(); frame();
 });
@@ -189,7 +196,7 @@ run("edit_hover", function () {
     begin(); bind();
     echo("rangeLoHz", 100);
     frame(LOUD, PEAK);
-    onidle(350, 115); frame();            // corner: the icon
+    onidle(350, 10); frame();            // corner: the icon
     onidle(8 + Math.log(16000 / 20) / Math.log(1000) * 344, 115); frame();       // handle of node 6
     onidle(8 + Math.log(5) / Math.log(1000) * 344, 70); frame();                 // Range Low line
 });
@@ -202,12 +209,11 @@ run("edit_drag", function () {
     ondrag(200, 40, 0); frame();
 });
 
-run("notch", function () {
+run("narrow_cut", function () {
     begin();
-    TEST.store.g = { frames: 66, chans: 2, d: [new Float64Array(66), new Float64Array(66)] };
-    buffers("m", "s", "g");
+    bind();
     frame(LOUD, {});
-    TEST.store.g.d[0][60] = 30.2; TEST.store.g.d[1][60] = 8; frame();
+    TEST.store.d.d[1][213] = 8; frame();
 });
 
 run("theme", function () {
@@ -221,7 +227,7 @@ run("theme", function () {
 
 run("unknown_buffer", function () {
     begin();
-    buffers("nope", "s");
+    buffers("nope", "d", "v");
     frame(); frame();
 });
 
