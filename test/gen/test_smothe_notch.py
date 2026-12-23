@@ -77,12 +77,12 @@ def notch_params(**kw):
 # ---------------------------------------------------------------- sharpness
 
 def test_sharpness_follows_the_smoothstep_of_the_level_over_the_higher_band_two_steps_away():
-    """Hand values: P = 7.5 dB -> 1, 5 dB -> 0.5, 2.5 dB -> 0; bands 0, 1, 58, 59 are always 0; a dip is 0."""
+    """Hand values: P = 6 dB -> 1, 3.5 dB -> 0.5, 1 dB -> 0; bands 0, 1, 58, 59 are always 0; a dip is 0."""
     L = flat(3)
-    L[:, 10] += 5.0 + 0.0        # P = 5 over both band 8 and 12 -> t = 0.5 -> smoothstep 0.5
-    L[:, 20] += 7.5              # P = 7.5 -> 1
-    L[:, 30] += 2.5              # P = 2.5 -> 0
-    L[:, 40] += 4.0              # t = 0.3 -> 0.3 * 0.3 * (3 - 0.6) = 0.216
+    L[:, 10] += 3.5              # P = 3.5 over both band 8 and 12 -> t = 0.5 -> smoothstep 0.5
+    L[:, 20] += 6.0              # P = 6 -> 1
+    L[:, 30] += 1.0              # P = 1 -> 0
+    L[:, 40] += 2.5              # t = 0.3 -> 0.3 * 0.3 * (3 - 0.6) = 0.216
     L[:, 50] -= 9.0              # a dip
     L[:, 1] += 20.0              # outer bands: never sharp
     L[:, 58] += 20.0
@@ -107,9 +107,9 @@ def test_sharpness_uses_the_50ms_smoothed_level_not_the_instant_one():
     n = np.arange(T) - 4.0                                     # ticks since the step (tick 5 = 1 step of smoothing)
     lf25 = np.where(n >= 1, BASE + 12.0 * (1 - (1 - LF_A) ** np.maximum(n, 0)), BASE)
     assert np.abs(ex["lfD"][:, 25] - lf25).max() < 1e-9
-    t = np.clip((lf25 - BASE - 2.5) / 5.0, 0, 1)
+    t = np.clip((lf25 - BASE - 1.0) / 5.0, 0, 1)
     assert np.abs(ex["nhSh"][:, 25] - t * t * (3 - 2 * t)).max() < 1e-9
-    assert ex["nhSh"][5, 25] == 0.0 and ex["nhSh"][-1, 25] == 1.0 and 0 < ex["nhSh"][60, 25] < 1
+    assert ex["nhSh"][5, 25] == 0.0 and ex["nhSh"][-1, 25] == 1.0 and 0 < ex["nhSh"][40, 25] < 1
 
 
 def test_sharpness_matches_the_prototype_on_a_moving_spectrum():
@@ -131,12 +131,13 @@ def test_sharpness_matches_the_prototype_on_a_moving_spectrum():
 
 # ---------------------------------------------------------------- band part, depth, picking, slots
 
-def full_depth(band, height_db, max_cut=24.0):
-    """Steady notch depth of a lone tone `height_db` above a flat spectrum: k(e + 10 log10(max(band_Hz / Wf, 1))) clamped to Max Cut."""
+def full_depth(band, height_db, max_cut=24.0, smooth=1.0):
+    """Steady notch depth of a lone tone `height_db` above a flat spectrum:
+    Smooth^0.7 * k(e + 10 log10(max(band_Hz / Wf, 1)) + 2 dB) clamped to Max Cut."""
     fc = float(band_centres(CFG)[band])
     band_hz = fc * (2 ** (CFG.oct_per_band / 2) - 2 ** (-CFG.oct_per_band / 2))
     wf = max(fc * (2 ** (1 / 20) - 1), 1.5 * FS / 2048)
-    return min(max_cut, float(knee(height_db + 10 * np.log10(max(band_hz / wf, 1.0)), 1.5)))
+    return min(max_cut, smooth ** 0.7 * float(knee(height_db + 10 * np.log10(max(band_hz / wf, 1.0)) + 2.0, 1.5)))
 
 
 def test_a_lone_tone_gets_the_closed_form_notch_depth_and_no_band_cut():
@@ -160,8 +161,8 @@ def test_a_broad_bump_stays_in_the_bands_and_fills_no_slot():
 
 
 def test_the_band_part_is_scaled_by_one_minus_sharpness():
-    """A tone of 5 dB (sharpness 0.5): its band cut is half the notch-free band cut, the other half goes to a slot."""
-    L = tones(300, {30: 5.0})
+    """A tone of 3.5 dB (sharpness 0.5): its band cut is half the notch-free band cut, the other half goes to a slot."""
+    L = tones(300, {30: 3.5})
     off = make()
     set_params(off, Params(smooth=1.0, focus=0.0, nodes=[], notches=False, attack_ms=0.5, release_ms=10.0, max_cut=24.0))
     r_off = run_levels(off, L)[0]
@@ -170,14 +171,41 @@ def test_the_band_part_is_scaled_by_one_minus_sharpness():
     r_on, _, sd, _ = run_levels(on, L)
     assert r_off[-1, 30] > 1.0
     assert abs(r_on[-1, 30] - 0.5 * r_off[-1, 30]) < 1e-6
-    assert abs(sd[-1, 0] - 0.5 * full_depth(30, 5.0)) < 1e-6 and sd[-1, 0] > 0.5
+    assert abs(sd[-1, 0] - 0.5 * full_depth(30, 3.5)) < 1e-6 and sd[-1, 0] > 0.5
 
 
-def test_a_negative_smooth_gives_no_notch():
+@pytest.mark.parametrize("smooth", [-1.0, -0.5, -0.001])
+def test_a_negative_smooth_gives_no_notch_and_the_same_band_boost(smooth):
+    """A sharp tone (sharpness 1) and a broad bump (sharpness 0): no notch reduction at all, the sharp band is left alone and every
+    other band gets exactly the boost of the notch-free control."""
+    L = tones(200, {10: 12.0})
+    L[:, 27:34] += 8.0
+    off = make()
+    set_params(off, notch_params(smooth=smooth, notches=False))
+    r_off = run_levels(off, L)[0]
     g = make()
-    set_params(g, notch_params(smooth=-1.0))
-    _, _, sd, _ = run_levels(g, tones(200, {30: 12.0}))
-    assert sd.max() == 0.0
+    set_params(g, notch_params(smooth=smooth))
+    r, _, sd, ex = run_levels(g, L, extra=("rnSt", "nhSh"))
+    assert np.all(np.isfinite(r)) and np.all(np.isfinite(ex["rnSt"]))
+    assert sd.max() == 0.0 and ex["rnSt"].max() == 0.0
+    assert ex["nhSh"][-1, 10] == 1.0 and np.abs(ex["nhSh"][-1][np.arange(B) != 10]).max() == 0.0
+    want = r_off.copy()
+    want[:, 10] = r[:, 10]
+    assert np.abs(r - want).max() < 1e-9
+    assert abs(r[-1, 10]) < 1e-9
+    assert r[-1].min() < 0.0                                   # there is a boost to compare
+
+
+@pytest.mark.parametrize("smooth", [0.25, 0.5, 0.8])
+def test_the_notch_drive_is_smooth_to_the_power_0p7_and_the_band_part_stays_linear(smooth):
+    g = make()
+    set_params(g, notch_params(smooth=smooth))
+    _, _, sd, _ = run_levels(g, tones(300, {30: 12.0}))
+    assert abs(sd[-1, 0] - full_depth(30, 12.0, smooth=smooth)) < 1e-6 and sd[-1, 0] > 1.0
+    half = make()                                              # sharpness 0.5: the band keeps half of Smooth * knee(e)
+    set_params(half, notch_params(smooth=smooth))
+    r = run_levels(half, tones(300, {30: 3.5}))[0]
+    assert abs(r[-1, 30] - 0.5 * smooth * float(knee(3.5, 1.5))) < 1e-3
 
 
 def moving_pattern():

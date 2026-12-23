@@ -176,6 +176,22 @@ def test_slot_frames_have_the_same_delay_as_the_band_frames_and_the_buffer_follo
     assert not np.array_equal(notch[t], notch[t - 1]) or not np.array_equal(notch[t + 1], notch[t])
 
 
+@pytest.mark.parametrize("band", [10.0, 50.0])
+def test_the_written_depth_makes_up_the_window_loss_of_narrow_notches(band):
+    """Closed form: depth * (1 + 0.5 * (1.5 bins / Wf)^2) * Hann; x 1.5 at the width floor, near x 1 for wide notches. The slot
+    depth published in ---gains stays the plain one."""
+    g = fresh()
+    got = settle(g, [(band, 9.0)])
+    df = 48000 / 2048
+    fn = 20.0 * 1000.0 ** ((band + 0.5) / 60.0)
+    wf = max(fn * (2 ** (1 / 20) - 1), 1.5 * df)
+    mul = 1.0 + 0.5 * (1.5 * df / wf) ** 2
+    k = int(round(fn / df))
+    assert abs(got[k] - 9.0 * mul * 0.5 * (1 + np.cos(np.pi * abs(k * df - fn) / wf))) < 1e-9
+    assert (mul == 1.5) if band == 10.0 else (1.0 < mul < 1.02)
+    assert g.buffer("gainsBuf", 1)[B] == 9.0
+
+
 # ---------------------------------------------------------------- Delta flag
 
 def test_delta_param_is_published_to_meta_frame_9_and_defaults_to_off():
