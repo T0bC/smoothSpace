@@ -1,12 +1,14 @@
 {
   "_about": "Which patch section each Max box belongs to (obj-N = box id from Max, no meaning of its own; look one up with: python3 tools/patch.py show obj-N). Add a new box's id here. See README.md.",
   "audio_io": ["obj-1", "obj-2", "obj-3"],
-  "dsp_gen": ["obj-5", "obj-4", "obj-103", "obj-104"],
+  "dsp_gen": ["obj-5", "obj-4", "obj-103", "obj-104", "obj-227", "obj-228"],
   "buffers": ["obj-10", "obj-11", "obj-12", "obj-13", "obj-14", "obj-15", "obj-16", "obj-95", "obj-96", "obj-97", "obj-98", "obj-99", "obj-100", "obj-101", "obj-102"],
-  "main_view": ["obj-20", "obj-21", "obj-22", "obj-23"],
-  "sidechain_routing": ["obj-30", "obj-31", "obj-35", "obj-32", "obj-33", "obj-34", "obj-37", "obj-38", "obj-36"],
-  "about": ["obj-40", "obj-50", "obj-51", "obj-52", "obj-53", "obj-54", "obj-55", "obj-56", "obj-57", "obj-58", "obj-59"],
-  "ui_dim": ["obj-60", "obj-70", "obj-71", "obj-77", "obj-78", "obj-79"],
-  "latency": ["obj-80", "obj-83", "obj-84", "obj-85"],
-  "cpu_test": ["obj-86", "obj-87", "obj-88", "obj-89", "obj-90", "obj-91", "obj-92", "obj-93", "obj-94"]
+  "main_view": ["obj-20", "obj-21", "obj-22", "obj-23", "obj-229", "obj-230", "obj-231", "obj-233", "obj-234", "obj-235", "obj-236", "obj-237", "obj-238"],
+  "sidechain_routing": ["obj-30", "obj-31", "obj-35", "obj-32", "obj-33", "obj-34", "obj-37", "obj-38"],
+  "about": ["obj-40", "obj-55", "obj-56", "obj-57", "obj-58", "obj-59", "obj-239"],
+  "ui_dim": ["obj-60", "obj-77", "obj-78", "obj-79", "obj-232", "obj-246"],
+  "latency": ["obj-80", "obj-83", "obj-84", "obj-85", "obj-243", "obj-244", "obj-245"],
+  "params": ["obj-105", "obj-106", "obj-107", "obj-108", "obj-109", "obj-110", "obj-111", "obj-112", "obj-113", "obj-114", "obj-115", "obj-116", "obj-117", "obj-118", "obj-119", "obj-120", "obj-121", "obj-122", "obj-123", "obj-124", "obj-125", "obj-126", "obj-127", "obj-128", "obj-129", "obj-130", "obj-131", "obj-132", "obj-133", "obj-134", "obj-135", "obj-136", "obj-137", "obj-138", "obj-139", "obj-140", "obj-141", "obj-143", "obj-142", "obj-144", "obj-145"],
+  "nodes": ["obj-146", "obj-147", "obj-148", "obj-149", "obj-150", "obj-151", "obj-152", "obj-153", "obj-154", "obj-155", "obj-156", "obj-157", "obj-158", "obj-159", "obj-160", "obj-161", "obj-162", "obj-163", "obj-164", "obj-165", "obj-166", "obj-167", "obj-168", "obj-169", "obj-170", "obj-171", "obj-172", "obj-173", "obj-174", "obj-175", "obj-176", "obj-177", "obj-178", "obj-179", "obj-180", "obj-181", "obj-182", "obj-183", "obj-184", "obj-185", "obj-186", "obj-187", "obj-188", "obj-189", "obj-190", "obj-191", "obj-192", "obj-193", "obj-194", "obj-195", "obj-196", "obj-197", "obj-198", "obj-199", "obj-200", "obj-201", "obj-202", "obj-203", "obj-204", "obj-205", "obj-206", "obj-207", "obj-208", "obj-209", "obj-210", "obj-211", "obj-212", "obj-213", "obj-214", "obj-215", "obj-216", "obj-217", "obj-218", "obj-219", "obj-220", "obj-221", "obj-222", "obj-223", "obj-224", "obj-225", "obj-226", "obj-240", "obj-241", "obj-242", "obj-269", "obj-270", "obj-271", "obj-272", "obj-273", "obj-274", "obj-275", "obj-276", "obj-277", "obj-278", "obj-279", "obj-280"],
+  "labels": ["obj-247", "obj-248", "obj-249", "obj-250", "obj-251", "obj-252", "obj-253", "obj-254", "obj-255", "obj-256", "obj-257", "obj-258", "obj-259", "obj-260", "obj-261", "obj-262", "obj-263", "obj-264", "obj-265", "obj-266", "obj-267", "obj-268"]
 }
