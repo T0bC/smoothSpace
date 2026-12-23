@@ -1,39 +1,43 @@
 /*
- main_view.js  --  smotheSpace v8ui entry file: messages, state, paint orchestration
+ main_view.js  --  smotheSpace v8ui entry file: messages, state, paint order
 
- WHAT   The starting point for a spectrum-style view. It draws, on a dark canvas, a logarithmic frequency (20 Hz .. 20 kHz) x
-        level (-60 .. 0 dB) grid, four peak-meter bars from the meta buffer (main L / R, sidechain L / R) and a mouse readout
-        (crosshair + tooltip with Hz / dB at the mouse). gen~ (gen/main.genexpr) writes the peaks; this file only reads them.
- WHY    The code is split by concern. THIS file keeps only what must be a v8ui global: the message handlers called from the
-        patch, the state they set, and the paint() order. The logic lives in modules (loaded with require, see loadModule):
-          js/core/prims.js   label / hline / vline / fmtDb
-          js/core/axes.js    pure axis maps and tick lists (log frequency, linear dB)
-          js/core/grid.js    frequency + dB grid
-          js/core/hover.js   crosshair + clamped tooltip
-        More optional modules ship unused: js/color/ramps.js (colour ramps), js/shape/shape_model.js (editable curve model). Load
-        them with the same loadModule pattern when a view needs them and add them to modulesOk.
- MODULE LOADING: loadModule(sub, name) tries require("./<sub>/<name>") (verified in Live), then require("<name>") as a
-        fallback. If both fail: Console line "smotheSpace: could not load module <name>" and the view shows a red hint. On
-        success one line (only while DEBUG): "smotheSpace: modules loaded via <pattern>".
- COLOURS: the canvas and the grid are fixed dark on purpose (a scope-like surface). The meter bars use Live theme tokens
-        (live_value_arc main, live_control_selection sidechain, live_record for a peak at or above 0 dB). The `theme` message asks live.colors for the tokens (outlet 0), the replies `<token> r g b a`
-        arrive in anything().
-
+ WHAT   The spectrum display and its mouse / keyboard editing: grid, sidechain spectrum, output fill, cut and boost colours, output line, range
+        dimming, node weight curve with handles, range lines, gain chip, largest cut, pointer readout and info icon.
+        The engine publishes the data in the spec and meta buffers; this file never computes audio results.
+ WHY    This file keeps only what must be a v8ui global: message handlers, the state they set and the paint order.
+        The logic is in modules (loaded with require, see loadModule):
+          js/core/prims.js, axes.js        small drawing helpers, frequency text
+          js/model/spectrum_reader.js      buffer values -> drawable arrays, change detection, display gain
+          js/model/nodes.js                node weight formula
+          js/view/layout.js                pure position maps (used for mouse editing too)
+          js/view/edit.js                  hit test, drags, double-click and keyboard rules, Info View texts
+          js/view/paths.js, grid_view.js, spectrum_view.js, curve_view.js, text_view.js, info_view.js
+ MODULE LOADING: loadModule(sub, name) tries require("./<sub>/<name>"), then require("<name>"). If both fail: Console
+        line "smotheSpace: could not load module <name>" and the view shows a red hint.
+ COLOURS: canvas, grid and the spectrum data colours (frequency hues, Space violet, neutral grey) are fixed. UI colours
+        are Live theme tokens asked from live.colors (`theme` -> outlet 0, replies `<token> r g b a`), with fallbacks
+        until they arrive. A foreground too dark to read on the canvas (light theme) keeps the fallback.
  Messages (from the patch):
-   buffers <metaName>   bind the meta buffer~ (sent at loadbang)
-   bang                 redraw (driven by a qmetro, ~30 fps)
-   theme                request the theme colours (outlet 0 -> live.colors, replies come back as `<token> r g b a`)
- v8ui handlers (no message needed): onidle / onidleout / ondrag (mouse readout), onresize.
- Outlet 0: colour token names for live.colors.
- Meta buffer (gen~ writes, linear values): frame 0 main peak L, 1 main peak R, 2 sidechain peak L, 3 sidechain peak R,
-        4 sample rate; frames 5..15 reserved.
+   buffers <metaName> <specName> [<gainsName>]  bind the buffers (gains: the tracking-notch slots, optional)
+   <param> <value>       parameter echo in gen~ units (names = the Param block of gen/main.genexpr)
+   selNode <1..6>        selected node
+   analyzeOn <0|1>       0 = no spectrum and cut colours
+   updateDot <0|1>       a newer release exists
+   bang                  poll the buffers, repaint only if something changed (qmetro, ~30 fps)
+   theme                 request the theme colours
+ Outlet 0: colour token names for live.colors.  Outlet 1: `<param> <value>` set messages from editing (gen~ units,
+ also `selNode <1..6>`); the value is applied to the view at once and the echo of the parameter changes nothing.
+ Outlet 2: bang on a click on the info icon.
+ EDITING  Handle: press selects, drag = frequency / amount, Alt-click or double-click = Off. Range line: drag,
+        double-click = reset. Empty display: double-click = next free node On. Keys (display focused): arrows =
+        frequency / amount (Shift = 1/3 oct), Delete = Off.
 */
 
 "use strict";
 
 autowatch = 1;                  // re-load this file automatically when it is saved
 inlets = 1;
-outlets = 1;                    // outlet 0: colour token names for live.colors
+outlets = 3;
 
 mgraphics.init();
 mgraphics.relative_coords = 0;   // pixel coordinates, (0,0) top-left
@@ -45,7 +49,7 @@ var tag = "smotheSpace";        // prefix of every Console line
 // ---------------------------------------------------------------- module loading
 var loadedVia = [];         // loader patterns that worked (for the one info line)
 
-// loadModule(sub, name): require() a module from the subfolder sub (e.g. "js/core"). Tries two path patterns in
+// loadModule(sub, name): require() a module from the subfolder sub (e.g. "js/view"). Tries two path patterns in
 // order; returns the module, or null (after one Console line) if all of them fail.
 // "./sub/name" is verified in Live. "sub/name" (no ./) does not resolve and v8ui posts its own "could not find
 // file" line for every failed require, which try/catch cannot hide.
@@ -72,30 +76,65 @@ function loadModule(sub, name) {
 
 var mPrims = loadModule("js/core", "prims.js");
 var mAxes = loadModule("js/core", "axes.js");
-var mGrid = loadModule("js/core", "grid.js");
-var mHover = loadModule("js/core", "hover.js");
-var modulesOk = !!(mPrims && mAxes && mGrid && mHover);
+var mReader = loadModule("js/model", "spectrum_reader.js");
+var mNodes = loadModule("js/model", "nodes.js");
+var mLayout = loadModule("js/view", "layout.js");
+var mPaths = loadModule("js/view", "paths.js");
+var mGridView = loadModule("js/view", "grid_view.js");
+var mSpectrumView = loadModule("js/view", "spectrum_view.js");
+var mCurveView = loadModule("js/view", "curve_view.js");
+var mTextView = loadModule("js/view", "text_view.js");
+var mInfoView = loadModule("js/view", "info_view.js");
+var mEdit = loadModule("js/view", "edit.js");
+var modulesOk = !!(mPrims && mAxes && mReader && mNodes && mLayout && mPaths && mGridView && mSpectrumView && mCurveView && mTextView && mInfoView && mEdit);
 if (DEBUG && loadedVia.length > 0) post(tag + ": modules loaded via " + loadedVia.join(", ") + "\n");
 
 // per-view objects made by the modules (null if a module is missing -> paint shows a hint)
-var gridDraw = modulesOk ? mGrid.create(mPrims, mAxes) : null;
-var hoverDraw = modulesOk ? mHover.create(mPrims) : null;
+var reader = modulesOk ? mReader.create() : null;
+var gridView = modulesOk ? mGridView.create(mLayout, mPrims) : null;
+var spectrumView = modulesOk ? mSpectrumView.create(mLayout, mPaths) : null;
+var curveView = modulesOk ? mCurveView.create(mLayout, mNodes, mPrims) : null;
+var textView = modulesOk ? mTextView.create(mLayout, mAxes) : null;
+var infoView = modulesOk ? mInfoView.create() : null;
+var editor = modulesOk ? mEdit.create(mLayout) : null;
+var viewBox = (this && this.box) ? this.box : null;   // for the Info View text (`this` is undefined inside functions)
 
 // ---------------------------------------------------------------- state
-var VIEW = { fMin: 20, fMax: 20000, dbMin: -60, dbMax: 0 };   // visible frequency (Hz) and level (dB) range
-var BG = [0.078, 0.078, 0.078, 1];                              // #141414 canvas
-var BAR_W = 5, BAR_GAP = 2, GROUP_GAP = 6, EDGE = 4;            // meter bar geometry (pixels)
-
-// Theme tokens asked from live.colors and their fallbacks (used until the replies arrive)
-var TOKENS = ["live_value_arc", "live_control_selection", "live_record"];
-var colors = {
-    live_value_arc: [0.4, 0.8, 1, 1],
-    live_control_selection: [1, 0.64, 0.2, 1],
-    live_record: [1, 0.333, 0.349, 1]
+// Parameter values in gen~ units; the defaults are the gen~ Param defaults until the echoes arrive.
+var params = {
+    smoothAmt: 0.5, spaceAmt: 0, maxCutDb: 12, maxBoostDb: 6, mixAmt: 1, rangeLoHz: 20, rangeHiHz: 20000,
+    scAnalyse: 0, deltaOn: 0
 };
+(function () {
+    var on = [1, 0, 0, 0, 0, 1], type = [0, 1, 1, 1, 1, 2], freq = [60, 200, 800, 3000, 8000, 16000], amt = [-1, 0, 0, 0, 0, -1];
+    for (var k = 1; k <= 6; k++) {
+        params["n" + k + "On"] = on[k - 1];
+        params["n" + k + "Type"] = type[k - 1];
+        params["n" + k + "Freq"] = freq[k - 1];
+        params["n" + k + "Amt"] = amt[k - 1];
+        params["n" + k + "Width"] = 1;
+    }
+})();
+var sel = 1;                // selected node 1..6
+var analyze = 1;
+var dot = 0;                // newer release exists
 
-var bufMeta = null;         // Buffer object of the meta buffer, null = not bound
+// Theme tokens asked from live.colors, their role and fallback
+var TOKENS = ["live_value_arc", "live_control_selection", "live_control_fg", "live_control_fg_zombie", "live_record"];
+var ROLES = { live_value_arc: "curve", live_control_selection: "accent", live_control_fg: "fg", live_control_fg_zombie: "dim", live_record: "record" };
+var MIN_LUMA = { curve: 0.3, accent: 0.3, fg: 0.5, dim: 0.3, record: 0.2 };   // readable on the dark canvas
+var FALLBACK = {
+    curve: [0.31, 0.765, 0.851, 1], accent: [1, 0.655, 0.2, 1], fg: [0.878, 0.878, 0.878, 1], dim: [0.541, 0.541, 0.541, 1],
+    record: [1, 0.333, 0.349, 1]
+};
+var colors = { curve: FALLBACK.curve, accent: FALLBACK.accent, fg: FALLBACK.fg, dim: FALLBACK.dim, record: FALLBACK.record };
+
+var bufMeta = null, bufSpec = null, bufGains = null;   // Buffer objects, null = not bound
+var lastMs = null;          // time of the last poll
 var hover = null;           // {x, y} while the mouse is over the view, else null
+var hot = false;            // pointer over the info icon
+var lit = null;             // hovered or dragged range line: "lo", "hi" or null
+var tip = "";               // Info View text last set
 
 // toArray(v): convert whatever peek() returns (number or array) into an array.
 function toArray(v) {
@@ -103,14 +142,21 @@ function toArray(v) {
     return (typeof v === "number") ? [v] : v;
 }
 
-// buffers(metaName): bind the meta buffer~ (message from the patch, sent at loadbang).
-function buffers(metaName) {
+// buffers(metaName, specName, gainsName): bind the buffers (message from the patch, sent at loadbang).
+function buffers(metaName, specName, gainsName) {
     try {
         bufMeta = new Buffer(metaName);
-        if (DEBUG) post(tag + ": bound buffer " + metaName + " (frames=" + bufMeta.framecount() + ", channels=" + bufMeta.channelcount() + ")\n");
+        bufSpec = new Buffer(specName);
+        if (DEBUG) post(tag + ": bound buffers " + metaName + " " + specName + " (spec frames=" + bufSpec.framecount() + ")\n");
     } catch (e) {
         post(tag + ": buffers() failed: " + e + "\n");
         bufMeta = null;
+        bufSpec = null;
+    }
+    bufGains = null;
+    if (gainsName !== undefined) {
+        try { bufGains = new Buffer(gainsName); }
+        catch (e2) { post(tag + ": buffers() failed: " + e2 + "\n"); }
     }
     mgraphics.redraw();
 }
@@ -120,35 +166,143 @@ function theme() {
     for (var i = 0; i < TOKENS.length; i++) outlet(0, TOKENS[i]);
 }
 
-// anything(): `<token> r g b a` from live.colors.
+// anything(): `<token> r g b a` from live.colors, or a parameter echo `<name> <value>`.
 function anything() {
-    if (arguments.length < 4 || TOKENS.indexOf(messagename) < 0) return;
-    colors[messagename] = [Number(arguments[0]), Number(arguments[1]), Number(arguments[2]), Number(arguments[3])];
-    mgraphics.redraw();
+    if (arguments.length >= 4 && TOKENS.indexOf(messagename) >= 0) {
+        var role = ROLES[messagename];
+        var c = [Number(arguments[0]), Number(arguments[1]), Number(arguments[2]), Number(arguments[3])];
+        colors[role] = (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] >= MIN_LUMA[role]) ? c : FALLBACK[role];
+        mgraphics.redraw();
+    } else if (arguments.length === 1 && params.hasOwnProperty(messagename)) {
+        var v = Number(arguments[0]);
+        if (v !== params[messagename]) {
+            params[messagename] = v;
+            mgraphics.redraw();
+        }
+    }
 }
 
-// bang(): called by the qmetro; just schedule a repaint.
+// selNode(n): select a node 1..6.
+function selNode(n) {
+    n = Math.max(1, Math.min(6, Math.round(Number(n))));
+    if (n !== sel) { sel = n; mgraphics.redraw(); }
+}
+
+// analyzeOn(v): spectrum analyser view on / off.
+function analyzeOn(v) {
+    v = Number(v) ? 1 : 0;
+    if (v !== analyze) { analyze = v; mgraphics.redraw(); }
+}
+
+// updateDot(v): a newer release exists (1) or not (0).
+function updateDot(v) {
+    v = Number(v) ? 1 : 0;
+    if (v !== dot) { dot = v; mgraphics.redraw(); }
+}
+
+// bang(): poll both buffers once; repaint only if the reader reports a visible change.
 function bang() {
-    mgraphics.redraw();
+    if (!modulesOk || !bufMeta || !bufSpec) return;
+    var now = Date.now();
+    var dt = lastMs === null ? 0 : Math.min(1, (now - lastMs) / 1000);
+    lastMs = now;
+    // notch slots: frames 60..65, channel 1 = fractional band index, channel 2 = depth dB
+    var notch = bufGains ? { idx: toArray(bufGains.peek(1, 60, 6)), db: toArray(bufGains.peek(2, 60, 6)) } : null;
+    if (reader.update(toArray(bufSpec.peek(1, 0, 360)), toArray(bufMeta.peek(1, 0, 4)), params, dt, notch)) mgraphics.redraw();
 }
 
-// onidle(x, y): mouse moves over the view without a button -> hover readout.
+// overlays(): where the info icon and the gain chip are, for the hit test
+function overlays() {
+    var w = mgraphics.size[0], h = mgraphics.size[1];
+    return {
+        icon: function (x, y) { return infoView.hit(x, y, w, h); },
+        chip: function (x, y) { return textView.chipHit(x, y); }
+    };
+}
+
+// under(x, y): the element under the pointer
+function under(x, y) { return editor.hit(x, y, mgraphics.size[0], mgraphics.size[1], params, sel, overlays()); }
+
+// setTip(hit): Info View text of the hovered element, sent only when it changes
+function setTip(hit) {
+    var text = mEdit.describe(hit, params);
+    if (text === tip) return;
+    tip = text;
+    if (viewBox) viewBox.message("annotation", text);
+}
+
+// apply(msgs): show each change at once and send it out of outlet 1 (`<name> <value>`)
+function apply(msgs) {
+    for (var i = 0; i < msgs.length; i++) {
+        var name = msgs[i][0], v = msgs[i][1];
+        if (name === "selNode") sel = v;
+        else params[name] = v;
+        outlet(1, name, v);
+    }
+    if (msgs.length) mgraphics.redraw();
+}
+
+// onidle(x, y): mouse moves over the view without a button -> pointer readout, highlight and Info View text.
 function onidle(x, y) {
     hover = { x: x, y: y };
+    if (modulesOk) {
+        var h = under(x, y);
+        hot = h.kind === "icon";
+        lit = h.kind === "range" ? h.which : null;
+        setTip(h);
+    }
     mgraphics.redraw();
 }
 
-// onidleout(): mouse left the view -> hide the readout.
+// onidleout(): mouse left the view -> hide the readout and the highlight.
 function onidleout() {
     hover = null;
+    hot = false;
+    lit = null;
     mgraphics.redraw();
 }
 
-// ondrag(x, y): mouse moves with a button held -> the readout follows (and hides on mouse-up outside).
-function ondrag(x, y, but) {
-    hover = { x: x, y: y };
+// onclick(x, y, button, mod1, shift, caps, opt): press on the info icon (outlet 2), a handle or a range line.
+function onclick(x, y, but, mod1, shift, caps, opt) {
+    if (!but || !modulesOk) return;
+    var h = under(x, y);
+    if (h.kind === "icon") { outlet(2, "bang"); return; }
+    apply(editor.press(x, y, mgraphics.size[0], mgraphics.size[1], params, sel, overlays(), !!opt));
+    var t = editor.target();
+    lit = (t && t.kind === "range") ? t.which : null;
     mgraphics.redraw();
 }
+onclick.local = 1;
+
+// ondrag(x, y, button): mouse moves with a button held, button 0 = release.
+function ondrag(x, y, but) {
+    hover = { x: x, y: y };
+    if (modulesOk) {
+        if (but) apply(editor.drag(x, y, mgraphics.size[0], mgraphics.size[1], params));
+        else editor.release();
+    }
+    mgraphics.redraw();
+}
+ondrag.local = 1;
+
+// ondblclick(x, y, button, mod1, shift, caps, opt): handle off, range line reset or new node.
+function ondblclick(x, y, but, mod1, shift, caps, opt) {
+    if (!modulesOk) return;
+    apply(editor.dblclick(x, y, mgraphics.size[0], mgraphics.size[1], params, sel, overlays(), !!opt));
+    lit = null;
+    mgraphics.redraw();
+}
+ondblclick.local = 1;
+
+// onkeydown(keycode, textchar, updown, mod1, shift): keys while the display has the focus. Returns 1 for the
+// editing keys, so Live does not act on them as well (Delete), else 0. Command combinations stay with Live.
+function onkeydown(keycode, textchar, updown, mod1, shift) {
+    var name = (modulesOk && !mod1) ? mEdit.keyName(keycode, textchar) : null;
+    if (!name) return 0;
+    apply(editor.key(name, !!shift, params, sel));
+    return 1;
+}
+onkeydown.local = 1;
 
 // onresize(w, h): repaint when the device is resized.
 function onresize(w, h) {
@@ -157,64 +311,26 @@ function onresize(w, h) {
 onresize.local = 1;
 
 // ---------------------------------------------------------------- painting
-// peakDb(v): linear peak -> dB, floored at the bottom of the view (silence / unbound = dbMin).
-function peakDb(v) {
-    if (!(v > 1e-6)) return VIEW.dbMin;
-    return Math.max(VIEW.dbMin, 20 * Math.log(v) / Math.LN10);
-}
-
-// useColor(token): set the source colour to a theme token.
-function useColor(token) {
-    var c = colors[token];
-    mgraphics.set_source_rgba(c[0], c[1], c[2], c[3]);
-}
-
-// drawMeters(w, h, meta): four bars at the right edge: main L, main R, a gap, sidechain L, sidechain R.
-// Each bar rises from the bottom to the peak level on the shared dB axis; a peak at or above dbMax gets a
-// 2 px cap in the record colour.
-function drawMeters(w, h, meta) {
-    var groupW = 2 * BAR_W + BAR_GAP;
-    var x0 = w - EDGE - 2 * groupW - GROUP_GAP;
-    for (var i = 0; i < 4; i++) {
-        var x = x0 + (i < 2 ? 0 : groupW + GROUP_GAP) + (i % 2) * (BAR_W + BAR_GAP);
-        var v = meta.length > i ? meta[i] : 0;
-        var y = mAxes.dbToY(peakDb(v), h, VIEW.dbMin, VIEW.dbMax);
-        if (h - y >= 0.5) {
-            useColor(i < 2 ? "live_value_arc" : "live_control_selection");
-            mgraphics.rectangle(x, y, BAR_W, h - y);
-            mgraphics.fill();
-        }
-        if (v >= 1) {
-            useColor("live_record");
-            mgraphics.rectangle(x, 0, BAR_W, 2);
-            mgraphics.fill();
-        }
-    }
-}
-
-// paint(): background, grid, meters, hover readout. A module that failed to load -> hint only.
+// paint(): all layers bottom to top. A module that failed to load -> hint only.
 function paint() {
     if (!modulesOk) { paintBroken(); return; }
-    var w = mgraphics.size[0], h = mgraphics.size[1];
-    mgraphics.set_source_rgba(BG[0], BG[1], BG[2], BG[3]);
-    mgraphics.rectangle(0, 0, w, h);
-    mgraphics.fill();
-    gridDraw.drawGrid(mgraphics, w, h, VIEW);
-    var meta = bufMeta ? toArray(bufMeta.peek(1, 0, 5)) : [];
-    drawMeters(w, h, meta);
-    if (hover) {
-        var hx = Math.max(0, Math.min(w - 1, hover.x)), hy = Math.max(0, Math.min(h, hover.y));
-        hoverDraw.drawHover(mgraphics, w, h, hover, [
-            "Freq  " + mAxes.fmtHz(mAxes.xToFreq(hx, w, VIEW.fMin, VIEW.fMax)),
-            "Level " + mPrims.fmtDb(mAxes.yToDb(hy, h, VIEW.dbMin, VIEW.dbMax))
-        ]);
-    }
+    var g = mgraphics, W = g.size[0], H = g.size[1];
+    var data = analyze && reader.valid;
+    gridView.drawGrid(g, W, H);
+    if (data) spectrumView.draw(g, W, H, reader, params.deltaOn > 0.5);
+    curveView.drawDim(g, W, H, params);
+    curveView.draw(g, W, H, params, sel, colors, lit);
+    gridView.drawLabels(g, W, H, colors);
+    if (data) textView.drawStatus(g, W, H, reader, colors);
+    else textView.hide();
+    if (hover && !hot) textView.drawHover(g, W, H, reader, hover, colors, data);
+    infoView.draw(g, W, H, hot, dot, colors);
 }
 
 // paintBroken(): a module could not be loaded -> background + a hint (details are in the Console).
 function paintBroken() {
     var w = mgraphics.size[0], h = mgraphics.size[1];
-    mgraphics.set_source_rgba(BG[0], BG[1], BG[2], BG[3]);
+    mgraphics.set_source_rgba(0.118, 0.118, 0.118, 1);
     mgraphics.rectangle(0, 0, w, h);
     mgraphics.fill();
     mgraphics.select_font_face("Ableton Sans Medium Regular");
