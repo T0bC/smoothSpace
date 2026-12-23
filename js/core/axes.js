@@ -3,9 +3,8 @@
 
  WHAT   freqToX / xToFreq (logarithmic frequency axis), dbToY / yToDb (linear level axis), niceStep (1 / 2 / 5 x 10^n),
         fmtFreq, freqTicks (decade + minor frequency ticks with the label-collision rule) and dbTicks.
- WHY    Every spectrum-style view needs the same maps for the grid, the meters and the mouse readout. They are
-        pure functions (no Max globals) so one unit test (test/axes_test.js) pins them and grid.js / hover.js / the
-        view never repeat the maths.
+ WHY    Spectrum-style views share these maps and texts. They are pure functions (no Max globals) so one unit
+        test (test/axes_test.js) pins them and the view never repeats the maths.
  UNITS  w, h = view size in pixels; x runs left to right, y runs top (dbMax) to bottom (dbMin).
         Defaults: 20 Hz .. 20 kHz, -60 dB .. 0 dB.
  TICK RULE  freqTicks: candidates are m x 10^n for m = 1..9. Labelled ticks are taken in priority order
