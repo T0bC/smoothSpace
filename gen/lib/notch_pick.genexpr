@@ -34,17 +34,21 @@ if (notchesOn > 0.5) {
                 if (npDen < -0.000000001) {
                     npDl = clamp(0.5 * (npA - npC) / npDen, -0.5, 0.5);
                 }
-                npP = 5;
-                npGo = 1;
-                while (npGo > 0 && npP > 0) {
-                    npQ = peek(pkD, npP - 1);
-                    if (npV > npQ) {
-                        poke(pkD, npQ, npP);
-                        npQi = peek(pkI, npP - 1);
-                        poke(pkI, npQi, npP);
-                        npP -= 1;
-                    } else {
-                        npGo = 0;
+                // insert position = how many of the first five entries are at least as deep (the list is sorted, so they
+                // are a prefix; ties keep the earlier peak first). Fixed-bound for loops only: a while loop here never
+                // ended in Live's gen~ (runaway-loop abort, silent device) although it ends after at most 5 steps.
+                npP = 0;
+                for (j = 0; j < 5; j += 1) {
+                    npQ = peek(pkD, j);
+                    npP = npP + ((npQ >= npV) ? 1 : 0);
+                }
+                // move the entries from the insert position on one place down (last first), then insert
+                for (j = 4; j >= 0; j -= 1) {
+                    if (j >= npP) {
+                        npQ = peek(pkD, j);
+                        poke(pkD, npQ, j + 1);
+                        npQi = peek(pkI, j);
+                        poke(pkI, npQi, j + 1);
                     }
                 }
                 poke(pkD, npV, npP);
@@ -88,12 +92,14 @@ if (notchesOn > 0.5) {
             }
         }
     }
-    // new peaks take the free slots in slot order
-    npFs = 0;
+    // new peaks take the free slots in slot order (first free slot = lowest j with pkA 0; 6 = none free)
     for (i = 0; i < npN; i += 1) {
         if (peek(pkU, i) == 0) {
-            while (npFs < 6 && peek(pkA, npFs) > 0) {
-                npFs += 1;
+            npFs = 6;
+            for (j = 5; j >= 0; j -= 1) {
+                if (peek(pkA, j) <= 0) {
+                    npFs = j;
+                }
             }
             if (npFs < 6) {
                 npMi = peek(pkI, i);
