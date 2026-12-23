@@ -119,9 +119,9 @@
       30,
       380,
       620,
-      150
+      170
      ],
-     "text": "Spectral apply stage of smotheSpace (pfft~ 2048 4): each channel's FFT frame (real / imag from fftin~, Hann window) is multiplied by ONE real gain per bin and goes to fftout~. Per bin k (bin index = 3rd outlet of fftin~ 1): index~ ---binmap 1 / 2 = lower band index a and fraction f (table written by gen~ for the sample rate); index~ ---gains 1 at a and a + 1 = reductions in dB (positive = cut, written by gen~, already delayed for the look-ahead); linear interpolation in dB: ra + f * (rb - ra); gain = dbtoa~(-r) (0 dB = exactly 1: no cut passes the frame unchanged). The same gain multiplies real and imag of both channels (linked stereo). Delay inside a device = N - 64 samples (measured); a frame reads the ---gains value gen~ wrote at s + N - 65 for its input samples [s, s + N). The file is used with several N in the CPU test (bins beyond 1023 read 0 = no cut)."
+     "text": "Spectral apply stage of smotheSpace (pfft~ 2048 4): each channel's FFT frame (real / imag from fftin~, Hann window) is multiplied by ONE real gain per bin and goes to fftout~. Per bin k (bin index = 3rd outlet of fftin~ 1): index~ ---binmap 1 / 2 = lower band index a and fraction f (table written by gen~ for the sample rate); index~ ---gains 1 at a and a + 1 = reductions in dB (positive = cut, written by gen~, already delayed for the look-ahead); linear interpolation in dB: ra + f * (rb - ra); plus index~ ---notchdb = the notch depth of that bin in dB (gen~ writes it sparse, with the same delay as ---gains); cut = ra + f * (rb - ra) + notch; gain g = dbtoa~(-cut) (0 dB = exactly 1: no cut passes the frame unchanged). Delta (hear what is cut): d = index~ ---meta frame 9 (0 / 1, gen~ Param deltaOn); the multiplier is (1 - 2 d) * g + d = g for d = 0 (bit exact) and 1 - g for d = 1, so Delta is aligned and delayed like the main path. The same multiplier is used on real and imag of both channels (linked stereo). Delay inside a device = N - 64 samples (measured); a frame reads the buffer values gen~ wrote at s + N - 65 for its input samples [s, s + N). The file is used with several N in the CPU test (bins beyond 1023 read 0 = no cut)."
     }
    },
    {
@@ -379,6 +379,152 @@
       "signal"
      ]
     }
+   },
+   {
+    "box": {
+     "id": "obj-22",
+     "maxclass": "newobj",
+     "numinlets": 2,
+     "numoutlets": 2,
+     "patching_rect": [
+      780,
+      150,
+      130,
+      23.0
+     ],
+     "text": "index~ ---notchdb 1",
+     "outlettype": [
+      "signal",
+      "signal"
+     ]
+    }
+   },
+   {
+    "box": {
+     "id": "obj-23",
+     "maxclass": "newobj",
+     "numinlets": 2,
+     "numoutlets": 1,
+     "patching_rect": [
+      480,
+      290,
+      40,
+      23.0
+     ],
+     "text": "+~",
+     "outlettype": [
+      "signal"
+     ]
+    }
+   },
+   {
+    "box": {
+     "id": "obj-24",
+     "maxclass": "newobj",
+     "numinlets": 1,
+     "numoutlets": 1,
+     "patching_rect": [
+      780,
+      330,
+      60,
+      23.0
+     ],
+     "text": "sig~ 9",
+     "outlettype": [
+      "signal"
+     ]
+    }
+   },
+   {
+    "box": {
+     "id": "obj-25",
+     "maxclass": "newobj",
+     "numinlets": 2,
+     "numoutlets": 2,
+     "patching_rect": [
+      780,
+      370,
+      110,
+      23.0
+     ],
+     "text": "index~ ---meta 1",
+     "outlettype": [
+      "signal",
+      "signal"
+     ]
+    }
+   },
+   {
+    "box": {
+     "id": "obj-26",
+     "maxclass": "newobj",
+     "numinlets": 2,
+     "numoutlets": 1,
+     "patching_rect": [
+      780,
+      410,
+      50,
+      23.0
+     ],
+     "text": "*~ -2",
+     "outlettype": [
+      "signal"
+     ]
+    }
+   },
+   {
+    "box": {
+     "id": "obj-27",
+     "maxclass": "newobj",
+     "numinlets": 2,
+     "numoutlets": 1,
+     "patching_rect": [
+      780,
+      450,
+      40,
+      23.0
+     ],
+     "text": "+~ 1",
+     "outlettype": [
+      "signal"
+     ]
+    }
+   },
+   {
+    "box": {
+     "id": "obj-28",
+     "maxclass": "newobj",
+     "numinlets": 2,
+     "numoutlets": 1,
+     "patching_rect": [
+      600,
+      450,
+      40,
+      23.0
+     ],
+     "text": "*~",
+     "outlettype": [
+      "signal"
+     ]
+    }
+   },
+   {
+    "box": {
+     "id": "obj-29",
+     "maxclass": "newobj",
+     "numinlets": 2,
+     "numoutlets": 1,
+     "patching_rect": [
+      600,
+      490,
+      40,
+      23.0
+     ],
+     "text": "+~",
+     "outlettype": [
+      "signal"
+     ]
+    }
    }
   ],
   "lines": [
@@ -517,10 +663,154 @@
    {
     "patchline": {
      "source": [
+      "obj-20",
+      0
+     ],
+     "destination": [
+      "obj-21",
+      0
+     ]
+    }
+   },
+   {
+    "patchline": {
+     "source": [
+      "obj-1",
+      0
+     ],
+     "destination": [
+      "obj-3",
+      0
+     ]
+    }
+   },
+   {
+    "patchline": {
+     "source": [
+      "obj-1",
+      1
+     ],
+     "destination": [
+      "obj-4",
+      0
+     ]
+    }
+   },
+   {
+    "patchline": {
+     "source": [
+      "obj-2",
+      0
+     ],
+     "destination": [
+      "obj-5",
+      0
+     ]
+    }
+   },
+   {
+    "patchline": {
+     "source": [
+      "obj-2",
+      1
+     ],
+     "destination": [
+      "obj-6",
+      0
+     ]
+    }
+   },
+   {
+    "patchline": {
+     "source": [
+      "obj-3",
+      0
+     ],
+     "destination": [
+      "obj-9",
+      0
+     ]
+    }
+   },
+   {
+    "patchline": {
+     "source": [
+      "obj-4",
+      0
+     ],
+     "destination": [
+      "obj-9",
+      1
+     ]
+    }
+   },
+   {
+    "patchline": {
+     "source": [
+      "obj-5",
+      0
+     ],
+     "destination": [
+      "obj-10",
+      0
+     ]
+    }
+   },
+   {
+    "patchline": {
+     "source": [
+      "obj-6",
+      0
+     ],
+     "destination": [
+      "obj-10",
+      1
+     ]
+    }
+   },
+   {
+    "patchline": {
+     "source": [
+      "obj-1",
+      2
+     ],
+     "destination": [
+      "obj-22",
+      0
+     ]
+    }
+   },
+   {
+    "patchline": {
+     "source": [
       "obj-19",
       0
      ],
      "destination": [
+      "obj-23",
+      0
+     ]
+    }
+   },
+   {
+    "patchline": {
+     "source": [
+      "obj-22",
+      0
+     ],
+     "destination": [
+      "obj-23",
+      1
+     ]
+    }
+   },
+   {
+    "patchline": {
+     "source": [
+      "obj-23",
+      0
+     ],
+     "destination": [
       "obj-20",
       0
      ]
@@ -529,11 +819,11 @@
    {
     "patchline": {
      "source": [
-      "obj-20",
+      "obj-24",
       0
      ],
      "destination": [
-      "obj-21",
+      "obj-25",
       0
      ]
     }
@@ -541,59 +831,83 @@
    {
     "patchline": {
      "source": [
-      "obj-1",
+      "obj-25",
+      0
+     ],
+     "destination": [
+      "obj-26",
+      0
+     ]
+    }
+   },
+   {
+    "patchline": {
+     "source": [
+      "obj-26",
+      0
+     ],
+     "destination": [
+      "obj-27",
+      0
+     ]
+    }
+   },
+   {
+    "patchline": {
+     "source": [
+      "obj-27",
+      0
+     ],
+     "destination": [
+      "obj-28",
+      0
+     ]
+    }
+   },
+   {
+    "patchline": {
+     "source": [
+      "obj-21",
+      0
+     ],
+     "destination": [
+      "obj-28",
+      1
+     ]
+    }
+   },
+   {
+    "patchline": {
+     "source": [
+      "obj-28",
+      0
+     ],
+     "destination": [
+      "obj-29",
+      0
+     ]
+    }
+   },
+   {
+    "patchline": {
+     "source": [
+      "obj-25",
+      0
+     ],
+     "destination": [
+      "obj-29",
+      1
+     ]
+    }
+   },
+   {
+    "patchline": {
+     "source": [
+      "obj-29",
       0
      ],
      "destination": [
       "obj-3",
-      0
-     ]
-    }
-   },
-   {
-    "patchline": {
-     "source": [
-      "obj-1",
-      1
-     ],
-     "destination": [
-      "obj-4",
-      0
-     ]
-    }
-   },
-   {
-    "patchline": {
-     "source": [
-      "obj-2",
-      0
-     ],
-     "destination": [
-      "obj-5",
-      0
-     ]
-    }
-   },
-   {
-    "patchline": {
-     "source": [
-      "obj-2",
-      1
-     ],
-     "destination": [
-      "obj-6",
-      0
-     ]
-    }
-   },
-   {
-    "patchline": {
-     "source": [
-      "obj-21",
-      0
-     ],
-     "destination": [
-      "obj-3",
       1
      ]
     }
@@ -601,7 +915,7 @@
    {
     "patchline": {
      "source": [
-      "obj-21",
+      "obj-29",
       0
      ],
      "destination": [
@@ -613,7 +927,7 @@
    {
     "patchline": {
      "source": [
-      "obj-21",
+      "obj-29",
       0
      ],
      "destination": [
@@ -625,59 +939,11 @@
    {
     "patchline": {
      "source": [
-      "obj-21",
+      "obj-29",
       0
      ],
      "destination": [
       "obj-6",
-      1
-     ]
-    }
-   },
-   {
-    "patchline": {
-     "source": [
-      "obj-3",
-      0
-     ],
-     "destination": [
-      "obj-9",
-      0
-     ]
-    }
-   },
-   {
-    "patchline": {
-     "source": [
-      "obj-4",
-      0
-     ],
-     "destination": [
-      "obj-9",
-      1
-     ]
-    }
-   },
-   {
-    "patchline": {
-     "source": [
-      "obj-5",
-      0
-     ],
-     "destination": [
-      "obj-10",
-      0
-     ]
-    }
-   },
-   {
-    "patchline": {
-     "source": [
-      "obj-6",
-      0
-     ],
-     "destination": [
-      "obj-10",
       1
      ]
     }
