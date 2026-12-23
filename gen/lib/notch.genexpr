@@ -2,10 +2,11 @@
 //
 // WHAT   Per control tick, only while Param notchesOn > 0.5:
 //        1. Lf_i = band level L_i smoothed with a 50 ms one-pole (first tick: Lf = L), table lfD
-//        2. sharpness s_i = smoothstep((Lf_i - max(Lf_(i-2), Lf_(i+2)) - 2.5) / 5), 0 at the two outer bands each end, table nhSh
+//        2. sharpness s_i = smoothstep((Lf_i - max(Lf_(i-2), Lf_(i+2)) - 1) / 5) (0 up to 1 dB prominence, 1 from 6 dB), 0 at the two outer bands each end, table nhSh
 //        Per sample-rate change: nhGn_i = 10 log10(max(band_Hz_i / Wf_i, 1)) with Wf = max(fc * (2^(1/20) - 1), 1.5 bins of a
 //        2048 point FFT) = the notch full width: a tone fills one notch width, not the whole band, so a notch needs less
-//        overshoot than a band to reach the same cut (control.genexpr adds nhGn to the overshoot).
+//        overshoot than a band to reach the same cut (control.genexpr adds nhGn, plus 2 dB, to the overshoot and drives the notch with
+//        Smooth ^ 0.7).
 //        Switching notchesOn off clears the notch states once (reductions, slots) so switching on starts clean.
 // WHY    A narrow peak is cut by a notch of its own width instead of a band-wide bell (less collateral, deeper cut).
 // HOW IT IS USED  NOT a standalone file: gen/lib/control.genexpr includes it inside its tick block, after the band levels (lvl)
@@ -38,7 +39,7 @@ if (notchesOn > 0.5) {
         nhS = 0;
         if (i >= 2 && i <= nB - 3) {
             nhP = peek(lfD, i) - max(peek(lfD, i - 2), peek(lfD, i + 2));
-            nhT = clamp((nhP - 2.5) / 5, 0, 1);
+            nhT = clamp((nhP - 1.0) / 5, 0, 1);
             nhS = nhT * nhT * (3 - 2 * nhT);
         }
         poke(nhSh, nhS, i);
