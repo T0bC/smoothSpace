@@ -1,15 +1,18 @@
 /*
  grid_view.js  --  dark canvas, frequency / weight grid and the axis labels
 
- WHAT   create(layout, prims) -> { drawGrid(g, W, H), drawLabels(g, W, H, colors) }. Grid: verticals at 50, 100,
-        200, 500, 1k, 2k, 5k, 10k (100 / 1k / 10k stronger), horizontals at weight +-50 / +-100 % and the centre
-        line. Labels: 100 / 1k / 10k centred at the bottom, weight scale +100 .. -100 at the left.
+ WHAT   create(layout, prims) -> { drawGrid(g, W, H), drawLabels(g, W, H, colors) }. Grid: logarithmic verticals
+        at every 1..9 step of each decade from 20 Hz to 20 kHz (100 / 1k / 10k stronger), horizontals at weight
+        +-50 / +-100 % and the centre line. Labels: 100 / 1k / 10k centred at the bottom, weight scale +100 .. -100 at the left.
  WHY    The canvas is a fixed dark surface like a scope; the weight labels take the colour of the weight curve.
 */
 
 "use strict";
 
-var VERT = [50, 100, 200, 500, 1000, 2000, 5000, 10000];
+var VERT = [];                                                          // 20, 30 .. 90, 100, 200 .. 10k, 20k
+for (var d = 10; d <= 10000; d *= 10) {
+    for (var m = 1; m <= 9; m++) if (d * m >= 20 && d * m <= 20000) VERT.push(d * m);
+}
 var WEIGHTS = [[1, "+100"], [0.5, "+50"], [0, "0"], [-0.5, "-50"], [-1, "-100"]];
 var FREQS = [[100, "100"], [1000, "1k"], [10000, "10k"]];
 
@@ -24,12 +27,12 @@ function create(layout, prims) {
         for (i = 0; i < VERT.length; i++) {
             f = VERT[i];
             strong = f === 100 || f === 1000 || f === 10000;
-            var c = strong ? 0.188 : 0.149;                               // #303030 / #262626
+            var c = strong ? 0.322 : 0.216;                               // #525252 / #373737
             prims.vline(g, layout.xOfHz(f, W) - 0.5, H, c, c, c, 1);
         }
         for (i = 0; i < WEIGHTS.length; i++) {
             var v = WEIGHTS[i][0];
-            var k = v === 0 ? 0.267 : 0.153;                              // #444 / #272727
+            var k = v === 0 ? 0.373 : 0.216;                              // #5f5f5f / #373737
             prims.hline(g, layout.yOfAmount(v, H) - 0.5, W, k, k, k, 1);
         }
     }
