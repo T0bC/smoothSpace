@@ -1,19 +1,13 @@
 {
   "boxes": [
-    {"box": {"hidden": 0, "id": "obj-80", "maxclass": "comment", "numinlets": 1, "numoutlets": 0, "patching_rect": [3000, 8, 560, 48], "text": "LATENCY: latency.js reports the FFT latency to Live (1984 samples, always). Audio = plugin~ -> pfft~ smothe_fft~ 2048 4 -> gen~ in5 / in6. The meta message gives latency.js the resolved meta buffer name at load"}},
-    {"box": {"id": "obj-83", "maxclass": "newobj", "numinlets": 1, "numoutlets": 1, "patching_rect": [3000, 160, 110, 22], "text": "js latency.js", "outlettype": [""]}},
+    {"box": {"hidden": 0, "id": "obj-80", "maxclass": "comment", "numinlets": 1, "numoutlets": 0, "patching_rect": [3000, 8, 560, 48], "text": "LATENCY: latency.js reports the FFT latency to Live (1984 samples, always); the pfft~ is the engine (smothe_engine_fft~, inlet 3 = sidechain mid)."}},
+    {"box": {"id": "obj-83", "maxclass": "newobj", "numinlets": 1, "numoutlets": 0, "patching_rect": [3000, 160, 110, 22], "text": "js latency.js"}},
     {"box": {"id": "obj-84", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [3150, 110, 100.0, 22.0], "text": "meta ---meta"}},
-    {"box": {"id": "obj-85", "maxclass": "newobj", "numinlets": 2, "numoutlets": 2, "outlettype": ["signal", "signal"], "patching_rect": [3150, 220, 170, 22], "text": "pfft~ smothe_fft~ 2048 4"}},
-    {"box": {"id": "obj-243", "maxclass": "newobj", "numinlets": 1, "numoutlets": 4, "patching_rect": [3000.0, 100.0, 66.0, 22.0], "text": "dspstate~", "outlettype": ["int", "float", "int", "int"]}},
-    {"box": {"id": "obj-244", "maxclass": "newobj", "numinlets": 1, "numoutlets": 1, "patching_rect": [3000.0, 130.0, 110.0, 22.0], "text": "prepend samplerate", "outlettype": [""]}},
-    {"box": {"id": "obj-245", "maxclass": "comment", "numinlets": 1, "numoutlets": 0, "patching_rect": [3300.0, 200.0, 60.0, 20.0], "text": "- ms", "fontname": "Ableton Sans Medium Regular", "fontsize": 9.0, "presentation": 1, "presentation_rect": [424.0, 23.0, 44.0, 14.0], "textcolor": [0.71, 0.71, 0.71, 1.0], "saved_attribute_attributes": {"textcolor": {"expression": "themecolor.live_control_fg"}}, "varname": "latencyText", "annotation": "Latency: the fixed delay of the FFT processing, reported to Live for delay compensation.", "hint": "Latency: the fixed delay of the FFT processing, reported to Live for delay compensation.", "annotation_name": "Latency"}}
+    {"box": {"id": "obj-85", "maxclass": "newobj", "numinlets": 3, "numoutlets": 2, "outlettype": ["signal", "signal"], "patching_rect": [3150, 220, 170, 22], "text": "pfft~ smothe_engine_fft~ 2048 4 0 1"}}
   ],
   "lines": [
     {"patchline": {"source": ["obj-84", 0], "destination": ["obj-83", 0]}},
     {"patchline": {"source": ["obj-85", 0], "destination": ["obj-5", 4]}},
-    {"patchline": {"source": ["obj-85", 1], "destination": ["obj-5", 5]}},
-    {"patchline": {"source": ["obj-243", 1], "destination": ["obj-244", 0]}},
-    {"patchline": {"source": ["obj-244", 0], "destination": ["obj-83", 0]}},
-    {"patchline": {"source": ["obj-83", 0], "destination": ["obj-245", 0]}}
+    {"patchline": {"source": ["obj-85", 1], "destination": ["obj-5", 5]}}
   ]
 }
