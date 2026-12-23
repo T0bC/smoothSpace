@@ -41,8 +41,8 @@ The `"_about"` key at the top of `sections.json` and `order.json` is a note for 
 | Section | Concern |
 |---|---|
 | `audio_io` | `plugin~ 1 2 3 4` (main L / R + sidechain L / R) -> gen~ inlets 1..4 and main L / R -> the pfft~ boxes; `plugout~` plays gen~ outlets 1 / 2 (3 boxes) |
-| `dsp_gen` | the `gen~` box (6 in, 2 out: main L / R, sidechain L / R, pfft~ L / R); its code lives in `gen/main.genexpr` (the codebox only holds `// @include gen/main.genexpr`); analysis + control (bands, notches), output gain on the pfft~ audio, peak meters into `---meta`, spectrum into `---spec`, gains into `---gains` |
-| `buffers` | `buffer~ ---meta` (16 x 1), `---spec` (360 x 1), `---gains` (66 x 2), `---binmap` (1024 x 2) and the load-time setup: `loadbang` -> one `t b b b b b b b b` fixes the order (first `binmapBuf ---binmap`, `gainsBuf ---gains` and `specBuf ---spec` to gen~, then 1 `meta ---meta` to latency.js, 2 `metaBuf ---meta` to gen~, 3 `buffers ---meta` to the view, 4 `theme` to the view, 5 start the redraw `qmetro`) |
+| `dsp_gen` | the `gen~` box (6 in, 2 out: main L / R, sidechain L / R, pfft~ L / R) + the **Delta** toggle (live.text) -> `prepend deltaOn` -> gen~ (no presentation rect yet); its code lives in `gen/main.genexpr` (the codebox only holds `// @include gen/main.genexpr`); analysis + control (bands, notches), output gain on the pfft~ audio, peak meters into `---meta`, spectrum into `---spec`, gains + notch slots into `---gains`, per-bin notch depth into `---notchdb` |
+| `buffers` | `buffer~ ---meta` (16 x 1), `---spec` (360 x 1), `---gains` (66 x 2), `---binmap` (1024 x 2), `---notchdb` (1024 x 1) and the load-time setup: `loadbang` -> one `t b b b b b b b b b` fixes the order (first `notchBuf ---notchdb`, `binmapBuf ---binmap`, `gainsBuf ---gains` and `specBuf ---spec` to gen~, then 1 `meta ---meta` to latency.js, 2 `metaBuf ---meta` to gen~, 3 `buffers ---meta` to the view, 4 `theme` to the view, 5 start the redraw `qmetro`) |
 | `main_view` | `v8ui main_view.js` (presentation 300 x 150), its `qmetro 33` redraw timer, `live.colors` (theme tokens; its bang outlet re-sends `theme`) |
 | `sidechain_routing` | `live.thisdevice` (Live API ready) -> `t b b b b b` fans the ready bang out (ui_dim colours, info icon, update dot, update check, sc_routing.js); `js sc_routing.js` + the two hidden enum params **SC From** / **SC Tap** (audio sidechain only) + a "Sidechain" label |
 | `about` | `v8ui info_icon.js` (varname `infoIcon`) + `v8ui update_dot.js` + 2 `live.colors`, `route open` -> `; max launchbrowser $1`, `js update_check.js` with its `check` message and `qmetro 2000` -> `poll` |
@@ -58,6 +58,7 @@ Live parameters (every box with a longname must be in `parameters.json`):
 |---|---|---|---|
 | `Enable` | live.text toggle | enum Off / On, initial Off | bank `Main` slot 1 |
 | `Example` | live.dial `exampleDial` | float 0..100 %, initial 50, modulation Bipolar | bank `Main` slot 2; dimmed while Enable / device is off |
+| `Delta` | live.text toggle `Delta` (section `dsp_gen`) | enum Off / On, initial Off | bank `Main` slot 3; no presentation rect yet |
 | `CPU Test` | live.menu `cpuTestMenu` (stored only) | enum Off / FFT 4096 / FFT 4096+1024, TEMP | not in a bank |
 | `SC From`, `SC Tap` | live.menu (hidden from automation) | enum, filled by `sc_routing.js` | not in a bank |
 
