@@ -1,17 +1,17 @@
 /*
  node_strip.js  --  smotheSpace v8ui entry file of the node strip: messages, state, clicks
 
- WHAT   One row of six node cells (select, On, type) and a readout line for the selected node, below the display.
+ WHAT   The bottom row of the six node cells (On square, node number) below the filter shape menus.
         Clicks send parameter set messages; the drawing and hit test are in js/view/strip_view.js.
- WHY    The On and Type switches are real Live parameters, so the strip only shows their echoes and asks the patch
-        to set them.
+ WHY    The On switches are real Live parameters, so the strip only shows their echoes and asks the patch to set
+        them.
  Messages (from the patch):
-   <param> <value>   parameter echo in gen~ units (n1On .. n6Width); other names are ignored
+   <param> <value>   parameter echo in gen~ units (n1On .. n6On); other names are ignored
    selNode <1..6>    selected node
    theme             request the theme colours
    <token> r g b a   colour reply of live.colors
  Outlet 0: colour token names for live.colors.
- Outlet 1: `<name> <value>`: `selNode k`, `n<k>On 0|1`, `n<k>Type 0..2`. Sent on clicks only, never on an echo.
+ Outlet 1: `<name> <value>`: `selNode k`, `n<k>On 0|1`. Sent on clicks only, never on an echo.
  Every press arrives in onclick (there is no ondblclick handler), so fast repeated clicks all count.
 */
 
@@ -50,14 +50,8 @@ var modulesOk = !!mStrip;
 // Parameter values in gen~ units; the defaults are the gen~ Param defaults until the echoes arrive.
 var params = {};
 (function () {
-    var on = [1, 0, 0, 0, 0, 1], type = [0, 1, 1, 1, 1, 2], freq = [60, 200, 800, 3000, 8000, 16000], amt = [-1, 0, 0, 0, 0, -1];
-    for (var k = 1; k <= 6; k++) {
-        params["n" + k + "On"] = on[k - 1];
-        params["n" + k + "Type"] = type[k - 1];
-        params["n" + k + "Freq"] = freq[k - 1];
-        params["n" + k + "Amt"] = amt[k - 1];
-        params["n" + k + "Width"] = 1;
-    }
+    var on = [1, 0, 0, 0, 0, 1];
+    for (var k = 1; k <= 6; k++) params["n" + k + "On"] = on[k - 1];
 })();
 var sel = 1;                    // selected node 1..6
 var hover = null;               // hit() result under the pointer, or null
@@ -87,8 +81,7 @@ function anything() {
         var v = Number(arguments[0]);
         if (v === params[messagename]) return;
         params[messagename] = v;
-        // cells show every On / Type; Freq / Amt / Q appear only for the selected node
-        if (/(On|Type)$/.test(messagename) || Number(messagename.charAt(1)) === sel) mgraphics.redraw();
+        mgraphics.redraw();
     }
 }
 
@@ -110,16 +103,14 @@ function setParam(name, v) {
     mgraphics.redraw();
 }
 
-// onclick(x, y, button): a press selects the cell's node; on the On square it also toggles On, on the type
-// button it cycles Low Shelf -> Bell -> High Shelf
+// onclick(x, y, button): a press selects the cell's node; on the On square it also toggles On
 function onclick(x, y, but) {
     var h = but ? hitAt(x, y) : null;
     if (!h || h.node === 0) return;
     outlet(1, "selNode", h.node);
     selNode(h.node);
-    var n = "n" + h.node;
-    if (h.part === "on") setParam(n + "On", params[n + "On"] > 0.5 ? 0 : 1);
-    else if (h.part === "type") setParam(n + "Type", (params[n + "Type"] + 1) % 3);
+    var n = "n" + h.node + "On";
+    if (h.part === "on") setParam(n, params[n] > 0.5 ? 0 : 1);
 }
 onclick.local = 1;
 
@@ -127,9 +118,8 @@ onclick.local = 1;
 function helpFor(h) {
     if (!h) return "";
     if (h.part === "on") return "Node " + h.node + " On: switch the node on or off.";
-    if (h.part === "type") return "Node " + h.node + " Type: click to cycle Low Shelf, Bell, High Shelf.";
-    if (h.part === "number") return "Node " + h.node + ": select it for the knobs and the display.";
-    return "Selected node: type, frequency, amount and Q.";
+    return "Node " + h.node + ": select it for the knobs and the display. Double-click the display to add a node, " +
+        "Alt-click a node there to switch it off.";
 }
 
 // setHover(h): highlight and Info View text, each only when it changes
