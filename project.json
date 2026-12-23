@@ -9,7 +9,7 @@
     "releases": "https://github.com/T0bC/smotheSpace/releases",
     "api": "https://api.github.com/repos/T0bC/smotheSpace/releases/latest"
   },
-  "network_files": { "launchbrowser": ["info_icon.js"], "http": ["update_check.js"] },
+  "network_files": { "launchbrowser": ["about_link.js"], "http": ["update_check.js"] },
   "instances": {},
   "tests": [
     { "file": "test/main_view_smoke_test.js", "ok": "MAIN VIEW TEST OK" },
@@ -17,8 +17,15 @@
     { "file": "test/ui_dim_test.js",          "ok": "UI DIM TEST OK" },
     { "file": "test/sc_routing_test.js",      "ok": "SC ROUTING TEST OK" },
     { "file": "test/axes_test.js",            "ok": "AXES TEST OK" },
-    { "file": "test/latency_test.js",         "ok": "LATENCY TEST OK" }
+    { "file": "test/spectrum_reader_test.js", "ok": "SPECTRUM READER TEST OK" },
+    { "file": "test/nodes_test.js",           "ok": "NODES TEST OK" },
+    { "file": "test/view_layout_test.js",     "ok": "VIEW LAYOUT TEST OK" },
+    { "file": "test/edit_test.js",            "ok": "EDIT TEST OK" },
+    { "file": "test/node_strip_test.js",      "ok": "NODE STRIP TEST OK" },
+    { "file": "test/latency_test.js",         "ok": "LATENCY TEST OK" },
+    { "file": "test/node_select_test.js",     "ok": "NODE SELECT TEST OK" },
+    { "file": "test/about_link_test.js",      "ok": "ABOUT LINK TEST OK" }
   ],
   "regression": { "script": "test/regression.js", "golden": "test/golden/regression.json",
-                  "modes": ["dot", "bare"], "loader_modules": 4 }
+                  "modes": ["dot", "bare"], "loader_modules": 12 }
 }
