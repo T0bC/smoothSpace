@@ -1,0 +1,44 @@
+// fft_nodes.genexpr  --  gen~ part: notices a node Param change, once per frame
+//
+// WHAT   Copies the 30 node Params (on, type, freq, amount, width per node) into ndNow; any difference to ndLast sets
+//        build = 1 so that fft_bin.genexpr recomputes the per-bin weights during this frame (one bin per sample).
+// HOW IT IS USED  included by gen/fft_engine.genexpr inside its frame-start block.
+
+poke(ndNow, n1On, 0);
+poke(ndNow, n1Type, 1);
+poke(ndNow, n1Freq, 2);
+poke(ndNow, n1Amt, 3);
+poke(ndNow, n1Width, 4);
+poke(ndNow, n2On, 5);
+poke(ndNow, n2Type, 6);
+poke(ndNow, n2Freq, 7);
+poke(ndNow, n2Amt, 8);
+poke(ndNow, n2Width, 9);
+poke(ndNow, n3On, 10);
+poke(ndNow, n3Type, 11);
+poke(ndNow, n3Freq, 12);
+poke(ndNow, n3Amt, 13);
+poke(ndNow, n3Width, 14);
+poke(ndNow, n4On, 15);
+poke(ndNow, n4Type, 16);
+poke(ndNow, n4Freq, 17);
+poke(ndNow, n4Amt, 18);
+poke(ndNow, n4Width, 19);
+poke(ndNow, n5On, 20);
+poke(ndNow, n5Type, 21);
+poke(ndNow, n5Freq, 22);
+poke(ndNow, n5Amt, 23);
+poke(ndNow, n5Width, 24);
+poke(ndNow, n6On, 25);
+poke(ndNow, n6Type, 26);
+poke(ndNow, n6Freq, 27);
+poke(ndNow, n6Amt, 28);
+poke(ndNow, n6Width, 29);
+for (i = 0; i < 30; i += 1) {
+    ndV = peek(ndNow, i);
+    ndO = peek(ndLast, i);
+    if (ndV != ndO) {
+        build = 1;
+        poke(ndLast, ndV, i);
+    }
+}
