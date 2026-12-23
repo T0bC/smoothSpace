@@ -10,10 +10,6 @@
     {"patchline": {"source": ["obj-2", 2], "destination": ["obj-5", 2]}},
     {"patchline": {"source": ["obj-2", 3], "destination": ["obj-5", 3]}},
     {"patchline": {"source": ["obj-2", 0], "destination": ["obj-85", 0]}},
-    {"patchline": {"source": ["obj-2", 1], "destination": ["obj-85", 1]}},
-    {"patchline": {"source": ["obj-2", 0], "destination": ["obj-89", 0]}},
-    {"patchline": {"source": ["obj-2", 1], "destination": ["obj-89", 1]}},
-    {"patchline": {"source": ["obj-2", 0], "destination": ["obj-90", 0]}},
-    {"patchline": {"source": ["obj-2", 1], "destination": ["obj-90", 1]}}
+    {"patchline": {"source": ["obj-2", 1], "destination": ["obj-85", 1]}}
   ]
 }
