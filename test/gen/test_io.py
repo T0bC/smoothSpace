@@ -6,6 +6,7 @@ import pytest
 
 from fft_engine_gen import ROOT
 from genexpr_run import GenProgram
+from amxd import expand_genexpr
 
 SR = 48000
 
@@ -46,3 +47,4 @@ def test_no_analysis_left():
     assert re.findall(r"^Param (\w+)", text, re.M) == ["meterDecayMs", "outGainDb"]
     assert re.findall(r"^Buffer (\w+)", text, re.M) == ["metaBuf"]
     assert re.findall(r"^// @include (\S+)", text, re.M) == ["gen/lib/out.genexpr"]
+    assert "out1 = in5 * outGSm;" in expand_genexpr("gen/io.genexpr")
