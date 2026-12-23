@@ -1,0 +1,139 @@
+// fft_engine.genexpr  --  gen~ inside pfft~: per-bin Smooth and Space, one real gain per bin, one sample per bin
+//
+// WHAT   Smooth: cut (or boost) bins that stand out of a smoothed reference of the main mid. Space: cut bins where the
+//        sidechain is prominent. Both act on the STFT frames themselves and give one real gain per bin for L and R.
+// WHY    The cut follows single partials, the display reference is the one the cuts are made against, and the total cut
+//        is limited in one place.
+// NEEDS  pfft~ <file> 2048 4 0 1 (full spectrum): a frame is 2048 samples, bin index 0..2047, one sample per bin.
+//        Bins 0..1024 analyse and apply; bins 1025..2047 apply the mirrored gain, and from bin 1026 on the reference
+//        grid is computed there, one grid point per sample (about 720 of the 1022 samples).
+//        The cuts of a frame come from the tables of the previous frame. State relies on one gen~ seeing all frames in order.
+// INPUTS  in1, in2 = left re / im; in3, in4 = right re / im; in5, in6 = sidechain mid (L + R) / 2 re / im; in7 = bin index.
+//        fftin~ uses its Hann window; a full-scale sine reads 0 dB.
+// OUTPUTS out1, out2 = left re / im; out3, out4 = right re / im (input times the bin gain, or times 1 - gain with Delta).
+// BUFFERS metaBuf: frame 4 = audio sample rate (0 or unbound = 48000; the samplerate operator is not the audio rate
+//        inside pfft~). dispBuf: 1025 frames x 3 ch, per bin 0..1024, rewritten every frame:
+//        ch 0 = reference S (dB, full-scale sine = 0), ch 1 = applied Smooth cut (dB, positive = cut, after Mix),
+//        ch 2 = applied Space cut (dB, after Mix); ch 1 + ch 2 = the cut applied to the bin. Unbound = writes ignored.
+// PARAMS  see below. With Mix <= 1 the total cut never exceeds maxCutDb (Mix above 1 exaggerates).
+// PARTS   gen/lib/fft_bin.genexpr (analysis + cut of one bin), gen/lib/fft_grid.genexpr (reference and Space activity
+//        grids), node shapes and knee / attack-release functions from gen/lib/nodes.genexpr and smooth.genexpr.
+
+// functions (before every declaration and statement)
+// @include gen/lib/nodes.genexpr
+// @include gen/lib/smooth.genexpr
+
+// smoothstep 0..1 of t
+ramp01(t) {
+    c = clamp(t, 0, 1);
+    return c * c * (3 - 2 * c);
+}
+
+Param smoothAmt(0.5, min=-1, max=1);        // Smooth: > 0 cuts overshoots, < 0 boosts
+Param spreadOct(1, min=0.25, max=3);        // Spread: width of the reference smoothing (octaves)
+Param focusAmt(0.5, min=0, max=1);          // Focus: 0 = mean reference, 1 = line through the peak tops
+Param attackMs(5, min=0.5, max=500);        // Smooth attack time constant
+Param releaseMs(120, min=10, max=5000);     // Smooth release time constant
+Param spaceAmt(0, min=0, max=1);            // Space amount
+Param spaceAttackMs(10, min=0.5, max=500);  // Space attack
+Param spaceReleaseMs(100, min=10, max=5000);// Space release
+Param spaceLoDb(18, min=6, max=48);         // no Space where the sidechain is this far under its own maximum
+Param spaceHiDb(12, min=0, max=42);         // full Space where it is within this of its maximum
+Param maxCutDb(12, min=1, max=24);          // Max Cut (also scales Space)
+Param maxBoostDb(6, min=0, max=12);         // Max Boost (limit for negative Smooth)
+Param mixAmt(1, min=0, max=2);              // Mix (above 1 = exaggerate)
+Param rangeLoHz(20, min=20, max=20000);     // Range Low
+Param rangeHiHz(20000, min=20, max=20000);  // Range High
+Param deltaOn(0, min=0, max=1);             // 1 = output what is cut
+// nodes 1..6: On, Type (0 low shelf, 1 bell, 2 high shelf), Freq Hz, Amount -1..1, Width octaves
+Param n1On(1), n1Type(0), n1Freq(60, min=20, max=20000), n1Amt(-1, min=-1, max=1), n1Width(1, min=0.25, max=4);
+Param n2On(0), n2Type(1), n2Freq(200, min=20, max=20000), n2Amt(0, min=-1, max=1), n2Width(1, min=0.25, max=4);
+Param n3On(0), n3Type(1), n3Freq(800, min=20, max=20000), n3Amt(0, min=-1, max=1), n3Width(1, min=0.25, max=4);
+Param n4On(0), n4Type(1), n4Freq(3000, min=20, max=20000), n4Amt(0, min=-1, max=1), n4Width(1, min=0.25, max=4);
+Param n5On(0), n5Type(1), n5Freq(8000, min=20, max=20000), n5Amt(0, min=-1, max=1), n5Width(1, min=0.25, max=4);
+Param n6On(1), n6Type(2), n6Freq(16000, min=20, max=20000), n6Amt(-1, min=-1, max=1), n6Width(1, min=0.25, max=4);
+Buffer metaBuf;
+Buffer dispBuf;
+
+// per bin
+Data lvM(1025);            // main detail level, dB
+Data lvSc(1025);           // sidechain detail level, dB
+Data gridPos(1025);        // position of the bin on the 1/12 octave grid
+Data wnode(1025);          // node weight
+Data rsSt(1025);           // Smooth cut after attack / release
+Data rpSt(1025);           // Space cut after attack / release
+Data gTab(1025);           // gain, read back for the mirrored upper half
+// per grid point (120 = 10 octaves from 20 Hz)
+Data envM(120);            // main peak envelope
+Data envSc(120);           // sidechain peak envelope
+Data envC(120);            // main envelope limited to 3 dB over its mean
+Data envX(120);            // exp(0.8 (envC - max)) for the soft peak top
+Data refG(120);            // reference S
+Data actG(120);            // Space activity 0..1
+Data kern(120);            // Gaussian weight over the grid distance
+Data kRow(120);            // row sums of the kernel
+Data ndLast(30);           // node Params the weights were built from
+Data ndNow(30);
+
+History fsHz(48000);         // audio sample rate
+History srTab(-1);         // rate the per-bin tables were built for
+History build(0);          // 1 = rebuild grid positions and node weights during this frame
+History scOn(0);           // Space is running this frame
+History ready(0);          // 1 once the grid holds a result
+History job(6);            // grid job: 0 kernel, 1 kernel rows, 2 envelopes, 3 mean, 4 soft-top terms, 5 reference, 6 idle
+History jIdx(0);
+History kRad(1);           // kernel radius in grid points
+History spLast(-1);
+History envMax(-120);
+History envTop(-120);
+History scMax(-120);       // loudest sidechain bin of the frame
+History aaCo(0), arCo(0), saCo(0), srCo(0);
+History atL(-1), reL(-1), satL(-1), sreL(-1), arSr(-1);
+History pm1(0), pm2(0);    // main mid power of the last two bins
+History ps1(0), ps2(0);    // sidechain power of the last two bins
+History a0(0), a1(0), a2(0);       // |Smooth cut target| of bins k-1, k, k+1
+History tp1(0), tp2(0);            // Space target of bins k, k+1
+History ref1(0), ref2(0);          // reference of bins k, k+1
+
+nBins = 1025;
+nG = 120;
+hop = 512;
+thrDb = 1.5;               // knee threshold
+topP = 0.8;                // soft peak-top sharpness, 1 / dB
+offDb = 1;                 // the reference is lowered by this much
+
+k = in7;
+if (k == 0) {
+    // once per frame: sample rate, node Params, attack / release
+    fsHz = peek(metaBuf, 4, 0);
+    if (fsHz <= 0) {
+        fsHz = 48000;
+    }
+    scOn = spaceAmt > 0;
+    scMax = -120;
+    build = (fsHz != srTab);
+    srTab = fsHz;
+    // @include gen/lib/fft_nodes.genexpr
+    if (attackMs != atL || releaseMs != reL || spaceAttackMs != satL || spaceReleaseMs != sreL || fsHz != arSr) {
+        aaCo = arCoef(attackMs, fsHz, hop);
+        arCo = arCoef(releaseMs, fsHz, hop);
+        saCo = arCoef(spaceAttackMs, fsHz, hop);
+        srCo = arCoef(spaceReleaseMs, fsHz, hop);
+        atL = attackMs;
+        reL = releaseMs;
+        satL = spaceAttackMs;
+        sreL = spaceReleaseMs;
+        arSr = fsHz;
+    }
+}
+
+// @include gen/lib/fft_bin.genexpr
+// @include gen/lib/fft_grid.genexpr
+
+// gain of this bin (mirrored above Nyquist); Delta = what the gain removes
+g = (k < nBins) ? peek(gTab, k) : peek(gTab, 2048 - k);
+mul = (deltaOn > 0.5) ? 1 - g : g;
+out1 = in1 * mul;
+out2 = in2 * mul;
+out3 = in3 * mul;
+out4 = in4 * mul;
