@@ -344,7 +344,7 @@ def echo_expr(boxes, n):
 def set_expr(boxes, n):
     """Object text of the box between `route ... n<n>Width` and dial n<n>Q."""
     dial = boxes["%d Q" % n]["id"]
-    (s,), = [[s] for (s, _), (d, _) in lines() if d == dial]
+    (s,), = [[s] for (s, _), (d, _) in lines() if d == dial and text_of(s) != "outputvalue"]
     return text_of(s)
 
 
