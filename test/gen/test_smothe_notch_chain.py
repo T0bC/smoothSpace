@@ -3,7 +3,8 @@ writes ---gains, ---binmap and ---notchdb on a signal with steady tones; an INDE
 hop 512, Hann analysis + synthesis, divide by 1.5, Nyquist bin dropped, a frame [s, s + N) reads every buffer as gen~ left it at
 sample s + N - 65, per-bin cut = interpolated band reduction + notch dB, gain = 10^(-cut / 20), Delta = 1 - gain, output delayed
 N - 64) is compared with the prototype smothe_dsp.apply_precise fed with the core's undelayed per-tick reductions and notch slots.
-Tolerance: RMS(model - prototype) / RMS(prototype) from 0.2 s on; the gain stream delay is rounded to whole ticks (<= 0.33 ms)."""
+Tolerance: RMS(model - prototype) / RMS(prototype) from 0.2 s on (frame starts are multiples of 512 = 16 ticks, so the whole-tick
+delay rounding of the gain stream does not show; a read time off by 1024 samples gives -31.8 dB, notches missing -22 dB)."""
 import numpy as np
 import pytest
 
@@ -12,8 +13,8 @@ from smothe_dsp import Cfg, Params, apply_precise
 from test_smothe_apply import FS, LAT, N, HOP, rel_err_db
 
 BINS = N // 2
-TOL_DB = -38.0                      # with notches (the bands alone reach -46.8 dB)
-TOL_DELTA_DB = -34.0                # Delta is the small residual (x - y): its relative error is larger than the output's
+TOL_DB = -100.0                     # measured -180 dB: with the signal band-limited under Nyquist (the model drops that bin like pfft~) and the
+TOL_DELTA_DB = -100.0               # frame starts on the tick grid, only float rounding is left; Delta measured -297 dB
 TONES = (900.0, 2500.0, 6100.0)
 
 
