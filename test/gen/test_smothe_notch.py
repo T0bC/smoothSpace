@@ -31,8 +31,10 @@ def bind(g):
 
 
 def slots(g):
-    """(idx, depth) of the six slot pairs in ---gains frames 60..65 (channel 0 = fractional band index, 1 = depth dB)."""
-    return np.array(g.data("gainsBuf", 0)[B:]), np.array(g.data("gainsBuf", 1)[B:])
+    """(idx, depth) of the six slots as the picker holds them this tick (undelayed tables; index 0 for an unused slot like the
+    published pairs; the delayed ---gains frames 60..65 are tested in test_smothe_notchshape.py)."""
+    si, sd = np.array(g.data("slI")), np.array(g.data("slD"))
+    return np.where(sd > 0, si, 0.0), sd
 
 
 def run_levels(g, L, extra=()):
