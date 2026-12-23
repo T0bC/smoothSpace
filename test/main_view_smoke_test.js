@@ -1,7 +1,7 @@
 // main_view_smoke_test.js - jsc smoke test for main_view.js (v8ui entry) with the host mocks of test/mocks.js
-// What: loads main_view.js, checks the module loader, binds fake meta / spec buffers, feeds parameter echoes and checks
+// What: loads main_view.js, checks the module loader, binds fake meta / display / view buffers, feeds parameter echoes and checks
 //       the recorded drawing: layers present / absent (Delta, Analyze, sidechain), handle and range positions
-//       (hand-computed from the axes), chip / max-cut texts, repaint only on change, theme tokens, info icon.
+//       (hand-computed from the axes), chip / readout texts, repaint only on change, theme tokens, info icon.
 // Why:  quick check that the entry file draws what the display rules say, without the golden regression. The number of
 //       loaded modules asserted here is the "loader_modules" value in project.json.
 // Run:  jsc test/main_view_smoke_test.js -- <project root>   (tools/run_tests.py does this). Prints "MAIN VIEW TEST OK".
@@ -35,8 +35,9 @@ function has(c) { return mgraphics.cmds.indexOf(c) >= 0; }
 // hueLine(): the 10-stop frequency gradient (first stop #ff4d5e at alpha 0.9)
 function hueLine() { return cmds("set_source ").filter(function (c) { return c.split(" ")[5] === "0,1,0.301961,0.368627,0.9"; }); }
 // violetFills(): gradients whose stops are the Space violet
-function violetFills() { return cmds("set_source ").filter(function (c) { return c.indexOf(",0.784314,0.658824,1,") >= 0; }); }
-function greyFill() { return cmds("set_source ").filter(function (c) { return c.indexOf(",0.603922,0.603922,0.603922,0.14") >= 0; }); }
+function violetFills() { return cmds("set_source ").filter(function (c) { return c.indexOf(",0.72549,0.635294,0.901961,") >= 0; }); }
+function violetStroke() { return has("set_source_rgba 0.72549 0.635294 0.901961 0.45"); }    // sidechain outline
+function whiteRef() { return has("set_source_rgba 1 1 1 0.4"); }
 
 var lx = function (f) { return 8 + Math.log(f / 20) / Math.log(1000) * 344; };   // x of a frequency at width 360
 
@@ -53,21 +54,25 @@ check(outlets === 3, "3 outlets");
 var gen = read(ROOT + "gen/main.genexpr"), decl = {}, re = /\b(\w+)\((-?[\d.]+)(?:, min=[^,)]*, max=[^)]*)?\)/g, m;
 gen.split("\n").forEach(function (line) { if (line.indexOf("Param ") === 0) { var code = line.split("//")[0]; while ((m = re.exec(code)) !== null) decl[m[1]] = Number(m[2]); } });
 var wrong = Object.keys(params).filter(function (k) { return decl[k] !== params[k]; });
-check(Object.keys(params).length === 39 && wrong.length === 0, "param defaults differ from gen~: " + wrong.join(","));
-buffers("m", "s");
+check(Object.keys(params).length === 40 && wrong.length === 0, "param defaults differ from gen~: " + wrong.join(","));
+// bind(): the buffers message as the patch sends it
+function bind() { buffers("m", "d", "v"); }
+var clock = 1000000;
+Date.now = function () { return clock += 33; };
+bind();
 FX.setMeta({ mainL: -30, mainR: -30 });
 FX.setSpec({ peak: 30, cut: 7 });
 frame();
 var t = texts();
 check(t.indexOf("Auto +18 dB") >= 0, "chip: " + t.join("|"));
-check(t.indexOf("max cut -7.0 dB @ 670 Hz") >= 0, "max cut text: " + t.join("|"));
+check(!t.some(function (s) { return s.indexOf("max cut") >= 0; }), "no max cut text: " + t.join("|"));
 check(t.indexOf("100") >= 0 && t.indexOf("1k") >= 0 && t.indexOf("10k") >= 0 && t.indexOf("+100") >= 0 && t.indexOf("-100") >= 0, "axis labels");
 check(t.indexOf("Auto +18 dB") > t.indexOf("10k"), "second row texts drawn after the axis labels");
 check(hueLine().length >= 1, "hue gradient used");
-check(greyFill().length === 1, "grey output fill");
-check(has("set_dash 1 2"), "dotted input outline");
-check(has("set_line_width 2.2"), "smoothed line");
-check(violetFills().length === 0 && !has("set_dash 2 2"), "no sidechain layers without sidechain");
+check(whiteRef() && !has("set_dash 1 2") && !has("set_line_width 2.2"), "thin reference line, no dotted input, no halo");
+check(cmds("set_source ").length === 2 && cmds("fill").length >= 1, "one cut gradient and the outline gradient");
+check(!cmds("curve_to ").length || cmds("curve_to ").length < 40, "spectrum without splines");
+check(violetFills().length === 0 && !violetStroke(), "no sidechain layers without sidechain");
 // default nodes 1 (60 Hz) and 6 (16 kHz), -100 % -> y = 62.5 + 52.5
 check(arcAt(lx(60), 115, 6) >= 1 && arcAt(lx(16000), 115, 6) >= 1 && cmds("arc ").map(nums).filter(function (a) { return a[2] === 6; }).length === 4, "two handles (fill + ring)");
 check(!cmds("rectangle ").some(function (c) { var a = nums(c); return a[3] === 125 && a[2] < 360; }), "no dimming at full range");
@@ -90,22 +95,34 @@ FX.setSpec({ peak: 30, cut: 3 }); bang();
 check(TEST.nRedraw === n0 + 1, "redraw after data change");
 echo("unknownThing", 5); check(TEST.nRedraw === n0 + 1, "unknown message ignored");
 
-// Delta: only cut colours + colourful line
+// Delta and output view: the outline only
 echo("deltaOn", 1); frame();
-check(greyFill().length === 0 && !has("set_dash 1 2") && !has("set_line_width 2.2"), "delta hides neutral layers");
-check(hueLine().length >= 1, "delta keeps the output line");
+check(!whiteRef() && cmds("set_source ").length === 1 && hueLine().length === 1, "delta: outline only");
 echo("deltaOn", 0);
+var rv = TEST.nRedraw; viewOut(1); check(TEST.nRedraw === rv + 1, "viewOut redraws"); frame();
+check(!whiteRef() && cmds("set_source ").length === 1 && hueLine().length === 1, "output view: outline only");
+viewOut(0); frame(); check(whiteRef(), "back to the normal view");
+// output gain moves the outline of the output view
+// firstY(): y of the first point of the last polyline drawn with the hue gradient
+function firstY() {
+    var at = mgraphics.cmds.indexOf(hueLine()[0]);
+    for (var i = at; i >= 0; i--) if (mgraphics.cmds[i].indexOf("move_to ") === 0) return nums(mgraphics.cmds[i])[1];
+}
+viewOut(1); frame(); var y0 = firstY(); echo("outGainDb", 6); frame();
+check(Math.abs((y0 - firstY()) - 6 * 103 / 66) < 0.01, "output gain raises the outline by 6 dB: " + (y0 - firstY()));
+echo("outGainDb", 0); viewOut(0);
 
 // Space cut with sidechain
 FX.setSpec({ space: 25 }); FX.setMeta({ mainL: -30, scL: -20 }); echo("spaceAmt", 1); frame();
 check(violetFills().length === 1, "violet Space cut");
-check(has("set_dash 2 2"), "dashed sidechain spectrum");
+check(violetStroke() && has("set_source_rgba 0.72549 0.635294 0.901961 0.1"), "sidechain from the top: fill and outline");
+echo("spaceAmt", 0); frame(); check(violetStroke(), "sidechain shown with Space 0");
 
 // Analyze off: no spectrum, no cut colours; curve, range lines, handles stay
 analyzeOn(0); frame();
-check(cmds("set_source ").length === 0 && !has("set_dash 2 2"), "analyze off: no spectrum");
+check(cmds("set_source ").length === 0 && !violetStroke() && !whiteRef(), "analyze off: no spectrum");
 check(texts().indexOf("200 Hz") >= 0 && arcAt(lx(200), 36.25, 6) === 2, "analyze off keeps lines and handles");
-check(!texts().some(function (s) { return s.indexOf("max cut") === 0 || s.indexOf("Auto") === 0; }), "analyze off: no data texts");
+check(!texts().some(function (s) { return s.indexOf("cut ") >= 0 || s.indexOf("Auto") === 0; }), "analyze off: no data texts");
 analyzeOn(1);
 
 // hover readout
@@ -114,11 +131,11 @@ check(texts().some(function (s) { return s.indexOf("1.00 kHz  B4  ") === 0; }), 
 onidleout(); frame();
 check(!texts().some(function (s) { return s.indexOf("1.00 kHz") === 0; }), "hover hidden");
 
-// info icon: bottom right corner, click leaves through outlet 2; update dot
+// info icon: top right corner, click leaves through outlet 2; update dot
 TEST.out = []; onclick(100, 60, 1); check(TEST.out.length === 0, "no click elsewhere");
-onclick(352, 117, 1); check(TEST.out.join("|") === "2 bang", "icon click: " + TEST.out.join("|"));
-frame(); check(arcAt(352, 117, 5) >= 1 && arcAt(356, 113, 2) === 0, "icon without dot");
-updateDot(1); frame(); check(arcAt(356, 113, 2) === 1, "update dot");
+onclick(352, 8, 1); check(TEST.out.join("|") === "2 bang", "icon click: " + TEST.out.join("|"));
+frame(); check(arcAt(352, 8, 5) >= 1 && arcAt(356, 4, 2) === 0, "icon without dot");
+updateDot(1); frame(); check(arcAt(356, 4, 2) === 1, "update dot");
 
 // theme tokens
 TEST.out = []; theme();
@@ -130,7 +147,7 @@ check(!cmds("set_source_rgba 0.05 0.05 0.05").length, "a light-theme dark foregr
 
 // unknown buffer
 TEST.posts = [];
-buffers("nope", "s");
+buffers("nope", "d", "v");
 check(TEST.posts.length === 1 && TEST.posts[0].indexOf("smotheSpace: buffers() failed") === 0, "unknown buffer: one error line");
 frame();
 
@@ -144,7 +161,7 @@ function sent() {
     return out.join("|");
 }
 var ay = function (a) { return 62.5 - a * 52.5; };
-fresh("dot"); buffers("m", "s"); FX.setMeta({ mainL: -30, mainR: -30 }); FX.setSpec({ peak: 30, cut: 7 }); frame();
+fresh("dot"); bind(); FX.setMeta({ mainL: -30, mainR: -30 }); FX.setSpec({ peak: 30, cut: 7 }); frame();
 TEST.out = []; TEST.annot = [];
 // press selects, drag sends and draws at once, the echo causes nothing
 onclick(lx(16000), ay(-1), 1, 0, 0, 0, 0, 0);
@@ -178,7 +195,7 @@ onidle(lx(100) + 1, 81);
 check(TEST.annot.length === 1 && /^Range Low/.test(TEST.annot[0]), "annotation once per element: " + TEST.annot.join("|"));
 onidle(lx(1000), 40);
 check(TEST.annot.length === 2 && /Double-click/.test(TEST.annot[1]), "annotation of the empty display");
-onidle(352, 117);
+onidle(352, 8);
 check(TEST.annot.length === 3 && /project page/.test(TEST.annot[2]), "annotation of the icon");
 onidle(30, 17);
 check(TEST.annot.length === 4 && /gain/.test(TEST.annot[3]), "annotation of the chip");
@@ -187,7 +204,7 @@ check(sent() === "rangeLoHz 300", "range drag");
 ondrag(lx(300), 30, 0, 0, 0, 0, 0, 0);
 ondblclick(lx(300), 30, 1, 0, 0, 0, 0, 0); check(sent() === "rangeLoHz 20", "range reset");
 // info icon disc: opaque canvas colour with clearance, so the Range High line stops short of the icon
-onidleout(); frame(); check(arcAt(352, 117, 7) === 1, "icon backing disc");
+onidleout(); frame(); check(arcAt(352, 8, 7) === 1, "icon backing disc");
 
 // hover readout: with data level and cut; without data or with Analyze off frequency and note only
 onidle(lx(1000), 60); frame();
@@ -198,17 +215,24 @@ analyzeOn(1);
 fresh("dot"); onidle(lx(1000), 60); frame();
 check(texts().indexOf("1.00 kHz  B4") >= 0, "no data readout: " + texts().join("|"));
 
-// tracking notches: third buffer name, slots in frames 60..65 (channel 1 index, channel 2 depth)
-fresh("dot");
-TEST.store.g = { frames: 66, chans: 2, d: [new Float64Array(66), new Float64Array(66)] };
-buffers("m", "s", "g"); FX.setMeta({ mainL: -30, mainR: -30 }); FX.setSpec({}); frame();
-check(texts().indexOf("max cut -0.0 dB") >= 0, "no slot: no cut: " + texts().join("|"));
-TEST.store.g.d[0][60] = 30.2; TEST.store.g.d[1][60] = 5; frame();
-check(texts().indexOf("max cut -5.0 dB @ 670 Hz") >= 0, "notch in the readout: " + texts().join("|"));
-var rn = TEST.nRedraw; bang(); check(TEST.nRedraw === rn, "unchanged slots: no repaint");
-TEST.posts = []; buffers("m", "s", "nope");
-check(TEST.posts.filter(function (x) { return x.indexOf("smotheSpace: buffers() failed") === 0; }).length === 1, "unknown gains buffer: one error line");
-frame(); check(texts().indexOf("max cut -0.0 dB") >= 0, "without gains the view keeps running");
+// the per-bin cuts of the engine are drawn and read out: bins 27..31 around 670 Hz, 5 dB
+fresh("dot"); bind(); FX.setMeta({ mainL: -30, mainR: -30 }); FX.setSpec({}); frame();
+check(cmds("set_source ").length === 1, "no cut: outline only");
+// cutAt670(): the cut shown by the pointer readout over 670 Hz
+function cutAt670() { onidle(lx(670), 60); frame(); var m = texts().join("|").match(/dB  cut ([\d.-]+) dB/); onidleout(); return m ? m[1] : "none"; }
+check(cutAt670() === "0.0", "no cut: " + cutAt670());
+for (var bin = 27; bin <= 31; bin++) TEST.store.d.d[1][bin] = 5;
+frame();
+check(cutAt670() === "5.0", "cut in the readout: " + cutAt670());
+check(cmds("set_source ").length === 2, "cut layer: " + cmds("set_source ").length);
+frame(); var rn = TEST.nRedraw; bang(); check(TEST.nRedraw === rn, "unchanged data: no repaint");
+// no view buffer: grid and curve still paint, no spectrum
+fresh("dot"); TEST.posts = []; buffers("m", "d", "nope"); FX.setMeta({ mainL: -30 }); FX.setSpec({}); frame();
+check(TEST.posts.filter(function (x) { return x.indexOf("smotheSpace: buffers() failed") === 0; }).length === 1, "unknown view buffer: one error line");
+check(hueLine().length === 0 && texts().indexOf("1k") >= 0, "without the view buffer no spectrum, grid stays");
+// silence: no white line
+fresh("dot"); bind(); FX.setMeta({}); FX.setSpec({ silence: true }); frame();
+check(!whiteRef() && hueLine().length === 1, "silence: outline only, no reference line");
 
 // loader failure
 fresh("none");
