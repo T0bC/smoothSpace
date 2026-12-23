@@ -1,0 +1,62 @@
+// notch_shape.genexpr  --  gen~ part: writes the per-bin notch depth buffer notchBuf from the delayed notch slots
+//
+// WHAT   notchBuf (pfN / 2 frames x 1 channel, dB, positive = cut) = sum over the six slots of  depth * Hann(f)  evaluated at the bin
+//        frequencies f_k = k * samplerate / pfN: Hann in Hz centred on the slot frequency fn = 20 * 1000^((index + 0.5) / nB),
+//        half width Wf = max(fn * (2^(1/20) - 1), 1.5 bins),  shape = depth * 0.5 * (1 + cos(pi * |f_k - fn| / Wf)) for |f_k - fn| < Wf.
+//        Input = the slots of the tick that is handed to the apply stage (tables gdSlI / gdSlD at ring position gdR, the same
+//        delay as the band reductions). Sparse: nothing is written while no slot changed; when one did, the bins of the previous
+//        shapes (tables nsLo / nsHi) are cleared and the new shapes added (overlapping notches add), so only the bins inside
+//        the notches are ever touched. A slot with depth 0 is unused. A buffer that is not bound yet (length 0) is skipped.
+// WHY    The apply stage adds ONE buffer read per bin to the band reduction before the dB -> gain conversion; the shape costs a
+//        cos per bin inside a notch (at most about 60 bins per slot) once per control tick, not a loop over all bins per sample.
+//        The rewrite happens inside one gen~ tick; the pfft~ reads between vectors, so it never sees a half-written state.
+// HOW IT IS USED  NOT a standalone file: gen/lib/publish.genexpr includes it after the slots were written into the ring:
+//        // @include gen/lib/notch_shape.genexpr
+//        Needs in main.genexpr: Buffer notchBuf, Data gdSlI gdSlD nsLo nsHi nsLastI nsLastD (size 6 for ns*), gdR, nB, pfN.
+
+nsN = min(pfN / 2, dim(notchBuf));
+nsCh = 0;
+for (i = 0; i < 6; i += 1) {
+    nsD = peek(gdSlD, gdR * 6 + i);
+    nsU = peek(gdSlI, gdR * 6 + i);
+    nsLd = peek(nsLastD, i);
+    nsLu = peek(nsLastI, i);
+    if (nsD != nsLd || (nsD > 0 && nsU != nsLu)) {
+        nsCh = 1;
+    }
+}
+if (nsN > 0 && nsCh > 0) {
+    nsHz = samplerate / pfN;
+    // clear the bins of the previous shapes
+    for (i = 0; i < 6; i += 1) {
+        nsA = peek(nsLo, i);
+        nsE = peek(nsHi, i);
+        for (k = nsA; k <= nsE; k += 1) {
+            poke(notchBuf, 0, k);
+        }
+    }
+    // add the new shapes
+    for (i = 0; i < 6; i += 1) {
+        nsD = peek(gdSlD, gdR * 6 + i);
+        nsU = peek(gdSlI, gdR * 6 + i);
+        nsA = 0;
+        nsE = -1;
+        if (nsD > 0) {
+            nsFn = 20 * pow(1000, (nsU + 0.5) / nB);
+            nsWf = max(nsFn * (pow(2, 0.05) - 1), 1.5 * nsHz);
+            nsA = max(ceil((nsFn - nsWf) / nsHz), 0);
+            nsE = min(floor((nsFn + nsWf) / nsHz), nsN - 1);
+            for (k = nsA; k <= nsE; k += 1) {
+                nsX = abs(k * nsHz - nsFn) / nsWf;
+                if (nsX < 1) {
+                    nsV = peek(notchBuf, k) + nsD * 0.5 * (1 + cos(pi * nsX));
+                    poke(notchBuf, nsV, k);
+                }
+            }
+        }
+        poke(nsLo, nsA, i);
+        poke(nsHi, nsE, i);
+        poke(nsLastD, nsD, i);
+        poke(nsLastI, nsU, i);
+    }
+}
