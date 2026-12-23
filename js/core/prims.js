@@ -1,9 +1,9 @@
 /*
- prims.js  --  small drawing / formatting helpers shared by grid.js and hover.js
+ prims.js  --  small drawing / formatting helpers shared by the view modules
 
  WHAT   label / hline / vline (text and 1 px lines on a drawing context) and fmtDb (dB text).
- WHY    Grid and hover both need them; a module that both can use without requiring each other
-        (main_view.js passes this module to them, factory pattern create(prims)).
+ WHY    Several view modules need them without requiring each other
+        (main_view.js passes this module to them, factory pattern create(layout, prims)).
  API    module.exports = { label, hline, vline, fmtDb }; g = a drawing context (mgraphics or an offscreen MGraphics).
 */
 
