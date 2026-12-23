@@ -13,7 +13,9 @@
 //        6. r = clamp(rs + rp, -Max Boost, Max Cut) * Mix; bands whose centre is outside Range Low..High are skipped
 //           (no reference, no reduction, states 0, S = L) and give r = 0
 //        7. tracking notches (Param notchesOn): sharp peaks move from the band cut (x (1 - sharpness)) into up to 6 notch slots
-//           (gen/lib/notch.genexpr: smoothed levels + sharpness; per band the notch reduction through the same attack / release;
+//           (gen/lib/notch.genexpr: smoothed levels + sharpness; per band the notch reduction
+//           clamp(Smooth^0.7 * w * knee(e + width gain + 2 dB), 0, Max Cut) * sharpness, only where the band would cut
+//           (so none at Smooth <= 0), through the same attack / release;
 //           gen/lib/notch_pick.genexpr: pick + slot tracking)
 //        8. publish (gen/lib/publish.genexpr: gains buffer through the gain delay ring, spec buffer, per-bin table)
 //        Results stay in the Data tables sRef rsOpen rpOpen rsSt rpSt rOut rnSt (per band) and wnode (node weights).
@@ -145,6 +147,12 @@ if (kCnt >= kTick) {
     // tracking notches: smoothed levels and sharpness
     // @include gen/lib/notch.genexpr
 
+    // notch drive Smooth^0.7 (deeper than linear at low Smooth, same at 100 %); Smooth <= 0 = no notch, and no pow of it
+    ctDrv = 0;
+    if (smoothAmt > 0) {
+        ctDrv = pow(smoothAmt, 0.7);
+    }
+
     // per band: reference, reductions, attack / release, combine
     for (i = 0; i < nB; i += 1) {
         ctL = peek(lvl, i);
@@ -184,8 +192,8 @@ if (kCnt >= kTick) {
                 ctShp = peek(nhSh, i);
                 if (ctRs > 0) {
                     ctGn = peek(nhGn, i);
-                    ctKn = kneeDb(ctE + ctGn, thrDb);
-                    ctRn = clamp(smoothAmt * ctW * ctKn, 0, maxCutDb) * ctShp;
+                    ctKn = kneeDb(ctE + ctGn + 2, thrDb);                // + 2 dB: sharp peaks only
+                    ctRn = clamp(ctDrv * ctW * ctKn, 0, maxCutDb) * ctShp;
                 }
                 ctRs = ctRs * (1 - ctShp);
                 ctOutN = peek(rnSt, i);
