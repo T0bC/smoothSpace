@@ -82,3 +82,26 @@ def test_band_loss_reports_the_attenuation_in_the_right_third_octave():
     d = 10 * np.log10(pa / pb)
     assert abs(d[np.argmin(np.abs(np.log2(fc / 200)))] - 6.02) < 0.1
     assert abs(d[np.argmin(np.abs(np.log2(fc / 3000)))]) < 0.1
+
+
+def test_space_bins_compares_with_a_line_that_falls_3_db_per_octave():
+    # bins 32 and 256 are 3 octaves apart: the upper sine 9 dB weaker lies on the line, 31.14 dB weaker 22.14 under it
+    t = np.arange(FS) / FS
+    main = np.random.default_rng(1).normal(0, 0.1, (FS, 2))
+    for upper, want in ((-15.0, 12.0), (-37.14, 6.0)):
+        x = sum(10 ** (db / 20) * np.sin(2 * np.pi * k * FS / 2048 * t + k) for k, db in ((32, -6.0), (256, upper)))
+        r = sr.space_bins(np.stack([x, x], 1), main, max_cut=12.0, zero_db=28.2, full_db=16.08)[60]
+        assert abs(r[32] - 12.0) < 0.01 and abs(r[256] - want) < 0.01
+
+
+def test_space_bins_searches_the_loudest_level_inside_the_range_only():
+    t = np.arange(FS) / FS
+    main = np.random.default_rng(1).normal(0, 0.1, (FS, 2))
+    x = sum(a * np.sin(2 * np.pi * f * t) for f, a in ((55.0, 0.5), (1000.0, 10 ** (-39 / 20))))
+    sc = np.stack([x, x], 1)
+    k = round(1000 * 2048 / FS)
+    assert sr.space_bins(sc, main, zero_db=12.0, full_db=6.0)[60, k] == 0.0
+    r = sr.space_bins(sc, main, zero_db=12.0, full_db=6.0, range_lo=300.0)[60]
+    assert abs(r[k] - 12.0) < 0.01 and np.all(r[:13] == 0.0)          # bin 12 = 281 Hz lies under the line
+    empty = sr.space_bins(sc, main, range_lo=990.0, range_hi=1000.0)
+    assert np.all(empty == 0.0)
