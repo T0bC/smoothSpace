@@ -34,10 +34,12 @@ function fftOf(mainDb, scDb) {
     f.main.fill(mainDb); f.sc.fill(scDb); return f;
 }
 function reader(o) {
-    var r = { off: OFF, sidechain: !!o.sidechain, S: new Float64Array(1025).fill(o.S === undefined ? -28 : o.S), sm: new Float64Array(1025), sp: new Float64Array(1025) };
+    var r = { off: OFF, sidechain: !!o.sidechain, S: new Float64Array(1025).fill(o.S === undefined ? -28 : o.S), sm: new Float64Array(1025), sp: new Float64Array(1025), duck: new Float64Array(1025) };
     if (o.cs) r.sm.fill(o.cs);
     if (o.bs) r.sm.fill(-o.bs);
     if (o.cp) r.sp.fill(o.cp);
+    var dk = o.duck === undefined ? o.cp : o.duck;       // ducking channel: the Space cut unless given
+    if (dk) r.duck.fill(dk);
     return r;
 }
 function L(o, mode, gain, fft) { return V.create(layout).layers(W, H, reader(o), fft || fftOf(-30, -39), SR, mode, gain || 0); }
@@ -140,10 +142,18 @@ ok(bad === 0 && k.has.duck, "continuous curve between peaks, wrong columns: " + 
     ok(!!m.has.duck === t[2] && !!m.yDuck === t[2], "duck layer in " + t[0] + " at " + t[1] + " dB");
 });
 
+// the curve reads the ducking channel, the cut areas read the two cut channels: Smooth and Space at Max Cut, where
+// channel 2 keeps only 3 dB of an 8 dB Space reduction
+var cl = L({ cs: 9, cp: 3, duck: 8, sidechain: true }, "normal");
+eq(cl.yDuck[X], 62.5 + 35 * 8 / 12, "duck curve shows the full Space reduction");
+eq(cl.ySmooth[X], y(-30) + 9 * pxdb, "smooth area from the cut channel"); eq(cl.yOut[X], y(-42), "cut areas end at 12 dB");
+var cz = L({ cs: 12, duck: 8, sidechain: true }, "normal");
+ok(cz.has.duck && !cz.has.space && cz.yDuck !== null, "duck layer without a Space area");
+
 // drawing: sidechain below the ducking fill and outline, the track outline on top; outline only over the reduced range
 function ducked() {
     var r = reader({ sidechain: true });
-    for (var i = 30; i <= 90; i++) r.sp[i] = 6;
+    for (var i = 30; i <= 90; i++) r.sp[i] = r.duck[i] = 6;
     var g = ctx(); V.create(layout).draw(g, W, H, r, fftOf(-30, -39), SR, "normal", 0); return g;
 }
 var gd = ducked(), violet = "set_source_rgba " + [185 / 255, 162 / 255, 230 / 255].join(" ") + " ";
