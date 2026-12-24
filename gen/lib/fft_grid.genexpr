@@ -3,8 +3,8 @@
 // WHAT   Starts at bin 1026 (all levels of the frame are known) and runs in the upper half of the spectrum:
 //        job 0 / 1  Gaussian kernel (sigma = Spread / 2 oct) and row sums over the radius where it is at least
 //                   1e-6 (the radius the means use), after a Spread change
-//        job 2      peak envelopes: main = largest level within +-max(1/6 oct, 60 Hz); sidechain (only with
-//                   spaceWidthOct > 0) = largest of the level at the grid frequency (between its two bins) and the bins
+//        job 2      peak envelopes: main = largest level within +-max(1/6 oct, 60 Hz); sidechain (weighted levels, only
+//                   with spaceWidthOct > 0) = largest of the level at the grid frequency (between its two bins) and the bins
 //                   within +-(2^spaceWidthOct - 1) x that frequency
 //        job 3      main envelope floored 40 dB under its maximum and limited to 3 dB over its Gaussian mean
 //        job 4      soft peak-top terms
