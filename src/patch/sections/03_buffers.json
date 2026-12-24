@@ -8,7 +8,7 @@
     {"box": {"id": "obj-15", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [830.0, 140.0, 100.0, 22.0], "text": "buffers ---meta ---fftdisp ---viewfft"}},
     {"box": {"id": "obj-16", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [960.0, 140.0, 50.0, 22.0], "text": "theme"}},
     {"box": {"id": "obj-287", "maxclass": "newobj", "numinlets": 1, "numoutlets": 2, "patching_rect": [1880.0, 200.0, 220.0, 22.0], "text": "buffer~ ---viewfft @samps 4096 @chans 2", "outlettype": ["float", "bang"]}},
-    {"box": {"id": "obj-290", "maxclass": "newobj", "numinlets": 1, "numoutlets": 2, "patching_rect": [900.0, 130.0, 210.0, 22.0], "text": "buffer~ ---fftdisp @samps 1025 @chans 3", "outlettype": ["float", "bang"]}},
+    {"box": {"id": "obj-290", "maxclass": "newobj", "numinlets": 1, "numoutlets": 2, "patching_rect": [900.0, 130.0, 210.0, 22.0], "text": "buffer~ ---fftdisp @samps 1025 @chans 4", "outlettype": ["float", "bang"]}},
     {"box": {"id": "obj-291", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [900.0, 160.0, 140.0, 22.0], "text": "dispBuf ---fftdisp"}},
     {"box": {"id": "obj-292", "maxclass": "newobj", "numinlets": 1, "numoutlets": 0, "patching_rect": [900.0, 200.0, 90.0, 22.0], "text": "send ---engine"}},
     {"box": {"id": "obj-294", "maxclass": "newobj", "numinlets": 1, "numoutlets": 2, "outlettype": ["bang", "bang"], "patching_rect": [1060.0, 160.0, 40.0, 22.0], "text": "t b b"}},
