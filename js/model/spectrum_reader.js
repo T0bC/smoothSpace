@@ -1,10 +1,11 @@
 /*
  spectrum_reader.js  --  turns the engine's display buffer into the arrays the view draws
 
- WHAT   create() returns a reader; update(disp, meta, dt) takes the three channels peeked from the display buffer
+ WHAT   create() returns a reader; update(disp, meta, dt) takes the four channels peeked from the display buffer
         (1025 bins of the 2048-point FFT: reference level in dB, applied Smooth cut in dB with negative = boost, applied
-        Space cut in dB; Mix and Max Cut already included), the meta buffer (frames 0..3 = peak main L / R, sidechain
-        L / R, linear) and the seconds since the last call. It fills S, sm, sp, the sidechain flag (signal present) and
+        Space cut in dB, Space reduction present in the total cut in dB (ducking curve);
+        Mix and Max Cut already included), the meta buffer (frames 0..3 = peak main L / R, sidechain
+        L / R, linear) and the seconds since the last call. It fills S, sm, sp, duck, the sidechain flag (signal present) and
         the display offset off. It returns true only if something visible changed.
  WHY    The view repaints only on change, and the drawn cut must be the cut the engine applies. No allocation per call
         (many instances).
@@ -25,9 +26,9 @@ function create() {
     var peakDb = 0, haveGain = false, drawnOff = null, manual = null;
     var r = {
         valid: false, off: 0, sidechain: false,
-        S: new Float64Array(BINS), sm: new Float64Array(BINS), sp: new Float64Array(BINS)
+        S: new Float64Array(BINS), sm: new Float64Array(BINS), sp: new Float64Array(BINS), duck: new Float64Array(BINS)
     };
-    var mine = [r.S, r.sm, r.sp];
+    var mine = [r.S, r.sm, r.sp, r.duck];
 
     // updateGain(peak, dt): advance the automatic display offset
     function updateGain(peak, dt) {
@@ -47,7 +48,7 @@ function create() {
 
     // differs(disp): a bin changed visibly
     function differs(disp) {
-        for (var c = 0; c < 3; c++) {
+        for (var c = 0; c < mine.length; c++) {
             var a = disp[c], b = mine[c];
             for (var k = 0; k < BINS; k++) if (Math.abs(a[k] - b[k]) > EPS_DB) return true;
         }
@@ -56,7 +57,8 @@ function create() {
 
     // update(disp, meta, dt): take one peek of the buffers; true = repaint needed
     r.update = function (disp, meta, dt) {
-        if (!disp || disp.length < 3 || disp[0].length < BINS || disp[1].length < BINS || disp[2].length < BINS) return false;
+        if (!disp || disp.length < mine.length) return false;
+        for (var i = 0; i < mine.length; i++) if (disp[i].length < BINS) return false;
         var changed = !r.valid || differs(disp);
         if (meta && meta.length >= 4) {
             updateGain(Math.max(meta[0], meta[1]), dt);
@@ -65,7 +67,7 @@ function create() {
         }
         if (drawnOff === null || Math.abs(r.off - drawnOff) > EPS_DB) changed = true;
         if (changed) {
-            for (var c = 0; c < 3; c++) for (var k = 0; k < BINS; k++) mine[c][k] = disp[c][k];
+            for (var c = 0; c < mine.length; c++) for (var k = 0; k < BINS; k++) mine[c][k] = disp[c][k];
             drawnOff = r.off;
             r.valid = true;
         }
