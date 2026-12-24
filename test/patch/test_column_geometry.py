@@ -12,7 +12,7 @@ from amxd import merge_patch  # noqa: E402
 
 COLUMN_X = 420                  # the display ends at 418; everything from here on is the control column
 TITLES = ["SMOOTH", "SPACE", "OUTPUT"]
-LABELS = ["Smooth", "Spread", "Focus", "Attack", "Release", "Space", "Max Cut", "Boost", "Mix", "Output"]
+LABELS = ["Smooth", "Spread", "Focus", "Attack", "Release", "Space", "Width", "Max Cut", "Boost", "Mix", "Output"]
 # 7 pt Ableton Sans Bold capitals: the baseline is drawn 8.5 px below the box top (measured in Live)
 TITLE_BASELINE = 8.5
 # 7.5 pt text in a comment box needs 11 px to show its descenders
@@ -50,7 +50,7 @@ def below(found, rect):
 
 def test_labels_are_high_enough_and_end_at_or_above_their_numbox():
     found = column(merge_patch())[2]
-    assert len(numboxes(found)) == 13
+    assert len(numboxes(found)) == 14
     labels = [b for b in found if b["maxclass"] == "comment" and b["text"] in LABELS]
     assert sorted(b["text"] for b in labels) == sorted(LABELS + ["Attack", "Release", "Focus"])
     for b in labels:
@@ -72,7 +72,7 @@ def test_title_text_is_above_the_first_label_and_there_are_no_lines():
 def test_headings_are_coloured_and_labels_are_not():
     found = column(merge_patch())[2]
     comments = [b for b in found if b["maxclass"] == "comment" and b["text"] in LABELS + TITLES]
-    assert len(comments) == 16
+    assert len(comments) == 17
     for b in comments:
         saved = b.get("saved_attribute_attributes", {}).get("textcolor", {}).get("expression")
         if b["text"] in TITLES:
@@ -86,7 +86,7 @@ def test_headings_are_coloured_and_labels_are_not():
 
 def test_numboxes_are_wide_enough_and_equal():
     widths = [n[2] for n in numboxes(column(merge_patch())[2])]
-    assert widths == [widths[0]] * 13
+    assert widths == [widths[0]] * 14
     assert widths[0] >= VALUE_MIN_W
 
 

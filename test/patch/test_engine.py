@@ -1,5 +1,5 @@
 """Wiring of the FFT engine: the packed device, smothe_engine_fft~.maxpat (gen~ inside pfft~), its generated gen~ code,
-the buffers, the init order and the Space Focus mapping."""
+the buffers, the init order and the Space Focus / Space Width mappings."""
 import json
 import re
 import sys
@@ -148,7 +148,7 @@ def test_init_binds_buffers_first_then_resends_every_dsp_parameter():
     assert sorted(d for d, _ in dests(trig, 1)) == sorted([box("metaBuf ---meta"), box("dispBuf ---fftdisp")])
     assert texts(sources(trig, 0)) == ["live.thisdevice"]
     want = {"smoothAmt", "spreadOct", "focusAmt", "attackMs", "releaseMs", "spaceAmt", "spaceAttackMs", "spaceReleaseMs",
-            "spaceFocusAmt", "maxCutDb", "maxBoostDb", "rangeLoHz", "rangeHiHz", "mixAmt", "outGainDb", "deltaOn"}
+            "spaceFocusAmt", "spaceWidthAmt", "maxCutDb", "maxBoostDb", "rangeLoHz", "rangeHiHz", "mixAmt", "outGainDb", "deltaOn"}
     want |= {"n%d%s" % (n, k) for n in range(1, 7) for k in ("On", "Type", "Freq", "Amt", "Q")}
     assert {BOXES[d].get("varname") for d, _ in dests(out)} == want
 
@@ -168,3 +168,16 @@ def test_space_focus_mapping(value, lo, hi):
     assert got == {"spaceLoDb": pytest.approx(lo), "spaceHiDb": pytest.approx(hi)}
     for name in got:
         assert re.search(r"Param %s\(" % name, (ROOT / "gen" / "fft_engine.genexpr").read_text())
+
+
+@pytest.mark.parametrize("value, octaves", [(0, 0.0), (40, 0.1), (100, 0.25)])
+def test_space_width_mapping(value, octaves):
+    """0..100 % reaches the engine as 0..0.25 octaves per side."""
+    load()
+    dial = box(var="spaceWidthAmt")
+    ((mul, _),) = dests(dial)
+    (factor,) = re.fullmatch(r"\* ([0-9.]+)", BOXES[mul]["text"]).groups()
+    ((pre, _),) = dests(mul)
+    assert BOXES[pre]["text"] == "prepend spaceWidthOct"
+    assert texts(dests(pre)) == ["send ---param"]
+    assert value * float(factor) == pytest.approx(octaves)

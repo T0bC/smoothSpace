@@ -69,6 +69,7 @@ TABLE = [
     num("Mix", NB, "mixAmt", 0, 200, 100, PERCENT, 0.01),
     num("Output", NB, "outGainDb", -12, 12, 0, DB),
     enum("Delta", TEXT, "deltaOn", OFF_ON, 0),
+    num("Space Width", NB, "spaceWidthAmt", 0, 100, 0, PERCENT, 0.0025),   # 100 % = 0.25 oct per side
 ]
 NODE_FREQ = [60, 200, 800, 3000, 8000, 16000]
 NODE_AMT = [-100, 0, 0, 0, 0, -100]
@@ -89,7 +90,7 @@ VIEW = [
     dict(longname="Output View", obj=TEXT, var="viewOut", kind=ENUM, items=OFF_ON, default=0),
 ]
 # one control for two gen~ Params (spaceLoDb / spaceHiDb, mapping: test_engine.py)
-SPACE_FOCUS = num("Space Focus", NB, "spaceFocusAmt", 0, 100, 100, PERCENT)
+SPACE_FOCUS = num("Space Focus", NB, "spaceFocusAmt", 0, 100, 66, PERCENT)
 # names the display / node strip may write back
 SETTABLE = ["n%d%s" % (n, k) for n in range(1, 7) for k in ("On", "Type", "Freq", "Amt", "Width")]
 SETTABLE += ["rangeLoHz", "rangeHiHz", "selNode", "analyzeOn", "deltaOn"]
@@ -179,7 +180,9 @@ def receivers(boxes, bus):
 
 
 def bus_name(var):
-    """Name on ---param / ---set of the control with this scripting name (the node Q dials speak octaves there)."""
+    """Name on ---param / ---set of the control with this scripting name (the node Q dials and Space Width speak octaves there)."""
+    if var == "spaceWidthAmt":
+        return "spaceWidthOct"
     return re.sub(r"^(n[1-6])Q$", r"\1Width", var)
 
 
@@ -212,6 +215,8 @@ def test_parameter_types_ranges_defaults():
             assert v["parameter_modmode"] == (2 if p["kind"] == FLOAT else 0), name
         if p["var"] == "spaceFocusAmt":
             assert v["parameter_shortname"] == "Focus"
+        if p["var"] == "spaceWidthAmt":
+            assert v["parameter_shortname"] == "Width" and b["appearance"] == 2
         if p["obj"] == TEXT:
             assert b["outputmode"] == 1 and [b["automation"], b["automationon"]] == OFF_ON, name
         if is_q(p):
@@ -406,7 +411,7 @@ def test_banks():
     for a, b in ((1, 2), (3, 4), (5, 6)):
         want.append(["%d %s" % (n, k) for n in (a, b) for k in ("On", "Freq", "Amount", "Q")])
     want.append(["Delta"] + ["%d Type" % n for n in range(1, 7)] + ["Focus"])
-    want.append(["Space Focus"])
+    want.append(["Space Focus", "Space Width"])
     assert [banks[str(i)]["parameters"] for i in range(len(banks))] == want
     assert {p for bank in want for p in bank} <= set(param_boxes())
 

@@ -19,17 +19,17 @@ KNOBS = ["Freq", "Amt", "Q"]
 COLS = [424, 469, 514]          # three columns 45 px apart: numboxes 45 px wide, texts and lines 42 px
 COLUMN = {
     "Smooth": ["smoothAmt", "spreadOct", "focusAmt", "attackMs", "releaseMs"],
-    "Space": ["spaceAmt", "spaceAttackMs", "spaceReleaseMs", "spaceFocusAmt"],
+    "Space": ["spaceAmt", "spaceAttackMs", "spaceReleaseMs", "spaceFocusAmt", "spaceWidthAmt"],
     "Output": ["maxCutDb", "maxBoostDb", "mixAmt", "outGainDb"],
 }
 LABELS = {
     "Smooth": ["Smooth", "Spread", "Focus", "Attack", "Release"],
-    "Space": ["Space", "Attack", "Release", "Focus"],
+    "Space": ["Space", "Attack", "Release", "Focus", "Width"],
     "Output": ["Max Cut", "Boost", "Mix", "Output"],
 }
 FIXED = {"mainView": [58, 4, 360, 133], "nodeStrip": [58, 154, 360, 11], "deltaOn": [424, 4, 16, 16],
          "analyzeOn": [443, 4, 16, 16], "viewOut": [424, 23, 44, 14]}
-SPACE_LABELS = ["lblSpace", "lblSpAtk", "lblSpRel", "lblSpFocus"]     # "Focus" / "Attack" / "Release" also label Smooth boxes
+SPACE_LABELS = ["lblSpace", "lblSpAtk", "lblSpRel", "lblSpFocus", "lblSpWidth"]     # "Focus" / "Attack" / "Release" also label Smooth boxes
 UNSHOWN = ["rangeLoHz", "rangeHiHz", "selNode"] + ["n%d%s" % (n, k) for n in range(1, 7) for k in ("On",)]
 
 
@@ -172,7 +172,7 @@ def test_column_order_labels_above_boxes():
 def test_percent_boxes_show_a_fill_bar():
     v = by_var(load())
     assert v["smoothAmt"]["appearance"] == 3   # bipolar
-    assert [v[n]["appearance"] for n in ("focusAmt", "spaceAmt", "spaceFocusAmt", "mixAmt")] == [2, 2, 2, 2]
+    assert [v[n]["appearance"] for n in ("focusAmt", "spaceAmt", "spaceFocusAmt", "spaceWidthAmt", "mixAmt")] == [2, 2, 2, 2, 2]
 
 
 def test_delta_glyph():
@@ -210,7 +210,7 @@ def test_analyzer_picture_is_vertical_bars_of_different_height():
 
 def test_every_parameter_that_should_be_visible_is():
     params = [b for b in boxes(load()) if b.get("parameter_enable") == 1]
-    assert len(params) == 51   # 15 global + Delta + 30 node + Selected Node, Analyze, Output View, SC From, SC Tap
+    assert len(params) == 52   # 16 global + Delta + 30 node + Selected Node, Analyze, Output View, SC From, SC Tap
     missing = [b["varname"] for b in params if b.get("presentation") != 1]
     assert sorted(missing) == sorted(UNSHOWN)
 

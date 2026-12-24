@@ -124,13 +124,15 @@ def steady_space(sc, width, **kw):
 
 
 def test_width_zero_is_the_rule_on_each_bin_own_level():
-    # loudest partial -6 dB; the others 15, 9 and 21 dB under it
-    got = steady_space(lambda n: on_bins(n, (100, -6), (200, -21), (300, -15), (400, -27)), 0.0)
+    # loudest partial -6 dB; the others 15, 9 and 21 dB under the line that falls 3 dB per octave from it
+    levels = [(k, -6 - d - 3 * np.log2(k / 100)) for k, d in ((100, 0), (200, 15), (300, 9), (400, 21))]
+    got = steady_space(lambda n: on_bins(n, *levels), 0.0)
     # Hann line spectrum after the 1-2-1 smoothing, relative to the peak bin: 1, 0.375/0.625, 0.0625/0.625
     lobe = {0: 0.0, 1: 10 * np.log10(0.6), 2: -10.0, 3: -200.0}
     for k, under_peak in ((100, 0.0), (200, 15.0), (300, 9.0), (400, 21.0)):
         for off in (-3, -2, -1, 0, 1, 2, 3):
-            t = np.clip((18.0 - (under_peak - lobe[abs(off)])) / 6.0, 0, 1)
+            under = under_peak - lobe[abs(off)] - 3 * np.log2((k + off) / k)    # each bin is weighted at its own Hz
+            t = np.clip((18.0 - under) / 6.0, 0, 1)
             assert got[k + off] == pytest.approx(12.0 * t * t * (3 - 2 * t), abs=0.01), (k, off)
 
 
@@ -360,3 +362,163 @@ def test_duck_channel_is_zero_outside_range():
     f = np.arange(BINS) * FS / N
     out = (f < 800) | (f > 5000)
     assert np.all(r["rd"][-1][out] == 0.0) and r["rd"][-1][~out].max() > 3.0
+
+
+# Space compares the sidechain with a line that falls 3 dB per octave. FOCUS66 = what the patch sends at Space Focus 66 %.
+FOCUS66 = dict(spaceLoDb=28.2, spaceHiDb=16.08)
+
+
+def smooth3(t):
+    t = np.clip(t, 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def test_a_bass_saw_ducks_its_upper_harmonics():
+    # partial h of a saw is 20 log10(h) under the root; 3 log2(h) of that is the natural fall, so h = 12..23
+    # (640..1280 Hz) lies only 10..14 dB under the line: inside the full-ducking distance of 16.08 dB.
+    # Against a flat line the same partials are 22..27 dB under the root: from 6 dB of cut down to none.
+    saw = lambda n: tones(n, *[(55.0 * h, 0.5 / h) for h in range(1, 200)], floor=1e-6)
+    got = steady_space(saw, 0.0, **FOCUS66)
+    for h in range(12, 24):
+        assert got[bins_of(55.0 * h)] == pytest.approx(12.0, abs=0.01), h
+
+
+@pytest.mark.parametrize("width", [0.0, 0.01])
+def test_sines_on_the_falling_line_are_ducked_equally(width):
+    # bins 43 and 344 are 3 octaves apart, the upper sine 9 dB weaker: both on the line, both get the full cut.
+    # No tolerance band (none from 6 dB under the line, full only on it), so any other slope shows.
+    got = steady_space(lambda n: on_bins(n, (43, -6), (344, -15)), width, spaceLoDb=6, spaceHiDb=0)
+    assert got[43] == pytest.approx(12.0, abs=0.05) and got[344] == pytest.approx(got[43], abs=0.05)
+
+
+@pytest.mark.parametrize("under,cut", [(22.14, 6.0), (25.17, 1.875), (31.0, 0.0)])
+def test_a_sine_under_the_line_gets_the_smoothstep_of_its_distance(under, cut):
+    # reference -6 dB at bin 32 (750 Hz); bin 256 is 3 octaves up, where the line is at -15 dB
+    got = steady_space(lambda n: on_bins(n, (32, -6), (256, -15 - under)), 0.0, **FOCUS66)
+    assert got[32] == pytest.approx(12.0, abs=0.01) and got[256] == pytest.approx(cut, abs=0.01)
+
+
+def test_hiss_above_a_low_sine_is_not_ducked():
+    # white noise whose bin levels are about -75 dB (level of white noise = its rms in dB - 23.3)
+    hiss = 10 ** ((-75 + 23.3) / 20)
+    got = steady_space(lambda n: tones(n, (50.0, 0.5), floor=hiss), 0.0, **FOCUS66)
+    assert got[bins_of(50)] > 11.9 and np.all(got[bins_of(1000):] == 0.0)
+
+
+@pytest.mark.parametrize("hz_bin", [4, 341])                      # 94 Hz and 8 kHz
+def test_the_silence_gate_uses_the_unweighted_level(hz_bin):
+    # a lone -55 dB sine sits half way through the -70..-40 dB gate, whatever its frequency
+    got = steady_space(lambda n: on_bins(n, (hz_bin, -55)), 0.0)
+    assert got[hz_bin] == pytest.approx(12.0 * smooth3(0.5), abs=0.01)
+
+
+def weights(sr):
+    return 3 * np.log2(np.maximum(np.arange(BINS) * sr / N, 40.0) / 1000.0)
+
+
+@pytest.mark.parametrize("sr", [44100, 96000])
+def test_the_weight_follows_hz_not_the_bin_number(sr):
+    L = np.full(N, 512.0 * 0.1, complex)                        # every bin: the same level, -16 dB re full scale
+    level = 10 * np.log10((0.1 * 512) ** 2 / (0.625 * 512 ** 2))
+    e = Engine(sr, smoothAmt=0, spaceAmt=1)
+    for new_sr in (sr, 48000, sr):                              # also across sample-rate changes while running
+        e.g.data("metaBuf")[4] = float(new_sr)
+        for _ in range(2):
+            e.frame(L, L, L)
+            assert np.allclose(e.g.data("lvSc"), level + weights(new_sr), atol=1e-9), new_sr
+
+
+@pytest.mark.parametrize("who", ["smooth", "space"])
+def test_range_limits_smooth_and_space_each_on_its_own(who):
+    peaks = tones(6144, (200.0, 0.2), (1600.0, 0.2), (8000.0, 0.2), floor=1e-3)
+    if who == "smooth":
+        args, key = dict(x=peaks, smoothAmt=1), "rs"
+    else:
+        args, key = dict(x=noise_main(6144), sc=peaks, smoothAmt=0, spaceAmt=1), "rp"
+    full = run(**args)[key][-1]
+    part = run(rangeLoHz=800, rangeHiHz=5000, **args)[key][-1]
+    assert all(full[bins_of(hz)] > 3.0 for hz in (200, 1600, 8000))
+    f = np.arange(BINS) * DF
+    assert np.all(part[(f < 800) | (f > 5000)] == 0.0) and part[bins_of(1600)] > 3.0
+
+
+# The loudest sidechain level (line and silence gate) is searched between the two range lines only.
+NARROW = dict(spaceLoDb=12, spaceHiDb=6)
+LOUD_LOW = (55.0, 0.5)                                    # -6 dB
+SOFT_MID = (1000.0, 10 ** (-39 / 20))                     # about 20 dB under the line through the 55 Hz sine
+
+
+def test_a_loud_sine_below_range_low_does_not_count():
+    sc = lambda n: tones(n, LOUD_LOW, SOFT_MID, floor=1e-7)
+    k = bins_of(1000)
+    assert steady_space(sc, 0.0, **NARROW)[k] == 0.0
+    got = steady_space(sc, 0.0, rangeLoHz=300, **NARROW)
+    assert got[k] == pytest.approx(12.0, abs=0.01) and got[bins_of(55)] == 0.0
+
+
+@pytest.mark.parametrize("loud_hz,hi", [(5000.0, 2000), (22000.0, 20000)])
+def test_a_loud_sine_above_range_high_does_not_count(loud_hz, hi):
+    sc = lambda n: tones(n, (loud_hz, 0.5), (500.0, 10 ** (-33 / 20)), floor=1e-7)
+    got = steady_space(sc, 0.0, rangeHiHz=hi, **NARROW)
+    assert got[bins_of(500)] == pytest.approx(12.0, abs=0.01)
+
+
+def test_a_range_holding_only_hiss_is_not_ducked_by_a_loud_bass_outside():
+    hiss = 10 ** (-75 / 20)                               # rms -75 dB: far under the -70 dB silence gate
+    got = steady_space(lambda n: tones(n, LOUD_LOW, floor=hiss), 0.0, rangeLoHz=2000)
+    assert np.all(got == 0.0)
+
+
+@pytest.mark.parametrize("line,value,level", [
+    ("rangeLoHz", 102 * DF, -16.0),       # the line itself counts; 2 bins above a sine its lobe is 10 dB down
+    ("rangeLoHz", 102 * DF + 0.1, None),  # just above bin 102: nothing left
+    ("rangeHiHz", 98 * DF, -16.0),
+    ("rangeHiHz", 98 * DF - 0.1, None),
+])
+def test_the_search_uses_exactly_the_bins_inside_the_lines(line, value, level):
+    L = np.zeros(N, complex)
+    Sc = spectra(on_bins(4096, (100, -6)))[0][4]
+    e = Engine(smoothAmt=0, spaceAmt=1, **{line: value})
+    for _ in range(2):
+        e.frame(L, L, Sc)
+    if level is None:
+        assert e.g.history("rawMax") < -100 and e.g.history("scMax") < -100
+    else:
+        weighted = level + 3 * np.log2(value * 1.0 / 1000)      # value = the bin frequency
+        assert e.g.history("rawMax") == pytest.approx(level, abs=1e-6)
+        assert e.g.history("scMax") == pytest.approx(weighted, abs=1e-6)
+
+
+def test_moving_range_low_past_the_loud_sine_fades_the_ducking_in_with_attack():
+    main = spectra(noise_main(4096))[0][4]
+    sc = spectra(tones(4096, LOUD_LOW, SOFT_MID, floor=1e-7))[0][4]
+    e = Engine(smoothAmt=0, spaceAmt=1, spaceAttackMs=40, **NARROW)
+    k = bins_of(1000)
+    before = [e.frame(main, main, sc)[2][2][k] for _ in range(6)]
+    e.set(rangeLoHz=300)
+    got = [e.frame(main, main, sc)[2][2][k] for _ in range(6)]
+    a = np.exp(-512 / (FS * 0.040))
+    assert np.all(np.array(before) == 0.0)
+    assert np.allclose(got, [12 * (1 - a ** n) for n in range(6)], atol=1e-6)    # first frame: the old loudest level
+
+
+def test_a_range_narrower_than_one_bin_ducks_nothing():
+    x, s = noise_main(4096), tones(4096, LOUD_LOW, (990.0, 0.5), floor=1e-3)
+    r = run(x, sc=s, smoothAmt=0, spaceAmt=1, rangeLoHz=990, rangeHiHz=1000)
+    assert np.array_equal(r["outL"], r["inL"]) and np.array_equal(r["outR"], r["inR"])
+    assert all(np.all(np.isfinite(r[key])) for key in ("rp", "rd", "S"))
+    e = Engine(smoothAmt=0, spaceAmt=1, rangeLoHz=990, rangeHiHz=1000)
+    L, Sc = spectra(x)[0][4], spectra(s)[0][4]
+    for _ in range(3):
+        e.frame(L, L, Sc)
+    assert e.g.history("scRef") == -120 and e.g.history("rawRef") == -120
+
+
+def test_smooth_inside_a_narrowed_range_is_the_same_as_with_the_full_range():
+    x = tones(6144, (200.0, 0.2), (900.0, 0.2), (1600.0, 0.2), (8000.0, 0.2), floor=1e-3)
+    full = run(x, smoothAmt=1)
+    part = run(x, smoothAmt=1, rangeLoHz=800, rangeHiHz=5000)
+    f = np.arange(BINS) * DF
+    inside = (f >= 800) & (f <= 5000)
+    assert np.array_equal(part["rs"][:, inside], full["rs"][:, inside])
+    assert np.array_equal(part["S"], full["S"]) and full["rs"][-1, bins_of(900)] > 3.0
