@@ -95,12 +95,91 @@ def test_reference_has_no_dip_at_a_peak():
     lambda n: tones(n, (200.0, 0.3), (800.0, 0.2), floor=1e-5),
     lambda n: tones(n, (65.0, 0.4), (130.0, 0.2), (195.0, 0.15), (260.0, 0.05), floor=1e-4),
 ])
-def test_space_matches_model(sc):
-    x, s = pad(6144), sc(6144)
-    r = run(x, sc=s, smoothAmt=0, spaceAmt=1)
-    ref = real.space_bins(s, x, space=1.0, max_cut=12.0)
+@pytest.mark.parametrize("width", [0.0, 0.02, 0.25])
+def test_space_matches_model(sc, width):
+    swell = (0.55 + 0.45 * np.sin(2 * np.pi * 9.0 * np.arange(6144) / FS))[:, None]     # levels change frame by frame
+    x, s = pad(6144), sc(6144) * swell
+    r = run(x, sc=s, smoothAmt=0, spaceAmt=1, spaceWidthOct=width)
+    ref = real.space_bins(s, x, space=1.0, max_cut=12.0, width_oct=width)
     assert np.max(np.abs(r["rp"][1:, IN] - ref[:-1, IN])) < TOL_DB
     assert np.all(r["rp"][0] == 0.0) and ref[:, IN].max() > 8.0
+
+
+def noise_main(n):
+    """Broadband main well above the presence gate in every bin."""
+    return 0.1 * np.random.default_rng(1).standard_normal((n, 2))
+
+
+def on_bins(n, *parts):
+    """Stereo sines on exact FFT bins, parts = (bin, level in dB re full scale), nothing else."""
+    t = np.arange(n) / FS
+    x = sum(10 ** (db / 20) * np.sin(2 * np.pi * k * DF * t + k) for k, db in parts)
+    return np.stack([x, x], 1)
+
+
+def steady_space(sc, width, **kw):
+    """Space cut per bin after it has settled on a steady sidechain (the short release forgets the onset)."""
+    n = 30 * 512
+    return run(noise_main(n), sc=sc(n), smoothAmt=0, spaceAmt=1, spaceWidthOct=width, spaceReleaseMs=10, **kw)["rp"][25]
+
+
+def test_width_zero_is_the_rule_on_each_bin_own_level():
+    # loudest partial -6 dB; the others 15, 9 and 21 dB under it
+    got = steady_space(lambda n: on_bins(n, (100, -6), (200, -21), (300, -15), (400, -27)), 0.0)
+    # Hann line spectrum after the 1-2-1 smoothing, relative to the peak bin: 1, 0.375/0.625, 0.0625/0.625
+    lobe = {0: 0.0, 1: 10 * np.log10(0.6), 2: -10.0, 3: -200.0}
+    for k, under_peak in ((100, 0.0), (200, 15.0), (300, 9.0), (400, 21.0)):
+        for off in (-3, -2, -1, 0, 1, 2, 3):
+            t = np.clip((18.0 - (under_peak - lobe[abs(off)])) / 6.0, 0, 1)
+            assert got[k + off] == pytest.approx(12.0 * t * t * (3 - 2 * t), abs=0.01), (k, off)
+
+
+def cut_bins(cut, min_db=6.0):
+    return set(np.flatnonzero(cut >= min_db).tolist())
+
+
+def test_width_widens_the_cut_around_a_single_partial():
+    sine = lambda n: tones(n, (330.0, 0.5), floor=1e-7)
+    narrow, wide = (cut_bins(steady_space(sine, w)) for w in (0.0, 0.25))     # Focus 100 %: 18 / 12 dB
+    assert narrow and narrow < wide
+    assert max(narrow) - min(narrow) <= 4                  # only the analysis main lobe
+    assert set(range(bins_of(280), bins_of(390) + 1)) <= wide
+
+
+def test_a_larger_width_never_cuts_a_bin_less():
+    sc = lambda n: tones(n, (55.0, 0.3), (330.0, 0.2), (1234.0, 0.1), (3328.0, 0.15), floor=1e-4)
+    cuts = [steady_space(sc, w) for w in (0.0, 0.01, 0.03, 0.083, 0.15, 0.25)]
+    for a, b in zip(cuts, cuts[1:]):
+        assert np.min(b - a) > -1e-9
+    assert np.sum(cuts[-1] - cuts[0]) > 50.0
+
+
+@pytest.mark.parametrize("width", [0.0, 0.01])
+@pytest.mark.parametrize("hz", [55.0, 142 * DF])         # low partial; 3328 Hz lies between grid points 88 and 89
+def test_a_single_partial_is_ducked_at_its_own_bins(hz, width):
+    got = steady_space(lambda n: tones(n, (hz, 0.5), floor=1e-7), width)
+    assert got[int(np.floor(hz / DF + 1e-9))] > 11.9 and got[int(np.ceil(hz / DF - 1e-9))] > 11.9
+
+
+def test_turning_width_on_does_not_use_an_envelope_that_was_never_built():
+    L, R = (a[4] for a in spectra(noise_main(4096)))
+    Sc = spectra(on_bins(4096, (100, -6)))[0][4]                        # a frame wholly inside the signal
+    e = Engine(smoothAmt=0, spaceAmt=1)
+    for _ in range(8):
+        e.frame(L, R, Sc)
+    e.set(spaceWidthOct=0.25)
+    first = e.frame(L, R, Sc)[2][2]
+    later = [e.frame(L, R, Sc)[2][2] for _ in range(6)][-1]
+    assert first[400] == 0.0 and later[400] == 0.0 and first[106] == 0.0 and later[106] > 11.0
+
+
+@pytest.mark.parametrize("width", [0.0, 0.25])
+def test_space_zero_ignores_sidechain_and_width(width):
+    x = resonance(4096)
+    a = run(x, smoothAmt=1)
+    b = run(x, sc=pad(4096), smoothAmt=1, spaceAmt=0, spaceWidthOct=width)
+    for key in ("outL", "outR", "S", "rs", "rp", "rd"):
+        assert np.array_equal(a[key], b[key]), key
 
 
 def test_space_cuts_only_near_the_prominent_sidechain_frequencies():
@@ -233,3 +312,51 @@ def test_a_change_while_running_rebuilds_the_tables(change):
         fresh = Engine(48000, spreadOct=2.5, **kw)
     got, want = steady(old, L, R, 24), steady(fresh, L, R, 24)
     assert np.allclose(got, want, atol=1e-3) and np.abs(got - before).max() > 0.5
+
+
+# Space reduction present in the sound (display ch 3): max(0, min(Space cut, total before Mix)) x Mix.
+# The Space cut itself is measured independently: a run with Smooth 0 applies nothing but Space (ch 2 = total).
+FAST = dict(attackMs=0.5, spaceAttackMs=0.5)
+
+
+def test_duck_channel_is_the_full_space_cut_where_the_sum_hits_max_cut():
+    sig, k = resonance(8192), bins_of(1000)
+    kw = dict(maxCutDb=12.0, spaceAmt=0.75, **FAST)
+    space = run(sig, sc=sig, smoothAmt=0, **kw)["rp"]
+    r = run(sig, sc=sig, smoothAmt=1, **kw)
+    assert space[-1, k] > 8.0 and r["rs"][-1, k] + space[-1, k] > 12.0 - 1e-6      # the two together exceed Max Cut
+    assert r["rs"][-1, k] + r["rp"][-1, k] == pytest.approx(12.0, abs=1e-6)
+    assert r["rp"][-1, k] < space[-1, k] - 1.0                                     # ch 2 keeps only the remainder
+    assert r["rd"][-1, k] == pytest.approx(space[-1, k], abs=1e-9)
+    total = r["rs"] + r["rp"]
+    assert np.allclose(r["rd"], np.maximum(0, np.minimum(space, total)), atol=1e-9)
+    # the output is the input times the gain of the total (ch 1 + ch 2), ch 3 does not enter
+    assert np.allclose(r["outL"][:, IN], r["inL"][:, IN] * 10 ** (-total[:, IN] / 20), atol=1e-9)
+
+
+def test_duck_channel_is_limited_to_the_total_under_a_smooth_boost():
+    x, s = resonance(8192), pad(8192)
+    space = run(x, sc=s, smoothAmt=0, spaceAmt=0.1, **FAST)["rp"]
+    r = run(x, sc=s, smoothAmt=-1, spaceAmt=0.1, **FAST)
+    total = r["rs"] + r["rp"]
+    less = (space > 0.1) & (total < space - 0.5)               # the boost takes back part of the Space cut
+    gone = (space > 0.1) & (total < 0)                          # or all of it
+    assert less.sum() > 50 and gone.sum() > 50
+    assert np.allclose(r["rd"], np.maximum(0, np.minimum(space, total)), atol=1e-9)
+    assert np.all(r["rd"][gone] == 0.0)
+
+
+def test_duck_channel_follows_mix():
+    sig = resonance(8192)
+    kw = dict(maxCutDb=6.0, smoothAmt=1, spaceAmt=1, **FAST)
+    full, half = run(sig, sc=sig, **kw), run(sig, sc=sig, mixAmt=0.5, **kw)
+    assert full["rd"].max() > 5.0
+    assert np.allclose(half["rd"], 0.5 * full["rd"], atol=1e-9)
+
+
+def test_duck_channel_is_zero_outside_range():
+    x = resonance(4096)
+    r = run(x, sc=x, smoothAmt=1, spaceAmt=1, rangeLoHz=800, rangeHiHz=5000)
+    f = np.arange(BINS) * FS / N
+    out = (f < 800) | (f > 5000)
+    assert np.all(r["rd"][-1][out] == 0.0) and r["rd"][-1][~out].max() > 3.0
