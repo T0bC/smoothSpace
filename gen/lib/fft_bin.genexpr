@@ -4,9 +4,12 @@
 //        1. detail level of bin k-1: [1 2 1] / 4 over the mid power, dB, full-scale sine = 0 dB (bin 1025 of the full
 //           spectrum mirrors bin 1023). It overwrites the table of the previous frame behind the read position.
 //        2. targets of bin j = k+1 (and 0 at k = 0) from the previous frame: knee of level - reference times Smooth and
-//           node weight, clamped; Space = activity x presence of the main bin x Space x Max Cut
+//           node weight, clamped; Space = activity x presence of the main bin x Space x Max Cut; activity = smoothstep of
+//           the compared sidechain level's distance under the sidechain maximum (none at spaceLoDb, full at spaceHiDb)
+//           x gate on that maximum (-70..-40 dB). lvSc[j] is read ahead of the write position: previous frame.
 //        3. for bin k: Smooth target widened to the largest of bins k-1..k+1, attack / release per hop for both paths,
-//           total = clamp(sum, -Max Boost, Max Cut) x Mix, 0 outside Range; gain into gTab, values into dispBuf
+//           total = clamp(sum, -Max Boost, Max Cut) x Mix, 0 outside Range; Space reduction present in the
+//           total = the Space cut, not above the total before Mix and not below 0, x Mix; gain into gTab, values into dispBuf
 // HOW IT IS USED  included by gen/fft_engine.genexpr after its frame-start block.
 
 fullScale = 163840;        // 0.625 (2048 / 4)^2: detail power of a full-scale sine at its peak bin
@@ -75,7 +78,12 @@ if (k < nBins) {
                 tS = clamp(smoothAmt * wj * kn, -maxBoostDb, maxCutDb);
             }
             if (ready && scOn) {
-                act = peek(actG, gLo) * (1 - fr) + peek(actG, gLo + 1) * fr;
+                lvS = peek(lvSc, j);
+                if (gridW > 0) {
+                    lvS = max(lvS, peek(envSc, gLo) * (1 - fr) + peek(envSc, gLo + 1) * fr);
+                }
+                full = min(spaceHiDb, spaceLoDb - 0.1);
+                act = ramp01((spaceLoDb - (scRef - lvS)) / (spaceLoDb - full)) * ramp01((scRef + 70) / 30);
                 tP = spaceAmt * maxCutDb * act * ramp01((lv + 85) / 15);
             }
         }
@@ -93,6 +101,7 @@ if (k < nBins) {
     sp = 0;
     r = 0;
     pubS = 0;
+    pubD = 0;
     hzK = k * fsHz / 2048;
     if (hzK >= rangeLoHz && hzK <= rangeHiHz) {
         sm = peek(rsSt, k);
@@ -105,7 +114,9 @@ if (k < nBins) {
         if (abs(tp1 - sp) < 0.0001) {
             sp = tp1;
         }
-        r = clamp(sm + sp, -maxBoostDb, maxCutDb) * mixAmt;
+        tot = clamp(sm + sp, -maxBoostDb, maxCutDb);
+        r = tot * mixAmt;
+        pubD = max(0, min(sp, tot)) * mixAmt;
         pubS = clamp(sm, -maxBoostDb, maxCutDb) * mixAmt;
     }
     poke(rsSt, sm, k);
@@ -118,4 +129,5 @@ if (k < nBins) {
     poke(dispBuf, ref1, k, 0);
     poke(dispBuf, pubS, k, 1);
     poke(dispBuf, r - pubS, k, 2);
+    poke(dispBuf, pubD, k, 3);
 }
