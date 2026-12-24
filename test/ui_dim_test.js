@@ -30,6 +30,7 @@ function tokenOf(name, attr) {
 var GLOBALS = ["smoothAmt", "spreadOct", "focusAmt", "attackMs", "releaseMs", "spaceAmt", "spaceAttackMs",
     "spaceReleaseMs", "spaceFocusAmt", "maxCutDb", "maxBoostDb", "mixAmt", "outGainDb"];
 var SPACE = ["lblSpAtk", "lblSpFocus", "lblSpRel", "lblSpace", "spaceAmt", "spaceAttackMs", "spaceFocusAmt", "spaceReleaseMs"];
+var SPACE_BOXES = ["spaceAmt", "spaceAttackMs", "spaceReleaseMs", "spaceFocusAmt"];
 var DIAL_LABELS = ["lblAmt", "lblFreq", "lblQ"];
 var ALL = GLOBALS.concat(["deltaOn", "analyzeOn", "lblSpace", "lblSpAtk", "lblSpRel", "lblSpFocus"], DIAL_LABELS);
 for (var n = 1; n <= 6; n++) ALL = ALL.concat(["n" + n + "On", "n" + n + "Type", "n" + n + "Freq", "n" + n + "Amt", "n" + n + "Q"]);
@@ -60,7 +61,7 @@ assert(tokenOf("n1Freq", "activedialcolor") === "live_value_arc", "on node dial 
 assert(tokenOf("n2On", "activebgoncolor") === "live_control_selection", "the On switch of an off node stays normal");
 
 // Space controls follow the sidechain source: dimmed at 0, normal at 1, text and labels included
-assert(tokenOf("spaceAmt", "activeslidercolor") === "live_value_arc_zombie" && tokenOf("spaceAttackMs", "textcolor") === "live_control_zombie", "no sidechain: Space dimmed");
+assert(SPACE_BOXES.every(function (n) { return tokenOf(n, "activeslidercolor") === "live_surface_bg" && tokenOf(n, "textcolor") === "live_control_fg_off_zombie"; }), "no sidechain: all four Space boxes dimmed alike");
 assert(["lblSpace", "lblSpAtk", "lblSpRel", "lblSpFocus"].every(function (n) { return tokenOf(n, "textcolor") === "live_control_zombie"; }), "no sidechain: Space, Attack and Release labels dimmed");
 assert(tokenOf("releaseMs", "textcolor") === null, "other numbox text is never recoloured");
 outs = [];
@@ -112,4 +113,30 @@ param("n1On", 1); assert(sends().length === 0, "no output while colours incomple
 deliver(0.25);
 eq(names(), ALL.slice().sort(), "all resent after theme change");
 assert(sends()[0][5] === 0.25, "new colours used");
+// dimmed Space box, both theme polarities: the value text stands out from the fill bar. Values = the Live theme
+// colours in Max's live-dark / live-light theme files.
+var THEMES = {
+    dark: { live_surface_bg: 0x36, live_control_fg_off_zombie: 0x69, live_value_arc_zombie: 0x75, live_control_zombie: 0x75 },
+    light: { live_surface_bg: 0xa5, live_control_fg_off_zombie: 0x6e, live_value_arc_zombie: 0xf1, live_control_zombie: 0xf1 }
+};
+// contrast(a, b): WCAG contrast ratio of two grey levels 0..255
+function contrast(a, b) {
+    var lum = function (v) { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    return (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+}
+param("scOn", 0);
+Object.keys(THEMES).forEach(function (theme) {
+    inlet = COLOR_INLET; bang(); outs = [];
+    TOKENS.forEach(function (t) {
+        var g = (THEMES[theme][t] === undefined ? 0 : THEMES[theme][t]) / 255;
+        inlet = COLOR_INLET; messagename = t; anything(g, g, g, 1);
+    });
+    SPACE_BOXES.forEach(function (n) {
+        var rgb = function (attr) {
+            return Math.round(255 * sends().filter(function (o) { return o[3] === n && o[4] === attr; })[0][5]);
+        };
+        var c = contrast(rgb("activeslidercolor"), rgb("textcolor"));
+        assert(c >= 2, theme + " " + n + ": bar against value text " + c.toFixed(2));
+    });
+});
 print("UI DIM TEST OK");
