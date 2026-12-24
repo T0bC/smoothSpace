@@ -4,6 +4,11 @@
     "Focus",
     0
   ],
+  "obj-304": [
+    "Space Width",
+    "Width",
+    0
+  ],
   "obj-103": [
     "Delta",
     "Delta",
@@ -94,7 +99,8 @@
       "index": 5,
       "name": "Space",
       "parameters": [
-        "Space Focus"
+        "Space Focus",
+        "Space Width"
       ]
     }
   },
