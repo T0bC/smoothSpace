@@ -1,5 +1,5 @@
 // spectrum_reader_test.js - js/model/spectrum_reader.js (engine display / meta buffers -> drawable arrays)
-// What: the three display channels (reference, Smooth cut, Space cut; 1025 bins) are copied unchanged, the change flag
+// What: the four display channels (reference, Smooth cut, Space cut, ducking; 1025 bins) are copied unchanged, the change flag
 //       reports only visible differences, the auto display gain follows clamp(-12 - peak, 0, 40) with 1.5 s / 0.8 s
 //       one-poles, the sidechain flag follows its peaks.
 // Why:  the drawn cut must be the applied cut, and the view may repaint only when something changed.
@@ -12,25 +12,25 @@ var fails = [];
 function eq(a, b, msg, tol) { if (!(Math.abs(a - b) <= (tol || 1e-9))) fails.push(msg + ": " + a + " != " + b); }
 function ok(c, msg) { if (!c) fails.push(msg); }
 function disp(set) {        // set: [[channel, bin, value]]
-    var d = [new Array(1025).fill(-50), new Array(1025).fill(0), new Array(1025).fill(0)];
+    var d = [new Array(1025).fill(-50), new Array(1025).fill(0), new Array(1025).fill(0), new Array(1025).fill(0)];
     (set || []).forEach(function (s) { d[s[0]][s[1]] = s[2]; });
     return d;
 }
 function meta(dbIn, dbSc) { var l = function (d) { return d === null ? 0 : Math.pow(10, d / 20); }; return [l(dbIn), l(dbIn), l(dbSc === undefined ? null : dbSc), 0, 48000]; }
 
-var d = disp([[0, 100, -20], [1, 100, 7], [1, 200, -4], [2, 1024, 6]]);
+var d = disp([[0, 100, -20], [1, 100, 7], [1, 200, -4], [2, 1024, 6], [3, 300, 9]]);
 var r = R.create();
 ok(r.update(d, meta(-30), 0) === true && r.valid, "first update changes");
 eq(r.S[100], -20, "reference"); eq(r.S[101], -50, "reference beside"); eq(r.sm[100], 7, "smooth cut"); eq(r.sm[200], -4, "boost stays negative");
-eq(r.sp[1024], 6, "space cut, last bin");
+eq(r.sp[1024], 6, "space cut, last bin"); eq(r.duck[300], 9, "ducking channel"); eq(r.sp[300], 0, "ducking is not the space cut");
 ok(r.update(d, meta(-30), 0.033) === false, "unchanged data");
 var arr = r.sm;
-[[0, 1024, -49], [1, 0, 1], [2, 512, 1]].forEach(function (s) {
-    var d2 = disp([[0, 100, -20], [1, 100, 7], [1, 200, -4], [2, 1024, 6], s]);
+[[0, 1024, -49], [1, 0, 1], [2, 512, 1], [3, 700, 2]].forEach(function (s) {
+    var d2 = disp([[0, 100, -20], [1, 100, 7], [1, 200, -4], [2, 1024, 6], [3, 300, 9], s]);
     ok(r.update(d2, meta(-30), 0.033) === true, "change in channel " + s[0]); r.update(d, meta(-30), 0.033);
 });
 ok(r.sm === arr, "no new arrays per update");
-ok(r.update(disp([[0, 100, -20], [1, 100, 7.01], [1, 200, -4], [2, 1024, 6]]), meta(-30), 0.033) === false, "below the change threshold");
+ok(r.update(disp([[0, 100, -20], [1, 100, 7.01], [1, 200, -4], [2, 1024, 6], [3, 300, 9]]), meta(-30), 0.033) === false, "below the change threshold");
 // auto display gain: first signal snaps to the target
 var g = R.create(); g.update(disp(), meta(-30), 0);
 eq(g.off, 18, "snap: -12 - (-30)", 1e-6);
@@ -54,6 +54,6 @@ var c = R.create(); c.update(disp(), meta(-20, -20), 0); ok(c.sidechain === true
 ok(c.update(disp(), meta(-20), 0) === true && c.sidechain === false, "no SC signal");
 // short / missing buffers
 var e = R.create();
-ok(e.update([], meta(-20), 0) === false && e.update(null, meta(-20), 0) === false && e.update([[1], [1], [1]], meta(-20), 0) === false && !e.valid, "no data: nothing");
+ok(e.update([], meta(-20), 0) === false && e.update(null, meta(-20), 0) === false && e.update([[1], [1], [1], [1]], meta(-20), 0) === false && e.update(disp().slice(0, 3), meta(-20), 0) === false && !e.valid, "no data: nothing");
 if (fails.length) { print("SPECTRUM READER TEST FAILED: " + fails.join("; ")); quit(1); }
 print("SPECTRUM READER TEST OK");
