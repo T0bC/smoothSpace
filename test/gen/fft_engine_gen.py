@@ -29,7 +29,7 @@ class Engine:
         meta = [0.0] * 16
         meta[4] = float(sr)
         self.g.set_buffer("metaBuf", meta)
-        self.g.set_buffer("dispBuf", [[0.0] * BINS for _ in range(3)])
+        self.g.set_buffer("dispBuf", [[0.0] * BINS for _ in range(4)])
         self.set(**params)
 
     def set(self, **params):
@@ -37,22 +37,23 @@ class Engine:
             self.g.set_param(k, v)
 
     def frame(self, left, right, sc):
-        """One frame (complex arrays of N) -> (outL, outR complex, disp array 3 x 1025 = S, Smooth cut, Space cut)."""
+        """One frame (complex arrays of N) -> (outL, outR complex, disp array 4 x 1025 = S, Smooth cut, Space cut,
+        Space reduction present in the total)."""
         ins = [left.real, left.imag, right.real, right.imag, sc.real, sc.imag, np.arange(N)]
         o = self.g.run([a.tolist() for a in ins])
-        disp = np.array([self.g.data("dispBuf", c) for c in range(3)])
+        disp = np.array([self.g.data("dispBuf", c) for c in range(4)])
         return np.array(o[0]) + 1j * np.array(o[1]), np.array(o[2]) + 1j * np.array(o[3]), disp
 
 
 def run(x, sc=None, sr=48000, **params):
-    """Signals (n, 2) main and sidechain -> dict of per-frame arrays: outL, outR, inL, S, rs, rp."""
+    """Signals (n, 2) main and sidechain -> dict of per-frame arrays: outL, outR, inL, S, rs, rp, rd."""
     e = Engine(sr, **params)
     L, R = spectra(x)
     Sc = np.zeros_like(L) if sc is None else 0.5 * sum(spectra(sc))
-    out = dict(outL=[], outR=[], S=[], rs=[], rp=[])
+    out = dict(outL=[], outR=[], S=[], rs=[], rp=[], rd=[])
     for t in range(len(L)):
         a, b, d = e.frame(L[t], R[t], Sc[t])
-        for k, v in zip(("outL", "outR", "S", "rs", "rp"), (a, b, d[0], d[1], d[2])):
+        for k, v in zip(("outL", "outR", "S", "rs", "rp", "rd"), (a, b, d[0], d[1], d[2], d[3])):
             out[k].append(v)
     res = {k: np.array(v) for k, v in out.items()}
     res.update(inL=L, inR=R)
