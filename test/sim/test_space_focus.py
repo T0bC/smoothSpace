@@ -35,8 +35,8 @@ def has(ranges, f):
 
 
 def test_low_focus_ducks_the_weaker_partials_too():
-    # partials 0, 16, 21 and 40 dB under the loudest one
-    sc = tones(FS, [(10, -6), (43, -22), (128, -27), (256, -46)])
+    # partials 0, 16, 21 and 40 dB under the line that falls 3 dB per octave from the loudest one
+    sc = tones(FS, [(k, -6 - d - 3 * np.log2(k / 10)) for k, d in ((10, 0), (43, 16), (128, 21), (256, 40))])
     main = np.random.default_rng(1).normal(0, 0.1, (FS, 2))          # pad content everywhere
     hi = sf.ducked_ranges(sf.duck_cut(sc, main, 1.0)[60])
     lo = sf.ducked_ranges(sf.duck_cut(sc, main, 0.0)[60])
