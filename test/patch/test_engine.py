@@ -57,7 +57,7 @@ def test_old_engine_boxes_and_buffers_are_gone():
     all_text = [b.get("text", "") for b in BOXES.values() if b.get("maxclass") != "comment"]
     for gone in ("smothe_fft~", "---spec", "---gains", "---binmap", "---notchdb", "specBuf", "gainsBuf", "binmapBuf", "notchBuf"):
         assert not [t for t in all_text if gone in t], gone
-    assert box("buffer~ ---fftdisp @samps 1025 @chans 3")
+    assert box("buffer~ ---fftdisp @samps 1025 @chans 4")
 
 
 def test_display_binding_message():
