@@ -12,12 +12,18 @@
 //        fftin~ uses its Hann window; a full-scale sine reads 0 dB.
 // OUTPUTS out1, out2 = left re / im; out3, out4 = right re / im (input times the bin gain, or times 1 - gain with Delta).
 // BUFFERS metaBuf: frame 4 = audio sample rate (0 or unbound = 48000; the samplerate operator is not the audio rate
-//        inside pfft~). dispBuf: 1025 frames x 3 ch, per bin 0..1024, rewritten every frame:
+//        inside pfft~). dispBuf: 1025 frames x 4 ch, per bin 0..1024, rewritten every frame:
 //        ch 0 = reference S (dB, full-scale sine = 0), ch 1 = applied Smooth cut (dB, positive = cut, after Mix),
-//        ch 2 = applied Space cut (dB, after Mix); ch 1 + ch 2 = the cut applied to the bin. Unbound = writes ignored.
+//        ch 2 = applied Space cut (dB, after Mix); ch 1 + ch 2 = the cut applied to the bin;
+//        ch 3 = Space reduction present in that cut (dB, after Mix): the whole Space cut also where Smooth and Space
+//        together reach Max Cut (ch 2 is then only the remainder), never above the total, never below 0.
+//        Unbound = writes ignored.
+// SPACE  per bin: how far the compared sidechain level lies under the frame's loudest sidechain bin. The compared level
+//        is the bin's own sidechain level; with spaceWidthOct > 0 it is the larger of that and the sidechain peak
+//        envelope on the grid. Level, envelope and maximum all come from the previous frame.
 // PARAMS  see below. With Mix <= 1 the total cut never exceeds maxCutDb (Mix above 1 exaggerates).
-// PARTS   gen/lib/fft_bin.genexpr (analysis + cut of one bin), gen/lib/fft_grid.genexpr (reference and Space activity
-//        grids), node shapes and knee / attack-release functions from gen/lib/nodes.genexpr and smooth.genexpr.
+// PARTS   gen/lib/fft_bin.genexpr (analysis + cut of one bin), gen/lib/fft_grid.genexpr (reference and Space
+//        envelope grids), node shapes and knee / attack-release functions from gen/lib/nodes.genexpr and smooth.genexpr.
 
 // functions (before every declaration and statement)
 // @include gen/lib/nodes.genexpr
@@ -37,6 +43,7 @@ Param releaseMs(120, min=10, max=5000);     // Smooth release time constant
 Param spaceAmt(0, min=0, max=1);            // Space amount
 Param spaceAttackMs(10, min=0.5, max=500);  // Space attack
 Param spaceReleaseMs(100, min=10, max=5000);// Space release
+Param spaceWidthOct(0, min=0, max=0.25);    // Space reach to each side of a sidechain peak (octaves), 0 = none
 Param spaceLoDb(18, min=6, max=48);         // no Space where the sidechain is this far under its own maximum
 Param spaceHiDb(12, min=0, max=42);         // full Space where it is within this of its maximum
 Param maxCutDb(12, min=1, max=24);          // Max Cut (also scales Space)
@@ -65,11 +72,10 @@ Data rpSt(1025);           // Space cut after attack / release
 Data gTab(1025);           // gain, read back for the mirrored upper half
 // per grid point (120 = 10 octaves from 20 Hz)
 Data envM(120);            // main peak envelope
-Data envSc(120);           // sidechain peak envelope
+Data envSc(120);           // sidechain peak envelope, dB (built only with a width)
 Data envC(120);            // main envelope limited to 3 dB over its mean
 Data envX(120);            // exp(0.8 (envC - max)) for the soft peak top
 Data refG(120);            // reference S
-Data actG(120);            // Space activity 0..1
 Data kern(120);            // Gaussian weight over the grid distance
 Data kRow(120);            // row sums of the kernel
 Data ndLast(30);           // node Params the weights were built from
@@ -86,7 +92,9 @@ History kRad(1);           // kernel radius in grid points
 History spLast(-1);
 History envMax(-120);
 History envTop(-120);
-History scMax(-120);       // loudest sidechain bin of the frame
+History scMax(-120);       // loudest sidechain bin of the frame, collected during bins 0..1025
+History scRef(-120);       // loudest sidechain bin of the previous frame
+History gridW(0);          // width the sidechain envelope was built with (0 = not built)
 History aaCo(0), arCo(0), saCo(0), srCo(0);
 History atL(-1), reL(-1), satL(-1), sreL(-1), arSr(-1);
 History pm1(0), pm2(0);    // main mid power of the last two bins
@@ -110,6 +118,7 @@ if (k == 0) {
         fsHz = 48000;
     }
     scOn = spaceAmt > 0;
+    scRef = scMax;
     scMax = -120;
     build = (fsHz != srTab);
     srTab = fsHz;
