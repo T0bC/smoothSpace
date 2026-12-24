@@ -1,13 +1,14 @@
-// fft_grid.genexpr  --  gen~ part: reference and Space activity on the 1/12 octave grid, one grid point per sample
+// fft_grid.genexpr  --  gen~ part: reference and Space envelope on the 1/12 octave grid, one grid point per sample
 //
 // WHAT   Starts at bin 1026 (all levels of the frame are known) and runs in the upper half of the spectrum:
 //        job 0 / 1  Gaussian kernel (sigma = Spread / 2 oct) and row sums over the radius where it is at least
 //                   1e-6 (the radius the means use), after a Spread change
-//        job 2      peak envelopes: main = largest level within +-max(1/6 oct, 60 Hz), sidechain within +-max(1/12 oct, 30 Hz)
+//        job 2      peak envelopes: main = largest level within +-max(1/6 oct, 60 Hz); sidechain (only with
+//                   spaceWidthOct > 0) = largest of the level at the grid frequency (between its two bins) and the bins
+//                   within +-(2^spaceWidthOct - 1) x that frequency
 //        job 3      main envelope floored 40 dB under its maximum and limited to 3 dB over its Gaussian mean
 //        job 4      soft peak-top terms
-//        job 5      reference = mean + Focus x (soft top - mean) - 1 dB; Space activity = smoothstep of the distance under
-//                   the sidechain maximum (none at spaceLoDb, full at spaceHiDb) x gate on that maximum (-70..-40 dB)
+//        job 5      reference = mean + Focus x (soft top - mean) - 1 dB
 // HOW IT IS USED  included by gen/fft_engine.genexpr after gen/lib/fft_bin.genexpr; results are used in the next frame.
 
 if (k == 1026) {
@@ -20,6 +21,7 @@ if (k == 1026) {
     jIdx = 0;
     envMax = -120;
     envTop = -120;
+    gridW = spaceWidthOct;
 } else if (k > 1026 && job < 6) {
     i = jIdx;
     if (job == 0) {
@@ -49,11 +51,13 @@ if (k == 1026) {
         }
         poke(envM, top, i);
         envMax = max(envMax, top);
-        if (scOn) {
-            halfW = max(fg * (pow(2, 1 / 12) - 1), 30);
-            lo = clamp(ceil((fg - halfW) / df), 0, nBins - 1);
-            hi = clamp(floor((fg + halfW) / df), lo, nBins - 1);
-            top = -200;
+        if (scOn && gridW > 0) {
+            halfW = fg * (pow(2, gridW) - 1);
+            x = min(fg / df, nBins - 1);
+            xLo = min(floor(x), nBins - 2);
+            top = peek(lvSc, xLo) * (xLo + 1 - x) + peek(lvSc, xLo + 1) * (x - xLo);
+            lo = max(ceil((fg - halfW) / df), 0);
+            hi = min(floor((fg + halfW) / df), nBins - 1);
             for (j = lo; j <= hi; j += 1) {
                 top = max(top, peek(lvSc, j));
             }
@@ -95,14 +99,6 @@ if (k == 1026) {
             s = gMean + focusAmt * (log(max(soft / row, 0.000000000000000000000000000001)) / topP + envTop - gMean);
         }
         poke(refG, s - offDb, i);
-        act = 0;
-        if (scOn) {
-            under = scMax - max(peek(envSc, i), scMax - 60);
-            full = min(spaceHiDb, spaceLoDb - 0.1);
-            t = (spaceLoDb - under) / (spaceLoDb - full);
-            act = ramp01(t) * ramp01((scMax + 70) / 30);
-        }
-        poke(actG, act, i);
     }
     jIdx = jIdx + 1;
     if (jIdx >= nG) {
