@@ -28,11 +28,11 @@ function tokenOf(name, attr) {
 }
 
 var GLOBALS = ["smoothAmt", "spreadOct", "focusAmt", "attackMs", "releaseMs", "spaceAmt", "spaceAttackMs",
-    "spaceReleaseMs", "spaceFocusAmt", "maxCutDb", "maxBoostDb", "mixAmt", "outGainDb"];
-var SPACE = ["lblSpAtk", "lblSpFocus", "lblSpRel", "lblSpace", "spaceAmt", "spaceAttackMs", "spaceFocusAmt", "spaceReleaseMs"];
-var SPACE_BOXES = ["spaceAmt", "spaceAttackMs", "spaceReleaseMs", "spaceFocusAmt"];
+    "spaceReleaseMs", "spaceFocusAmt", "spaceWidthAmt", "maxCutDb", "maxBoostDb", "mixAmt", "outGainDb"];
+var SPACE = ["lblSpAtk", "lblSpFocus", "lblSpRel", "lblSpWidth", "lblSpace", "spaceAmt", "spaceAttackMs", "spaceFocusAmt", "spaceReleaseMs", "spaceWidthAmt"];
+var SPACE_BOXES = ["spaceAmt", "spaceAttackMs", "spaceReleaseMs", "spaceFocusAmt", "spaceWidthAmt"];
 var DIAL_LABELS = ["lblAmt", "lblFreq", "lblQ"];
-var ALL = GLOBALS.concat(["deltaOn", "analyzeOn", "lblSpace", "lblSpAtk", "lblSpRel", "lblSpFocus"], DIAL_LABELS);
+var ALL = GLOBALS.concat(["deltaOn", "analyzeOn", "lblSpace", "lblSpAtk", "lblSpRel", "lblSpFocus", "lblSpWidth"], DIAL_LABELS);
 for (var n = 1; n <= 6; n++) ALL = ALL.concat(["n" + n + "On", "n" + n + "Type", "n" + n + "Freq", "n" + n + "Amt", "n" + n + "Q"]);
 function nodeControls(n) { return ["n" + n + "Amt", "n" + n + "Freq", "n" + n + "Q", "n" + n + "Type"]; }
 function dimmedNames() {
@@ -61,8 +61,8 @@ assert(tokenOf("n1Freq", "activedialcolor") === "live_value_arc", "on node dial 
 assert(tokenOf("n2On", "activebgoncolor") === "live_control_selection", "the On switch of an off node stays normal");
 
 // Space controls follow the sidechain source: dimmed at 0, normal at 1, text and labels included
-assert(SPACE_BOXES.every(function (n) { return tokenOf(n, "activeslidercolor") === "live_surface_bg" && tokenOf(n, "textcolor") === "live_control_fg_off_zombie"; }), "no sidechain: all four Space boxes dimmed alike");
-assert(["lblSpace", "lblSpAtk", "lblSpRel", "lblSpFocus"].every(function (n) { return tokenOf(n, "textcolor") === "live_control_zombie"; }), "no sidechain: Space, Attack and Release labels dimmed");
+assert(SPACE_BOXES.every(function (n) { return tokenOf(n, "activeslidercolor") === "live_surface_bg" && tokenOf(n, "textcolor") === "live_control_fg_off_zombie"; }), "no sidechain: all five Space boxes dimmed alike");
+assert(["lblSpace", "lblSpAtk", "lblSpRel", "lblSpFocus", "lblSpWidth"].every(function (n) { return tokenOf(n, "textcolor") === "live_control_zombie"; }), "no sidechain: Space, Attack and Release labels dimmed");
 assert(tokenOf("releaseMs", "textcolor") === null, "other numbox text is never recoloured");
 outs = [];
 param("scOn", 1);
