@@ -146,7 +146,8 @@ def space_study(pad, bass, lines, keep):
                 y = sd.apply_precise(pad, space_cuts(Lsc, L, RULES[name](Lsc, L), space), CFG)
             else:
                 zero, full = map(float, name.split()[-1].split('/'))
-                y = bc.apply_gains(pad, sr.space_bins(bass, pad, space, zero_db=zero, full_db=full))
+                y = bc.apply_gains(pad, sr.space_bins(bass, pad, space, zero_db=zero, full_db=full,
+                                                         width_oct=1 / 12)   # widened sidechain peaks)
             _, b = aligned(pad, y)
             _, Po = sr.third_oct(b)
             cut = lambda m: 10 * np.log10(Pp[m].sum() / Po[m].sum())
