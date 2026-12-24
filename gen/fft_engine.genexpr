@@ -18,9 +18,15 @@
 //        ch 3 = Space reduction present in that cut (dB, after Mix): the whole Space cut also where Smooth and Space
 //        together reach Max Cut (ch 2 is then only the remainder), never above the total, never below 0.
 //        Unbound = writes ignored.
-// SPACE  per bin: how far the compared sidechain level lies under the frame's loudest sidechain bin. The compared level
-//        is the bin's own sidechain level; with spaceWidthOct > 0 it is the larger of that and the sidechain peak
-//        envelope on the grid. Level, envelope and maximum all come from the previous frame.
+// SPACE  the sidechain is compared with a line that falls 3 dB per octave: every sidechain level is weighted by
+//        +3 dB per octave (0 dB at 1 kHz, held below 40 Hz; table scTilt, built with the other per-bin tables). Per bin:
+//        how far the compared weighted level lies under the frame's loudest weighted bin between Range Low and Range
+//        High (the bins whose cut the range allows; none = no Space). The compared level is the
+//        bin's own; with spaceWidthOct > 0 the larger of that and the peak envelope of the weighted levels on the grid.
+//        The silence gate alone uses the loudest unweighted level of the same bins. All of these come from the previous
+//        frame. A peak just outside a line does not set these maxima, but it still raises levels inside: through its
+//        analysis lobe (two bins), and with a width through the envelope (up to spaceWidthOct away), where it can then
+//        lie above the line and duck fully.
 // PARAMS  see below. With Mix <= 1 the total cut never exceeds maxCutDb (Mix above 1 exaggerates).
 // PARTS   gen/lib/fft_bin.genexpr (analysis + cut of one bin), gen/lib/fft_grid.genexpr (reference and Space
 //        envelope grids), node shapes and knee / attack-release functions from gen/lib/nodes.genexpr and smooth.genexpr.
@@ -44,8 +50,8 @@ Param spaceAmt(0, min=0, max=1);            // Space amount
 Param spaceAttackMs(10, min=0.5, max=500);  // Space attack
 Param spaceReleaseMs(100, min=10, max=5000);// Space release
 Param spaceWidthOct(0, min=0, max=0.25);    // Space reach to each side of a sidechain peak (octaves), 0 = none
-Param spaceLoDb(18, min=6, max=48);         // no Space where the sidechain is this far under its own maximum
-Param spaceHiDb(12, min=0, max=42);         // full Space where it is within this of its maximum
+Param spaceLoDb(18, min=6, max=48);         // no Space where the sidechain is this far under the falling line
+Param spaceHiDb(12, min=0, max=42);         // full Space where it is within this of the line
 Param maxCutDb(12, min=1, max=24);          // Max Cut (also scales Space)
 Param maxBoostDb(6, min=0, max=12);         // Max Boost (limit for negative Smooth)
 Param mixAmt(1, min=0, max=2);              // Mix (above 1 = exaggerate)
@@ -64,7 +70,8 @@ Buffer dispBuf;
 
 // per bin
 Data lvM(1025);            // main detail level, dB
-Data lvSc(1025);           // sidechain detail level, dB
+Data lvSc(1025);           // sidechain detail level plus its weight, dB
+Data scTilt(1025);         // weight of the sidechain level: TILT_DB per octave from 1 kHz
 Data gridPos(1025);        // position of the bin on the 1/12 octave grid
 Data wnode(1025);          // node weight
 Data rsSt(1025);           // Smooth cut after attack / release
@@ -92,8 +99,11 @@ History kRad(1);           // kernel radius in grid points
 History spLast(-1);
 History envMax(-120);
 History envTop(-120);
-History scMax(-120);       // loudest sidechain bin of the frame, collected during bins 0..1025
-History scRef(-120);       // loudest sidechain bin of the previous frame
+History scMax(-120);       // loudest weighted sidechain bin of the frame, collected during bins 0..1025
+History scRef(-120);       // loudest weighted sidechain bin of the previous frame
+History rawMax(-120);      // the same two for the unweighted level (silence gate)
+History rawRef(-120);
+History binLo(0), binHi(1024);     // first and last bin inside Range Low .. Range High
 History gridW(0);          // width the sidechain envelope was built with (0 = not built)
 History aaCo(0), arCo(0), saCo(0), srCo(0);
 History atL(-1), reL(-1), satL(-1), sreL(-1), arSr(-1);
@@ -109,6 +119,7 @@ hop = 512;
 thrDb = 1.5;               // knee threshold
 topP = 0.8;                // soft peak-top sharpness, 1 / dB
 offDb = 1;                 // the reference is lowered by this much
+TILT_DB = 3;               // fall of the Space comparison line, dB per octave
 
 k = in7;
 if (k == 0) {
@@ -120,6 +131,10 @@ if (k == 0) {
     scOn = spaceAmt > 0;
     scRef = scMax;
     scMax = -120;
+    rawRef = rawMax;
+    rawMax = -120;
+    binLo = ceil(rangeLoHz * 2048 / fsHz);
+    binHi = floor(rangeHiHz * 2048 / fsHz);
     build = (fsHz != srTab);
     srTab = fsHz;
     // @include gen/lib/fft_nodes.genexpr
