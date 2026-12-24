@@ -416,3 +416,10 @@ def test_no_template_leftovers():
     texts = [b.get("text", "") for b in boxes_by_id().values()]
     assert not [t for t in texts if t.startswith(("cpuTest", "print")) or t in ("*~ 0", "*~ 0.")]
     assert not [t for t in texts if t.startswith("pfft~") and t not in ("pfft~ smothe_engine_fft~ 2048 4 0 1", "pfft~ smothe_view_fft~ 8192 4")]
+
+
+def test_sidechain_menus_start_with_two_items():
+    """A live.menu with a single enum item shows the number 0 instead of the item: the saved placeholders are two."""
+    for name in ("SC From", "SC Tap"):
+        v = valueof(param_boxes()[name])
+        assert v["parameter_enum"] == ["-", "-"] and v["parameter_mmax"] == 1, name
