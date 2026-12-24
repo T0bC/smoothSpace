@@ -2,11 +2,13 @@
 //
 // WHAT   At bin k:
 //        1. detail level of bin k-1: [1 2 1] / 4 over the mid power, dB, full-scale sine = 0 dB (bin 1025 of the full
-//           spectrum mirrors bin 1023). It overwrites the table of the previous frame behind the read position.
+//           spectrum mirrors bin 1023). It overwrites the table of the previous frame behind the read position; the
+//           sidechain level is stored with its weight scTilt (built in step 2 at least one sample before). The loudest
+//           weighted and unweighted sidechain level are collected from the bins binLo..binHi (inside the range lines).
 //        2. targets of bin j = k+1 (and 0 at k = 0) from the previous frame: knee of level - reference times Smooth and
 //           node weight, clamped; Space = activity x presence of the main bin x Space x Max Cut; activity = smoothstep of
-//           the compared sidechain level's distance under the sidechain maximum (none at spaceLoDb, full at spaceHiDb)
-//           x gate on that maximum (-70..-40 dB). lvSc[j] is read ahead of the write position: previous frame.
+//           the compared weighted sidechain level's distance under that weighted maximum (none at spaceLoDb, full at
+//           spaceHiDb) x gate on the unweighted maximum (-70..-40 dB). lvSc[j] is read ahead of the write position: previous frame.
 //        3. for bin k: Smooth target widened to the largest of bins k-1..k+1, attack / release per hop for both paths,
 //           total = clamp(sum, -Max Boost, Max Cut) x Mix, 0 outside Range; Space reduction present in the
 //           total = the Space cut, not above the total before Mix and not below 0, x Mix; gain into gTab, values into dispBuf
@@ -26,8 +28,13 @@ if (k <= 1025) {
         if (scOn) {
             psL = (k == 1) ? ps0 : ps2;
             lv = 10 * log10(max((0.25 * psL + 0.5 * ps1 + 0.25 * ps0) / fullScale, 0.000000000001));
-            poke(lvSc, lv, k - 1);
-            scMax = max(scMax, lv);
+            wlv = lv + peek(scTilt, k - 1);
+            poke(lvSc, wlv, k - 1);
+            // the two maxima: bins inside the range lines only
+            if (k - 1 >= binLo && k - 1 <= binHi) {
+                rawMax = max(rawMax, lv);
+                scMax = max(scMax, wlv);
+            }
         }
     }
     pm2 = pm1;
@@ -50,6 +57,7 @@ if (k < nBins) {
             hz = j * fsHz / 2048;
             if (build) {
                 poke(gridPos, clamp(log2(max(hz, 0.001) / 20) * 12, 0, nG - 1), j);
+                poke(scTilt, TILT_DB * log2(max(hz, 40) / 1000), j);
                 wAcc = 0;
                 for (nn = 0; nn < 6; nn += 1) {
                     ndOn = peek(ndLast, nn * 5);
@@ -83,7 +91,7 @@ if (k < nBins) {
                     lvS = max(lvS, peek(envSc, gLo) * (1 - fr) + peek(envSc, gLo + 1) * fr);
                 }
                 full = min(spaceHiDb, spaceLoDb - 0.1);
-                act = ramp01((spaceLoDb - (scRef - lvS)) / (spaceLoDb - full)) * ramp01((scRef + 70) / 30);
+                act = ramp01((spaceLoDb - (scRef - lvS)) / (spaceLoDb - full)) * ramp01((rawRef + 70) / 30);
                 tP = spaceAmt * maxCutDb * act * ramp01((lv + 85) / 15);
             }
         }
