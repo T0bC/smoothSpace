@@ -27,6 +27,11 @@ def act_vsmain(Lsc, L, lo_db=-12.0, hi_db=6.0):
     return _smoothstep((Lsc - L - lo_db) / (hi_db - lo_db)) * sd.space_f(Lsc, L)
 
 
+def tilt_db(n_bins=1025):
+    """Weight per bin that Space adds to a sidechain level: +3 dB per octave around 1 kHz, held below 40 Hz."""
+    return 3 * np.log2(np.maximum(np.arange(n_bins) * bc.DF, 40.0) / 1000.0)
+
+
 def compared_levels(Lsc, width_oct=0.0):
     """Sidechain levels (F, 1025) -> the level Space compares per bin. Width 0: the bin's own level. Else the larger of
     it and the peak envelope on the 1/12 octave grid: per grid point the largest of the level at its frequency (between
@@ -46,13 +51,18 @@ def compared_levels(Lsc, width_oct=0.0):
 
 
 def space_bins(sc, main, space=1.0, max_cut=12.0, zero_db=18.0, full_db=12.0, attack_ms=10.0, release_ms=100.0,
-               width_oct=0.0):
-    """Space from FFT frames, per bin: smoothstep of the compared sidechain level's distance under the frame's loudest
-    sidechain bin, times the gates -> cut dB (F, 1025)."""
+               width_oct=0.0, range_lo=20.0, range_hi=20000.0):
+    """Space from FFT frames, per bin: smoothstep of the distance of the compared weighted sidechain level under the
+    frame's loudest weighted bin (= under a line falling 3 dB per octave), times the gates (the silence gate on the
+    unweighted maximum). Both maxima and the cut: bins inside range_lo..range_hi Hz only -> cut dB (F, 1025)."""
     Lsc, L = bc.spectrum_levels(sc), bc.spectrum_levels(main)
-    under = Lsc.max(-1, keepdims=True) - compared_levels(Lsc, width_oct)
-    act = _smoothstep((zero_db - under) / (zero_db - full_db)) * _smoothstep((Lsc.max(-1, keepdims=True) + 70) / 30)
-    a = act * _smoothstep((L + 85) / 15)
+    W = Lsc + tilt_db(Lsc.shape[-1])
+    f = np.arange(Lsc.shape[-1]) * bc.DF
+    inside = (f >= range_lo) & (f <= range_hi)
+    loudest = lambda v: np.where(inside, v, -120.0).max(-1, keepdims=True)
+    under = loudest(W) - compared_levels(W, width_oct)
+    act = _smoothstep((zero_db - under) / (zero_db - full_db)) * _smoothstep((loudest(Lsc) + 70) / 30)
+    a = act * _smoothstep((L + 85) / 15) * inside
     return sd.ar_filter(space * max_cut * a, attack_ms, release_ms, bc.HOP, FS)
 
 
