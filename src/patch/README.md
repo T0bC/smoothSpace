@@ -61,7 +61,8 @@ The `"_about"` key at the top of `sections.json` and `order.json` is a note for 
 - `---set`: the same names and units, sent by the view; routed back into the matching control (percent times 100),
   which then echoes through `---param` / `---view`.
 
-Scripting names of the parameter boxes equal the names used on the buses, except the node Q dials (`n<k>Q`, bus name `n<k>Width`).
+Scripting names of the parameter boxes equal the names used on the buses, except the node Q dials (`n<k>Q`, bus name `n<k>Width`)
+and Space Width (`spaceWidthAmt`, bus name `spaceWidthOct`).
 
 ## Parameters
 
@@ -75,9 +76,10 @@ Live parameters (every box with a longname must be in `parameters.json`; n = 1..
 | `Attack`, `Space Attack` | live.numbox | 0.5..500 ms (exponent 4), 5 / 10 |
 | `Release`, `Space Release` | live.numbox | 10..5000 ms (exponent 4), 120 / 100 |
 | `Space` | live.numbox | 0..100 %, 0 |
-| `Space Focus` | live.numbox | 0..100 %, 100 (sends `spaceLoDb` = 18 + 30 (1 - f), `spaceHiDb` = 12 + 12 (1 - f), f = value / 100) |
+| `Space Focus` | live.numbox | 0..100 %, 66 (sends `spaceLoDb` = 18 + 30 (1 - f), `spaceHiDb` = 12 + 12 (1 - f), f = value / 100) |
+| `Space Width` | live.numbox | 0..100 %, 0 (sends `spaceWidthOct` = value / 400: reach to each side of a sidechain peak, octaves) |
 | `Max Cut` / `Max Boost` | live.numbox | 1..24 dB, 12 / 0..12 dB, 6 |
-| `Range Low` / `Range High` | live.numbox (never shown) | 20..20000 Hz (exponent 5), 20 / 20000 |
+| `Range Low` / `Range High` | live.numbox (never shown) | 20..20000 Hz (exponent 5), 20 / 20000 (limit both cuts; Space also takes the sidechain's loudest level and silence gate from inside them) |
 | `Mix` / `Output` | live.numbox | 0..200 %, 100 / -12..12 dB, 0 |
 | `Delta` | live.text toggle (section `dsp_gen`) | Off / On, Off |
 | `n On` | live.text toggle | Off / On; nodes 1 and 6 On |
@@ -88,7 +90,7 @@ Live parameters (every box with a longname must be in `parameters.json`; n = 1..
 | `Selected Node`, `Analyze` | live.numbox / live.text | view state: stored only, deferred; 1 / On |
 | `SC From`, `SC Tap` | live.menu (hidden from automation) | filled by `sc_routing.js`, not in a bank |
 
-Banks: Main, Nodes 1-2, Nodes 3-4, Nodes 5-6, Types (Delta, the six types, Focus).
+Banks: Main, Nodes 1-2, Nodes 3-4, Nodes 5-6, Types (Delta, the six types, Focus), Space (Space Focus, Space Width).
 
 ## Adding to the template
 
