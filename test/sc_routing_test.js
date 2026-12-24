@@ -180,12 +180,27 @@ IO[29].type = { display_name: "No Input", identifier: 18 };
 outs[2].length = 0; onLiveChange();
 check(outs[2].length === 1 && scOn() === "scOn 0", "routing changed in Live back to No Input -> scOn 0");
 
-// 9b. empty list -> "-" item + set 0; pick of it ignored
+// 9b. empty list -> placeholder items + set 0; a pick of either is ignored. A live.menu (enum) needs two items to
+// show text, with one item Live shows the number 0: no menu ever gets fewer than two.
 var saveTypes = IO[29].types; IO[29].types = mkList([]); onLiveChange();
-check(lastMenu(0).items.join("|") === "-" && lastMenu(0).sel === 0, "empty list -> - and set 0");
-nw = writes.length; type(0);
-check(writes.length === nw, "pick of empty-list - ignored");
+check(lastMenu(0).items.join("|") === "-|-" && lastMenu(0).sel === 0, "empty list -> two - items and set 0, got " + lastMenu(0).items.join("|"));
+nw = writes.length; type(0); type(1);
+check(writes.length === nw && outs[0][outs[0].length - 1] === "set 0", "pick of empty-list - ignored, selection restored");
 IO[29].types = saveTypes; onLiveChange();
+
+// 9c. No Input: Live offers no channel list, or one nameless channel; a single named channel
+var saveChans = IO[29].chans, saveChan = IO[29].chan;
+IO[29].chans = mkList([]); IO[29].chan = null; onLiveChange();
+check(lastMenu(1).items.join("|") === "-|-" && lastMenu(1).sel === 0, "no channels: Tap shows -, got " + lastMenu(1).items.join("|"));
+nw = writes.length; channel(1);
+check(writes.length === nw, "pick of Tap placeholder writes nothing");
+IO[29].chans = [{ display_name: "", identifier: 77 }]; IO[29].chan = IO[29].chans[0]; onLiveChange();
+check(lastMenu(1).items.join("|") === "-|-" && lastMenu(1).sel === 0, "nameless channel: Tap shows -, got " + lastMenu(1).items.join("|"));
+IO[29].chans = [{ display_name: "Post Mixer", identifier: 78 }]; IO[29].chan = IO[29].chans[0]; onLiveChange();
+check(lastMenu(1).items.join("|") === "Post Mixer|-" && lastMenu(1).sel === 0, "one channel: second item is a placeholder, got " + lastMenu(1).items.join("|"));
+nw = writes.length; channel(1);
+check(writes.length === nw && outs[1][outs[1].length - 1] === "set 0", "pick of the padding - ignored");
+IO[29].chans = saveChans; IO[29].chan = saveChan; onLiveChange();
 
 // 10. duplicate name: another track also called Bass -> entry kept, one log line, ids decide
 TRACK_NAMES[104] = "Bass";
