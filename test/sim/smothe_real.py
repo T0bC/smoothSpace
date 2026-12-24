@@ -27,12 +27,32 @@ def act_vsmain(Lsc, L, lo_db=-12.0, hi_db=6.0):
     return _smoothstep((Lsc - L - lo_db) / (hi_db - lo_db)) * sd.space_f(Lsc, L)
 
 
-def space_bins(sc, main, space=1.0, max_cut=12.0, zero_db=18.0, full_db=12.0, attack_ms=10.0, release_ms=100.0):
-    """Space from FFT frames: act_selfmax on the 1/12 octave peak envelope of the sidechain -> cut dB (F, 1025)."""
+def compared_levels(Lsc, width_oct=0.0):
+    """Sidechain levels (F, 1025) -> the level Space compares per bin. Width 0: the bin's own level. Else the larger of
+    it and the peak envelope on the 1/12 octave grid: per grid point the largest of the level at its frequency (between
+    the two bins) and the bins within +-(2^width_oct - 1) x that frequency."""
+    if width_oct <= 0:
+        return Lsc
+    f = np.arange(Lsc.shape[-1]) * bc.DF
+    env = np.empty(Lsc.shape[:-1] + (bc.G,))
+    for g, fg in enumerate(bc.grid_hz()):
+        inside = np.abs(f - fg) <= fg * (2 ** width_oct - 1)
+        x = min(fg / bc.DF, len(f) - 1)
+        lo = min(int(x), len(f) - 2)
+        env[..., g] = Lsc[..., lo] * (lo + 1 - x) + Lsc[..., lo + 1] * (x - lo)
+        if inside.any():
+            env[..., g] = np.maximum(env[..., g], Lsc[..., inside].max(-1))
+    return np.maximum(Lsc, bc.to_bins(env))
+
+
+def space_bins(sc, main, space=1.0, max_cut=12.0, zero_db=18.0, full_db=12.0, attack_ms=10.0, release_ms=100.0,
+               width_oct=0.0):
+    """Space from FFT frames, per bin: smoothstep of the compared sidechain level's distance under the frame's loudest
+    sidechain bin, times the gates -> cut dB (F, 1025)."""
     Lsc, L = bc.spectrum_levels(sc), bc.spectrum_levels(main)
-    under = Lsc.max(-1, keepdims=True) - bc.env_grid(Lsc, floor_db=60.0, half_oct=1 / 12, min_hz=30.0)
+    under = Lsc.max(-1, keepdims=True) - compared_levels(Lsc, width_oct)
     act = _smoothstep((zero_db - under) / (zero_db - full_db)) * _smoothstep((Lsc.max(-1, keepdims=True) + 70) / 30)
-    a = bc.to_bins(act) * _smoothstep((L + 85) / 15)
+    a = act * _smoothstep((L + 85) / 15)
     return sd.ar_filter(space * max_cut * a, attack_ms, release_ms, bc.HOP, FS)
 
 
