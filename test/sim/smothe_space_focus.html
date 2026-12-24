@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What Space Focus does</title>
+<meta name="claude:search" content="An explainer for the Space Focus control of the Max for Live device smotheSpace, a frequency-selective sidechain ducker. It compares Focus 100 % and 0 % with spectrum pictures and a loop player for a pad ducked by a bass and by a synthesised lead.">
+<style>
+/* layout: one column; per sidechain two panels side by side (stacked on phones), player under them */
+:root{--bg:#f7f6fa;--card:#ffffff;--ink:#1d1a26;--muted:#605a70;--line:#dcd8e6;--sc:#6b4fb8;--pad:#0f7a6c;
+--font:system-ui,-apple-system,"Segoe UI",sans-serif;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15131b;--card:#1d1a25;--ink:#ebe8f2;--muted:#a59fb6;--line:#35303f;--sc:#b9a2e6;--pad:#4fd0ba;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#15131b;--card:#1d1a25;--ink:#ebe8f2;--muted:#a59fb6;--line:#35303f;--sc:#b9a2e6;--pad:#4fd0ba;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--font)}
+main{max-width:980px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:1.9rem;line-height:1.2;margin:0 0 8px;text-wrap:balance}
+h2{font-size:1.3rem;margin:36px 0 4px}
+h3{font-size:1.05rem;margin:0 0 8px}
+p{max-width:65ch;margin:0 0 8px}
+.note{color:var(--muted);font-size:.93rem}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}
+@media (max-width:759px){.pair{grid-template-columns:minmax(0,1fr)}}
+figure{margin:0;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 8px}
+figcaption{font-size:.92rem;padding:8px 4px 0;font-variant-numeric:tabular-nums}
+svg{display:block;width:100%;height:auto;font-family:var(--font)}
+.shade{fill:var(--sc)}
+.grid{stroke:var(--line);stroke-width:1}
+.axis{stroke:var(--muted);stroke-width:1}
+.sc{fill:var(--sc);fill-opacity:.28;stroke:var(--sc);stroke-width:2.2;stroke-linejoin:round}
+.level{stroke:var(--ink);stroke-width:1.2;stroke-dasharray:5 4}
+.after{fill:var(--pad);fill-opacity:.45;stroke:none}
+.before{fill:none;stroke:var(--pad);stroke-width:1.5;stroke-linejoin:round}
+.bar{fill:var(--sc)}
+.dot{fill:var(--sc);stroke:var(--ink);stroke-width:1.5}
+.tick{fill:var(--muted);font-size:13px}
+.head{fill:var(--ink);font-size:14px;font-weight:600}
+.lab{fill:var(--ink);font-size:13px;stroke:var(--card);stroke-width:4px;paint-order:stroke;stroke-linejoin:round}
+.strong{font-weight:600}
+.player{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:12px;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px}
+button{font:inherit;color:var(--ink);background:transparent;border:1px solid var(--muted);border-radius:6px;padding:7px 12px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--sc);outline-offset:2px}
+.play{min-width:5.5em;font-weight:600}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--card)}
+label{display:flex;gap:6px;align-items:center}
+progress{flex:1 1 160px;height:8px;accent-color:var(--sc)}
+.status{flex-basis:100%;margin:0;color:var(--muted);font-size:.9rem}
+</style>
+</head>
+<body>
+<main>
+<h1>What Space Focus does</h1>
+<p>Space turns the pad down only where the other instrument is strong. <b>Focus</b> sets how strong is strong enough: at 100 % only the other instrument's loudest frequency areas push the pad down, at 0 % its weaker overtones do too, so much more of the pad gets out of the way.</p>
+<p class="note">Settings here: Space 100 %, Width 0 %, Max Cut 12 dB, Space Attack 10 ms, Release 100 ms. The pictures and sounds come from a computer model of the device, not from a recording in Live.</p>
+
+<h2>Bass as sidechain</h2>
+<p class="note">One moment of the loop, at {{bass_time}} s. Violet shading marks where the pad is turned down (stronger colour, deeper cut); the bar marks cuts of 6 dB or more.</p>
+<div class="pair">{{bass_figs}}</div>
+{{bass_player}}
+
+<h2>Synthesised lead as sidechain</h2>
+<p class="note">A simple lead made for this page, using notes that are strong in the pad. One moment, at {{lead_time}} s.</p>
+<div class="pair">{{lead_figs}}</div>
+{{lead_player}}
+
+<h2>Rule of thumb</h2>
+<p>{{rule_high}}<br>{{rule_low}}</p>
+</main>
+<script>
+(() => {
+  const LOOP = 16, V = ['dry', 'f100', 'f0'];
+  let ctx, current = null;
+  const players = [...document.querySelectorAll('.player')].map(el => {
+    const p = {el, key: el.dataset.case, v: 'dry', pos: 0, t0: 0, src: [], gain: {}, buf: null, busy: false,
+      btn: el.querySelector('.play'), solo: el.querySelector('input'), bar: el.querySelector('progress'),
+      status: el.querySelector('.status')};
+    p.note = p.status.textContent;
+    p.btn.addEventListener('click', () => p.src.length ? stop(p) : start(p));
+    el.querySelectorAll('[data-v]').forEach(b => b.addEventListener('click', () => {
+      p.v = b.dataset.v;
+      el.querySelectorAll('[data-v]').forEach(o => o.setAttribute('aria-pressed', String(o === b)));
+      mix(p);
+    }));
+    p.solo.addEventListener('change', () => mix(p));
+    return p;
+  });
+  const position = p => p.src.length ? (p.pos + Math.max(0, ctx.currentTime - p.t0)) % LOOP : p.pos;
+  function mix(p) {
+    if (!p.src.length) return;
+    const on = (p.solo.checked ? 'solo_' : 'mix_') + p.v;
+    for (const k in p.gain) p.gain[k].gain.setTargetAtTime(k === on ? 1 : 0, ctx.currentTime, 0.008);
+  }
+  function stop(p) {
+    p.pos = position(p);
+    p.src.forEach(s => s.stop());
+    p.src = []; p.gain = {};
+    p.btn.textContent = 'Play';
+  }
+  async function start(p) {
+    if (p.busy) return;
+    p.busy = true;
+    ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+    ctx.resume();
+    current = p;
+    players.forEach(o => { if (o !== p && o.src.length) stop(o); });
+    try {
+      if (!p.buf) {
+        p.status.textContent = 'Loading audio...';
+        const names = ['mix', 'solo'].flatMap(k => V.map(v => k + '_' + v));
+        const bufs = await Promise.all(names.map(async n => {
+          const r = await fetch(p.key + '_' + n + '.mp4');
+          if (!r.ok) throw new Error(r.status);
+          return ctx.decodeAudioData(await r.arrayBuffer());
+        }));
+        p.buf = Object.fromEntries(names.map((n, i) => [n, bufs[i]]));
+        p.status.textContent = p.note;
+      }
+      if (current !== p) return;
+      const at = ctx.currentTime + 0.05;
+      p.t0 = at;
+      for (const n in p.buf) {
+        const s = ctx.createBufferSource(), g = ctx.createGain();
+        s.buffer = p.buf[n]; s.loop = true; s.loopEnd = Math.min(LOOP, s.buffer.duration);
+        g.gain.value = 0;
+        s.connect(g).connect(ctx.destination);
+        s.start(at, p.pos);
+        p.src.push(s); p.gain[n] = g;
+      }
+      mix(p);
+      p.btn.textContent = 'Pause';
+    } catch (e) {
+      p.status.textContent = 'The audio did not load. Reload the page and press Play again.';
+    } finally {
+      p.busy = false;
+    }
+  }
+  (function tick() {
+    players.forEach(p => { p.bar.value = ctx ? position(p) : 0; });
+    requestAnimationFrame(tick);
+  })();
+})();
+</script>
+</body>
+</html>
