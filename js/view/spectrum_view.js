@@ -71,7 +71,7 @@ function duckY(db, H, layout) { return layout.yOfAmount(-Math.max(0, Math.min(1,
 function create(layout) {
     var B = layout.BANDS;
     var bandX = new Float64Array(B), bandHue = [], cacheW = -1, hueGrad = null;
-    var band = null, sm = null, cp = null, red = null, ref = null, near = null, al = null;
+    var band = null, sm = null, cp = null, du = null, red = null, ref = null, near = null, al = null;
     var alSm = new Float64Array(B), alSp = new Float64Array(B), alBo = new Float64Array(B);
     var L = {
         x0: 0, x1: 0, whiteA: null, yLine: null, ySmooth: null, yOut: null, yBoost: null, yWhite: null, ySc: null, yDuck: null,
@@ -85,7 +85,7 @@ function create(layout) {
         cacheW = W;
         hueGrad = null;
         band = new Int32Array(W);
-        sm = new Float64Array(W); cp = new Float64Array(W); red = new Float64Array(W);
+        sm = new Float64Array(W); cp = new Float64Array(W); du = new Float64Array(W); red = new Float64Array(W);
         ref = new Float64Array(W); near = new Float64Array(W); al = new Float64Array(W);
         L.whiteA = al;
         L.yLine = new Float64Array(W); L.ySmooth = new Float64Array(W); L.yOut = new Float64Array(W);
@@ -125,6 +125,7 @@ function create(layout) {
         var binHz = sampleRate / (2 * (r.sm.length - 1));
         fft.dispToColumns(r.sm, binHz, sm, W, true);
         fft.dispToColumns(r.sp, binHz, cp, W, true);
+        fft.dispToColumns(r.duck, binHz, du, W, true);
         for (x = 0; x < W; x++) red[x] = sm[x] + cp[x];
         if (normal) {
             fft.dispToColumns(r.S, binHz, ref, W, false);
@@ -148,8 +149,8 @@ function create(layout) {
             L.yOut[x] = yOf(input - cut);
             L.yBoost[x] = yOf(input + boost);
             white[x] = yOf(ref[x]);
-            duckBuf[x] = duckY(cp[x], H, layout);
-            if (cp[x] > maxDuck) maxDuck = cp[x];
+            duckBuf[x] = duckY(du[x], H, layout);
+            if (du[x] > maxDuck) maxDuck = du[x];
             b = band[x];
             if (smooth > alSm[b]) alSm[b] = smooth;
             if (space > alSp[b]) alSp[b] = space;
