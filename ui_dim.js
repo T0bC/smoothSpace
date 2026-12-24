@@ -73,8 +73,8 @@ addControls(["deltaOn", "analyzeOn"], "text");
 
 // Space does nothing without a sidechain source
 var noSidechain = function (s) { return !s.sc; };
-addControls(["spaceAmt", "spaceAttackMs", "spaceReleaseMs", "spaceFocusAmt"], "scNumbox", noSidechain);
-addControls(["lblSpace", "lblSpAtk", "lblSpRel", "lblSpFocus"], "label", noSidechain);
+addControls(["spaceAmt", "spaceAttackMs", "spaceReleaseMs", "spaceFocusAmt", "spaceWidthAmt"], "scNumbox", noSidechain);
+addControls(["lblSpace", "lblSpAtk", "lblSpRel", "lblSpFocus", "lblSpWidth"], "label", noSidechain);
 
 // the knob labels belong to the selected node
 addControls(["lblFreq", "lblAmt", "lblQ"], "label", function (s) { return !s.nodeOn[s.sel - 1]; });
