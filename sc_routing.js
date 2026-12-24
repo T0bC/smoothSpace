@@ -86,6 +86,7 @@ function currentIO() {
 // fillMenu(out, list, current): rebuild one live.menu (only if its items changed) and select `current`.
 // Protocol (live.menu, verified): ONE `_parameter_range <item> ...` message replaces all items
 // (each name is one atom, names with spaces stay one symbol), then `set <index>`. Empty list -> item "-" + set 0.
+// Never fewer than two items (a one-item enum shows "0" instead of its name): "-" is appended as padding.
 // Current entry not in the list (own track hidden) -> extra trailing "-" item, selected; real names keep 0..n-1.
 function fillMenu(out, list, current) {
     list = list || [];
@@ -101,6 +102,7 @@ function fillMenu(out, list, current) {
     var sel = idx;
     if (names.length === 0) { items = ["-"]; sel = 0; }
     else if (idx < 0 && current && out === 0) { items.push("-"); sel = names.length; }
+    if (items.length < 2) items.push("-");   // a one-item live.menu shows the number 0
     var key = items.join("\u0001");
     if (key !== shownKey[out] || names.length === 0) {
         outlet.apply(self, [out, "_parameter_range"].concat(items));
