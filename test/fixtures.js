@@ -2,8 +2,8 @@
  fixtures.js  --  synthetic meta, engine display and view FFT buffers for the view tests
 
  WHAT   Builds what the engine writes: the meta buffer (16 frames: 0..3 = peak main L / R and sidechain L / R,
-        linear; 4 = sample rate) as TEST.store.m, the display buffer (1025 bins of the 2048-point FFT x 3 channels:
-        reference dB, Smooth cut dB, Space cut dB) as TEST.store.d and the view FFT magnitudes (4096 bins; channel 1
+        linear; 4 = sample rate) as TEST.store.m, the display buffer (1025 bins of the 2048-point FFT x 4 channels:
+        reference dB, Smooth cut dB, Space cut dB, ducking dB = the Space cut here) as TEST.store.d and the view FFT magnitudes (4096 bins; channel 1
         main, 2 sidechain) as TEST.store.v. FX.setMeta(o) takes dB values; FX.setSpec(o) builds a synthetic pink-like
         spectrum with optional resonance, boost, Space cut and level offset.
  WHY    The view is tested against fixed inputs so any change in its drawing output shows up. No random numbers:
@@ -29,7 +29,7 @@ var FX = (function () {
     // reset(): fresh zeroed meta, display and view buffers (before any audio runs)
     function reset() {
         TEST.store.m = { frames: FRAMES, chans: 1, d: [new Float64Array(FRAMES)] };
-        TEST.store.d = { frames: DISP, chans: 3, d: [new Float64Array(DISP), new Float64Array(DISP), new Float64Array(DISP)] };
+        TEST.store.d = { frames: DISP, chans: 4, d: [new Float64Array(DISP), new Float64Array(DISP), new Float64Array(DISP), new Float64Array(DISP)] };
         TEST.store.v = { frames: BINS, chans: 2, d: [new Float64Array(BINS), new Float64Array(BINS)] };
     }
 
@@ -65,7 +65,7 @@ var FX = (function () {
         var d = TEST.store.d.d, v = TEST.store.v.d;
         for (k = 0; k < DISP; k++) {
             var f = k * 48000 / 2048;
-            d[0][k] = atHz(S, f); d[1][k] = atHz(rs, f); d[2][k] = atHz(rp, f);
+            d[0][k] = atHz(S, f); d[1][k] = atHz(rs, f); d[2][k] = atHz(rp, f); d[3][k] = atHz(rp, f);
         }
         for (k = 0; k < BINS; k++) {
             v[0][k] = magOf(atHz(L, k * 48000 / 8192));
