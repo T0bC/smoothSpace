@@ -19,8 +19,8 @@
         are Live theme tokens asked from live.colors (`theme` -> outlet 0, replies `<token> r g b a`), with fallbacks
         until they arrive. A foreground too dark to read on the canvas (light theme) keeps the fallback.
  Messages (from the patch):
-   buffers <metaName> <dispName> <viewName>  bind the buffers (disp: 1025 bins x reference, Smooth cut, Space cut
-                         in dB; view: FFT magnitudes, ch 1 main, ch 2 sidechain)
+   buffers <metaName> <dispName> <viewName>  bind the buffers (disp: 1025 bins x reference, Smooth cut, Space cut,
+                         ducking (Space in the total) in dB; view: FFT magnitudes, ch 1 main, ch 2 sidechain)
    <param> <value>       parameter echo in gen~ units (names = the Param block of gen/main.genexpr)
    selNode <1..6>        selected node
    analyzeOn <0|1>       0 = no spectrum and cut colours
@@ -222,7 +222,7 @@ function bang() {
     lastMs = now;
     var meta = toArray(bufMeta.peek(1, 0, 5));
     if (meta[4] > 0) sampleRate = meta[4];
-    var disp = [1, 2, 3].map(function (ch) { return toArray(bufDisp.peek(ch, 0, DISP_BINS)); });
+    var disp = [1, 2, 3, 4].map(function (ch) { return toArray(bufDisp.peek(ch, 0, DISP_BINS)); });
     var changed = reader.update(disp, meta, dt);
     if (analyze && bufView) {
         var sc = reader.sidechain ? toArray(bufView.peek(2, 0, VIEW_BINS)) : null;   // no signal: no read
