@@ -259,7 +259,7 @@ def steady(e, L, R, n=12):
 def test_node_weights_scale_the_smooth_cut():
     x = resonance(4096)
     L, R = (a[7] for a in spectra(x))                     # a frame wholly inside the signal
-    lv = bc.levels_db(np.abs(np.fft.rfft(0.5 * (bc.frames(x[:, 0])[7] + bc.frames(x[:, 1])[7]) * bc.window(N))) ** 2, N)
+    lv = bc.spectrum_levels(x)[7]
     S = bc.to_bins(bc.reference(bc.env_grid(lv), 1.0, 0.5, 3.0)) - 1.0
     e = Engine(smoothAmt=0.5, attackMs=0.5, releaseMs=10, n1On=0, n6On=0)
     steady(e, L, R)
@@ -567,17 +567,18 @@ def assert_finite(res, keys=STATE_OUT):
 
 
 @pytest.mark.parametrize("space", [0.0, 0.5])
-@pytest.mark.parametrize("where", ["main", "sidechain"])
+@pytest.mark.parametrize("where", ["main", "sidechain", "sidechain right"])
 @pytest.mark.parametrize("bad", [np.nan, np.inf, -np.inf])
 def test_one_bad_sample_does_not_stay_in_the_engine(bad, where, space):
     n = 24 * 512
     x, sc = resonance(n), tones(n, (200.0, 0.3), (1000.0, 0.3), floor=1e-5)
     hit_x, hit_sc = x.copy(), sc.copy()
-    (hit_x if where == "main" else hit_sc)[1000, 0] = bad
+    ch = 1 if where == "sidechain right" else 0
+    (hit_x if where == "main" else hit_sc)[1000, ch] = bad
     good = run(x, sc=sc, spaceAmt=space, **SHORT)
     with np.errstate(invalid="ignore", over="ignore"):
         hit = run(hit_x, sc=hit_sc, spaceAmt=space, **SHORT)
-        src = spectra(hit_x if where == "main" else hit_sc)[0]
+        src = spectra(hit_x if where == "main" else hit_sc)[ch]
         broken = np.flatnonzero(~(np.abs(src) < 1e9).all(axis=1))
     assert broken.tolist() == [1, 2, 3, 4]                # the sample really is inside these frames
     assert good["rs"].max() > 1.0 and (space == 0 or good["rp"].max() > 1.0)
@@ -596,15 +597,15 @@ def test_one_bad_sample_does_not_stay_in_the_engine(bad, where, space):
 
 
 def warm_engine(space, frames=8):
-    """Engine after some steady frames, its twin that stays clean, and the frame (left, right, sidechain)."""
+    """Engine after some steady frames, its twin that stays clean, and the frame (left, right, sidechain L, R)."""
     n = 4096
     L, R = (a[4] for a in spectra(resonance(n)))
-    Sc = spectra(tones(n, (200.0, 0.3), (1000.0, 0.3), floor=1e-5))[0][4]
+    ScL, ScR = (a[4] for a in spectra(tones(n, (200.0, 0.3), (1000.0, 0.3), floor=1e-5)))
     engines = [Engine(spaceAmt=space, **SHORT) for _ in range(2)]
     for e in engines:
         for _ in range(frames):
-            e.frame(L, R, Sc)
-    return engines[0], engines[1], (L, R, Sc)
+            e.frame(L, R, ScL, ScR)
+    return engines[0], engines[1], (L, R, ScL, ScR)
 
 
 def assert_recovers(e, clean, frame):
@@ -618,7 +619,7 @@ def assert_recovers(e, clean, frame):
 
 
 @pytest.mark.parametrize("space", [0.0, 0.5])
-@pytest.mark.parametrize("which", [0, 1, 2], ids=["left", "right", "sidechain"])
+@pytest.mark.parametrize("which", [0, 1, 2, 3], ids=["left", "right", "sidechain left", "sidechain right"])
 @pytest.mark.parametrize("bad", BAD)
 def test_bad_bins_are_silenced_and_forgotten(bad, which, space):
     e, clean, frame = warm_engine(space)
@@ -642,3 +643,76 @@ def test_a_nan_in_a_cut_state_is_dropped(table):
     state[:] = [np.nan] * len(state)
     assert_recovers(e, clean, frame)
     assert np.all(np.isfinite(e.g.data(table)))
+
+
+# ---------------------------------------------------------------- wide and anti-phase signals (power of left and right)
+
+def wave(n, hz, phase=0.0, amp=0.25):
+    """Mono sine."""
+    return amp * np.sin(2 * np.pi * hz * np.arange(n) / FS + phase)
+
+
+def noise(n, seed=5):
+    """Mono noise under the resonance."""
+    return 0.02 * np.random.default_rng(seed).standard_normal(n)
+
+
+def stereo(left, right):
+    return np.stack([left, right], 1)
+
+
+def test_an_inverted_main_side_is_cut_like_mono():
+    n = 8192
+    m = noise(n) + wave(n, 1000.0)
+    sc = stereo(m, m)
+    mono = run(stereo(m, m), sc=sc, smoothAmt=0.5, spaceAmt=0.5)
+    anti = run(stereo(m, -m), sc=sc, smoothAmt=0.5, spaceAmt=0.5)
+    k = bins_of(1000)
+    assert mono["rs"][-1, k] > 5.0 and mono["rd"][-1, k] > 3.0
+    for key in ("S", "rs", "rp", "rd"):
+        assert np.allclose(anti[key], mono[key], atol=1e-9), key
+
+
+def test_an_inverted_or_one_sided_sidechain_ducks_like_mono():
+    n = 8192
+    s = wave(n, 1000.0) + wave(n, 3000.0, amp=0.1)
+    z = np.zeros(n)
+    cut = {name: run(noise_main(n), sc=sc, smoothAmt=0, spaceAmt=1)["rp"]
+           for name, sc in (("mono", stereo(s, s)), ("inverted", stereo(s, -s)),
+                            ("left", stereo(s, z)), ("right", stereo(z, s)))}
+    assert cut["mono"][-1, bins_of(1000)] > 11.0 and cut["mono"][-1, bins_of(3000)] > 6.0
+    for name in ("inverted", "left", "right"):            # one side only is 3 dB quieter as a whole: same distances
+        assert np.allclose(cut[name], cut["mono"], atol=1e-9), name
+
+
+def test_different_sidechain_sides_are_both_heard():
+    n = 8192
+    got = run(noise_main(n), sc=stereo(wave(n, 500.0), wave(n, 4000.0)), smoothAmt=0, spaceAmt=1)["rp"][-1]
+    assert got[bins_of(500)] > 11.0 and got[bins_of(4000)] > 11.0
+
+
+@pytest.mark.parametrize("left,right", [
+    pytest.param(lambda n: noise(n) + wave(n, 1000.0), lambda n: np.zeros(n), id="left only"),
+    pytest.param(lambda n: noise(n) + wave(n, 1000.0), lambda n: noise(n) + wave(n, 1000.0, np.pi / 2),
+                 id="90 degrees"),
+    pytest.param(lambda n: noise(n) + wave(n, 1000.0), lambda n: noise(n) - wave(n, 1000.0),
+                 id="anti-phase over mono noise"),
+])
+def test_a_wide_resonance_is_cut(left, right):
+    x = stereo(left(8192), right(8192))
+    r = run(x, smoothAmt=0.5, **NO_NODES)
+    ref = bc.run(x, smooth=0.5, offset_db=1.0, lag=1)
+    assert np.max(np.abs(r["rs"][:, IN] - ref["r"][:, IN])) < TOL_DB
+    assert r["rs"][-1, bins_of(1000)] > 5.0              # half of the about 10 dB overshoot at Smooth 50 %
+
+
+def test_left_and_right_get_the_same_gain():
+    n = 8192
+    x = stereo(noise(n, 1) + wave(n, 1000.0), noise(n, 2) - wave(n, 1000.0) + wave(n, 3000.0))
+    r = run(x, sc=stereo(wave(n, 500.0), wave(n, 3000.0)), smoothAmt=0.5, spaceAmt=0.5)
+    assert np.allclose(r["outL"] * r["inR"], r["outR"] * r["inL"], atol=1e-7)
+    for hz in (1000, 3000):
+        k = bins_of(hz)
+        total = r["rs"][-1, k] + r["rp"][-1, k]
+        assert total > 3.0
+        assert np.abs(r["outR"][-1, k] / r["inR"][-1, k]) == pytest.approx(10 ** (-total / 20), rel=1e-9)
