@@ -1,35 +1,4 @@
 {
- "analyze_off": {
-  "blits": 0,
-  "colors": 8,
-  "frames": [
-   {
-    "h": "46d95494",
-    "n": 704
-   }
-  ],
-  "posts": [
-   "smotheSpace: bound buffers m d (frames=1025)"
-  ],
-  "strokes": 40,
-  "surfaces": 0,
-  "texts": [
-   [
-    "20 Hz",
-    "20 k",
-    "6",
-    "1",
-    "+100",
-    "+50",
-    "0",
-    "-50",
-    "-100",
-    "100",
-    "1k",
-    "10k"
-   ]
-  ]
- },
  "boost": {
   "blits": 0,
   "colors": 11,
