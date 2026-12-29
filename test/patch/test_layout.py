@@ -27,8 +27,8 @@ LABELS = {
     "Space": ["Space", "Attack", "Release", "Focus", "Width"],
     "Output": ["Max Cut", "Boost", "Mix", "Output"],
 }
-FIXED = {"mainView": [58, 4, 360, 133], "nodeStrip": [58, 154, 360, 11], "deltaOn": [424, 4, 16, 16],
-         "analyzeOn": [443, 4, 16, 16], "viewOut": [424, 23, 44, 14]}
+FIXED = {"mainView": [58, 4, 360, 133], "nodeStrip": [58, 154, 360, 11], "deltaOn": [424, 4, 44, 16],
+         "viewOut": [424, 23, 44, 14], "scType": [471, 4, 85, 15], "scChannel": [471, 23, 85, 14]}
 SPACE_LABELS = ["lblSpace", "lblSpAtk", "lblSpRel", "lblSpFocus", "lblSpWidth"]     # "Focus" / "Attack" / "Release" also label Smooth boxes
 UNSHOWN = ["rangeLoHz", "rangeHiHz", "selNode"] + ["n%d%s" % (n, k) for n in range(1, 7) for k in ("On",)]
 
@@ -180,37 +180,41 @@ def test_delta_glyph():
     assert [v["deltaOn"]["text"], v["deltaOn"]["texton"]] == ["Δ", "Δ"]
 
 
-def test_analyze_button_shows_a_spectrum_icon():
-    """A picture instead of a letter, in both states, recoloured by the theme; name, default and place unchanged."""
-    patch = json.loads(read_amxd(ROOT / "smotheSpace.amxd")[2])["patcher"]
-    b = by_var(patch)["analyzeOn"]
-    assert [b["usepicture"], b["remapsvgcolors"], b["usesvgviewbox"]] == [1, 1, 1]
-    assert b["pictures"] == ["analyzer.svg", "analyzer.svg"]          # off, on: the colours tell the state
-    assert b["presentation_rect"] == [443, 4, 16, 16]
-    valueof = b["saved_attribute_attributes"]["valueof"]
-    assert [valueof["parameter_longname"], valueof["parameter_initial"]] == ["Analyze", [1]]
-    info = "Analyzer: shows or hides the live spectrum in the display. The sound is not affected."
-    assert b["annotation"] == info and b["hint"] == info
+def test_delta_button_is_as_wide_as_the_out_button_below_it():
+    v = by_var(load())
+    delta, out = v["deltaOn"]["presentation_rect"], v["viewOut"]["presentation_rect"]
+    assert (delta[0], delta[2]) == (out[0], out[2])
+    assert delta[1] + delta[3] <= out[1]
 
 
-def test_analyzer_picture_is_vertical_bars_of_different_height():
-    """The picture the packed device names: square, a few separate black bars standing on one base line."""
-    patch = json.loads(read_amxd(ROOT / "smotheSpace.amxd")[2])["patcher"]
-    svg = (ROOT / by_var(patch)["analyzeOn"]["pictures"][0]).read_text()
-    assert 'viewBox="0 0 16 16"' in svg
-    bars = [{k: float(v) for k, v in re.findall(r'\b(x|y|width|height)="([\d.]+)"', tag)}
-            for tag in re.findall(r"<rect [^>]*/>", svg)]
-    assert len(bars) >= 3 and svg.count('fill="black"') == len(bars)
-    assert len({r["y"] + r["height"] for r in bars}) == 1             # common base
-    assert len({r["height"] for r in bars}) >= 3                      # different heights
-    assert all(r["height"] > r["width"] for r in bars)
-    assert all(a["x"] + a["width"] < b["x"] for a, b in zip(bars, bars[1:]))
-    assert bars[0]["x"] >= 0 and bars[-1]["x"] + bars[-1]["width"] <= 16 and all(r["y"] >= 0 for r in bars)
+def test_set_route_outlets_reach_the_box_of_their_token():
+    """`receive ---set` route: outlet k is token k of its text, wired to the control of that name (so the Delta echo
+    arrives at the Delta button); one more outlet for unmatched messages, not wired."""
+    p = load()
+    route = next(b for b in boxes(p) if b.get("text", "").startswith("route rangeLoHz "))
+    tokens = route["text"].split()[1:]
+    assert "deltaOn" in tokens
+    assert route["numoutlets"] == len(route["outlettype"]) == len(tokens) + 1
+    ids = {b["id"]: b.get("varname") for b in boxes(p)}
+    wires = sorted((ln["patchline"]["source"][1], ids[ln["patchline"]["destination"][0]]) for ln in p["lines"]
+                   if ln["patchline"]["source"][0] == route["id"])
+    assert wires == list(enumerate(tokens))
+
+
+def test_nothing_refers_to_the_removed_analyzer_switch():
+    """The spectrum is always shown: no switch, parameter, message or picture for turning it off."""
+    pattern = re.compile(r"analyzeOn|analyzer\.svg|\b[Aa]nalyze\b")
+    files = [*ROOT.glob("*.js"), *ROOT.glob("js/**/*.js"), *ROOT.glob("src/**/*.json"), ROOT / "project.json"]
+    hits = [str(f.relative_to(ROOT)) for f in files if pattern.search(f.read_text())]
+    if pattern.search(json.dumps(load())):
+        hits.append("smotheSpace.amxd")
+    assert hits == []
+    assert not (ROOT / "analyzer.svg").exists()
 
 
 def test_every_parameter_that_should_be_visible_is():
     params = [b for b in boxes(load()) if b.get("parameter_enable") == 1]
-    assert len(params) == 52   # 16 global + Delta + 30 node + Selected Node, Analyze, Output View, SC From, SC Tap
+    assert len(params) == 51   # 16 global + Delta + 30 node + Selected Node, Output View, SC From, SC Tap
     missing = [b["varname"] for b in params if b.get("presentation") != 1]
     assert sorted(missing) == sorted(UNSHOWN)
 
