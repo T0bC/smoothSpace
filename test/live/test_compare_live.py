@@ -1,10 +1,10 @@
 """Tests for compare_live.py (offline compare of a Live recording with the prediction) and smothe_predict.py.
 
 What: a small test clip (1.2 s: 0.2 s silence, 0.8 s pink noise with two +12 dB resonances at 946 / 3000 Hz, 0.2 s silence)
-      is predicted ONCE per module with the real gen~ runner (about 5 s); the "recordings" are built here from that
+      is predicted ONCE per module with the real gen~ runner; the "recordings" are built here from that
       prediction with known errors (shifted by a known offset, a known gain, a removed cut, 24-bit rounding) and the
-      tool must report exactly those errors. The prediction model itself is checked against the independent chain
-      model of test/gen (test_smothe_notch_chain.pfft_model).
+      tool must report exactly those errors. The prediction itself is checked against two independent references: the
+      input (nothing is cut at Smooth 0) and the numpy study model (test/sim/smothe_bincurve.py).
 Why:  the Live test is only worth something when the compare tool is known to measure what it claims to measure.
 Expected values (derived, not copied from the tool):
   - gain error -1 dB: recorded = g * predicted, g = 10^(-1/20) -> residual / predicted RMS = |1 - g| = 0.10873 -> -19.27 dB.
@@ -26,10 +26,9 @@ from scipy.signal import lfilter, sosfiltfilt, butter
 
 import compare_live as cl
 import smothe_predict as sp
-from smothe_gen import set_params
-from smothe_dsp import Params, peaking_coeffs
+import smothe_bincurve as bc
+from smothe_dsp import peaking_coeffs
 from smothe_signals import resonance_pink
-import test_smothe_notch_chain as chain
 
 FS = 48000
 PAD, SIG = 0.2, 0.8
@@ -74,19 +73,31 @@ def analyse(case, wet=None, delta=None, dry=None):
 
 # ----------------------------------------------------------------------------------------------- prediction model
 
-def test_prediction_matches_the_independent_chain_model_of_test_gen():
-    """predict() (sparse snapshots, delta in one pass) == test/gen's run_core + pfft_model (delayed by N - 64) with the same Params."""
-    n = 16384
-    x = chain.tone_signal(n, seed=5)
-    prm = Params(smooth=1.0, focus=0.5, nodes=[], notches=True, attack_ms=5.0, release_ms=120.0, max_cut=18.0)
-    c = chain.run_core(x, prm)
-    ref_w, ref_d = chain.pfft_model(x, c), chain.pfft_model(x, c, delta=True)
-    p = sp.predict(x, FS, 0.0, 0.0, cache_dir=None, setup=lambda g: set_params(g, prm))
-    lat = chain.LAT
-    assert p["wet"].shape == x.shape and np.abs(ref_w).max() > 0.01
-    assert chain.rel_err_db(p["wet"][:n - lat], ref_w[lat:], 2 * chain.N) < -100.0
-    assert chain.rel_err_db(p["delta"][:n - lat], ref_d[lat:], 2 * chain.N) < -100.0
-    assert np.sqrt(np.mean(p["delta"] ** 2)) > 0.001                      # something is cut at all
+def resonance_on_noise(n):
+    """A 1 kHz sine (amplitude 0.25) on faint noise."""
+    noise = 0.02 * np.random.default_rng(5).standard_normal(n)
+    return noise + 0.25 * np.sin(2 * np.pi * 1000.0 * np.arange(n) / FS)
+
+
+def test_with_smooth_zero_the_prediction_is_the_input_latency_compensated():
+    """Nothing is cut (Space is 0 by default), so wet is the input sample for sample with no shift and delta is silent."""
+    x = resonance_on_noise(6000)
+    wet, delta = sp.process(x, FS, smoothAmt=0)
+    assert wet.shape == delta.shape == x.shape
+    assert np.abs(wet - x).max() < 1e-12 and np.abs(delta).max() < 1e-12
+
+
+def test_prediction_matches_the_numpy_study_model():
+    """Nodes off (the model has none), its threshold 1 dB lower as in the engine, one frame lag. Cuts agree to 0.02 dB in
+    Range (test_fft_engine), an output error of 10^(0.02 / 20) - 1 = -53 dB; bins above Range High carry only noise."""
+    x = resonance_on_noise(12288)
+    wet, delta = sp.process(x, FS, smoothAmt=1, n1On=0, n6On=0)
+    y = bc.run(np.stack([x, x], 1), offset_db=1.0, lag=1)["y"][bc.LAT:, 0]        # the model output is delayed
+    m = len(y)
+    err = lambda a, b: 10 * np.log10(np.sum((a - b) ** 2) / np.sum(b ** 2))
+    assert err(wet[:m], y) < -40.0
+    assert err(delta[:m], x[:m] - y) < -30.0
+    assert err(x[:m], y) > -15.0                                                   # the cut is far above the tolerances
 
 
 def test_prediction_is_cached_by_signal_and_sources(case, tmp_path):
