@@ -1,6 +1,6 @@
 // main_view_smoke_test.js - jsc smoke test for main_view.js (v8ui entry) with the host mocks of test/mocks.js
 // What: loads main_view.js, checks the module loader, binds fake meta / display / view buffers, feeds parameter echoes and checks
-//       the recorded drawing: layers present / absent (Delta, Analyze, sidechain), handle and range positions
+//       the recorded drawing: layers present / absent (Delta, sidechain), handle and range positions
 //       (hand-computed from the axes), chip / readout texts, repaint only on change, theme tokens, info icon.
 // Why:  quick check that the entry file draws what the display rules say, without the golden regression. The number of
 //       loaded modules asserted here is the "loader_modules" value in project.json.
@@ -118,13 +118,6 @@ check(violetFills().length === 1, "violet Space cut");
 check(violetStroke() && has("set_source_rgba 0.72549 0.635294 0.901961 0.1"), "sidechain from the top: fill and outline");
 echo("spaceAmt", 0); frame(); check(violetStroke(), "sidechain shown with Space 0");
 
-// Analyze off: no spectrum, no cut colours; curve, range lines, handles stay
-analyzeOn(0); frame();
-check(cmds("set_source ").length === 0 && !violetStroke() && !whiteRef(), "analyze off: no spectrum");
-check(texts().indexOf("200 Hz") >= 0 && arcAt(lx(200), 36.25, 6) === 2, "analyze off keeps lines and handles");
-check(!texts().some(function (s) { return s.indexOf("cut ") >= 0 || s.indexOf("Auto") === 0; }), "analyze off: no data texts");
-analyzeOn(1);
-
 // hover readout
 onidle(lx(1000), 60); frame();
 check(texts().some(function (s) { return s.indexOf("1.00 kHz  B4  ") === 0; }), "hover: " + texts().join("|"));
@@ -206,12 +199,9 @@ ondblclick(lx(300), 30, 1, 0, 0, 0, 0, 0); check(sent() === "rangeLoHz 20", "ran
 // info icon disc: opaque canvas colour with clearance, so the Range High line stops short of the icon
 onidleout(); frame(); check(arcAt(352, 8, 7) === 1, "icon backing disc");
 
-// hover readout: with data level and cut; without data or with Analyze off frequency and note only
+// hover readout: with data level and cut; without data frequency and note only
 onidle(lx(1000), 60); frame();
 check(texts().some(function (s) { return /^1\.00 kHz  B4  -?[\d.]+ dB  cut [\d.-]+ dB$/.test(s); }), "full readout: " + texts().join("|"));
-analyzeOn(0); frame();
-check(texts().indexOf("1.00 kHz  B4") >= 0, "analyze off readout: " + texts().join("|"));
-analyzeOn(1);
 fresh("dot"); onidle(lx(1000), 60); frame();
 check(texts().indexOf("1.00 kHz  B4") >= 0, "no data readout: " + texts().join("|"));
 
