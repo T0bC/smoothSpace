@@ -4,7 +4,7 @@ compare_live.py -- offline compare of a Live recording of the smotheSpace device
 
 What: for a test WAV (resonance / tones, rendered by render_signals.py) played ONCE as a one-shot clip through the device
       and recorded from the master, it
-      1. predicts the output offline (smothe_predict.py: the real gen~ core + the pfft~ STFT model, zero state, 1 s of
+      1. predicts the output offline (smothe_predict.py: the real gen~ FFT engine on STFT frames, zero state, 1 s of
          silence before and after the clip, latency compensated, cached in test/sim/out/live/),
       2. finds where the clip sits in each recording by cross-correlation with the predicted clip output (exact to 1 sample; reports
          the offset, the peak ratio = peak / largest value more than 10 ms away, and the polarity),
