@@ -2,8 +2,9 @@
  fft_columns.js  --  turns FFT bin magnitudes of the display pfft~ into one level per pixel column
 
  WHAT   create(layout) returns a converter; update(magMain, magSc, sampleRate, W, dt) takes the two channels of the buffer
-        ---viewfft (linear magnitude of bins 0..N/2-1, FFT size N = 2 x array length; magSc may be null) and fills main and
-        sc, one dB value per column x = 0..W-1 (frequency = layout.hzOfX(x, W)). It returns true only if a column changed
+        ---viewfft (linear magnitude of bins 0..N/2-1: root of the mean power of left and right, FFT size N = 2 x array
+        length; magSc may be null) and fills main and sc, one dB value per column x = 0..W-1 (frequency =
+        layout.hzOfX(x, W)). It returns true only if a column changed
         visibly. dispToColumns(src, binHz, dst, W, strongest) maps a per-bin dB table of the engine onto the same columns.
  LEVEL  The reference line and the cuts come from the engine's 2048-point FFT: detail level = [1 2 1] / 4 of the bin
         powers over 0.625 (2048 / 4)^2, a full-scale sine = 0 dB. The outline uses the same scale, so that a peak the
