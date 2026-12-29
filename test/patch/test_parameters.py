@@ -213,9 +213,9 @@ def test_parameter_types_ranges_defaults():
             assert (v["parameter_mmin"], v["parameter_mmax"], v["parameter_unitstyle"]) == (p["lo"], p["hi"], p["unit"]), name
             assert v["parameter_modmode"] == (2 if p["kind"] == FLOAT else 0), name
         if p["var"] == "spaceFocusAmt":
-            assert v["parameter_shortname"] == "Focus"
+            assert v["parameter_shortname"] == "Space Focus"
         if p["var"] == "spaceWidthAmt":
-            assert v["parameter_shortname"] == "Width" and b["appearance"] == 2
+            assert v["parameter_shortname"] == "Space Width" and b["appearance"] == 2
         if p["obj"] == TEXT:
             assert b["outputmode"] == 1 and [b["automation"], b["automationon"]] == OFF_ON, name
         if is_q(p):
@@ -403,16 +403,49 @@ def test_view_box_outlets_and_buffers():
     assert [b["text"] for b in boxes_by_id().values() if b.get("text", "").startswith("buffers ")] == ["buffers ---meta ---fftdisp ---viewfft"]
 
 
-def test_banks():
-    """Push banks: the specified order, only existing longnames."""
-    banks = patch()["parameters"]["parameterbanks"]
-    want = [["Smooth", "Spread", "Attack", "Release", "Space", "Max Cut", "Mix", "Output"]]
+def banks(patcher):
+    """[(index, name, [longnames])] of the Push banks of a patcher, in page order."""
+    table = patcher["parameters"]["parameterbanks"]
+    assert sorted(table) == [str(i) for i in range(len(table))]
+    return [(table[k]["index"], table[k]["name"], table[k]["parameters"]) for k in sorted(table, key=int)]
+
+
+def automatable(boxes):
+    """{longname: box} of the parameters Live can automate (neither stored only nor hidden)."""
+    return {name: b for name, b in boxes.items() if valueof(b).get("parameter_invisible", 0) == 0}
+
+
+def test_banks_names_and_contents():
+    """Push banks: the specified pages, names and order of the eight encoders."""
+    want = [
+        ("Main", ["Smooth", "Spread", "Focus", "Space", "Space Focus", "Space Width", "Mix", "Output"]),
+        ("Times + Limits", ["Attack", "Release", "Space Attack", "Space Release", "Max Cut", "Max Boost", "Range Low", "Range High"]),
+    ]
     for a, b in ((1, 2), (3, 4), (5, 6)):
-        want.append(["%d %s" % (n, k) for n in (a, b) for k in ("On", "Freq", "Amount", "Q")])
-    want.append(["Delta"] + ["%d Type" % n for n in range(1, 7)] + ["Focus"])
-    want.append(["Space Focus", "Space Width"])
-    assert [banks[str(i)]["parameters"] for i in range(len(banks))] == want
-    assert {p for bank in want for p in bank} <= set(param_boxes())
+        want.append(("Nodes %d-%d" % (a, b), ["%d %s" % (n, k) for n in (a, b) for k in ("On", "Freq", "Amount", "Q")]))
+    want.append(("Types", ["%d Type" % n for n in range(1, 7)] + ["Delta"]))
+    assert banks(patch()) == [(i, name, params) for i, (name, params) in enumerate(want)]
+
+
+def test_banks_hold_every_automatable_parameter_once():
+    """Each automatable parameter is on exactly one page, at most 8 per page; stored-only and hidden ones are on none."""
+    banked = [p for _i, _name, params in banks(patch()) for p in params]
+    assert sorted(banked) == sorted(automatable(param_boxes()))
+    assert max(len(params) for _i, _name, params in banks(patch())) <= 8
+    assert not {"Selected Node", "Output View", "SC From", "SC Tap"} & set(banked)
+
+
+def test_automatable_short_names_are_unique():
+    """Push and automation lists show short names: no two automatable parameters may share one."""
+    shorts = sorted(valueof(b)["parameter_shortname"] for b in automatable(param_boxes()).values())
+    assert shorts == sorted(set(shorts))
+
+
+def test_parameter_table_names_match_the_boxes():
+    """The patcher-level parameter table carries the same long and short name as each parameter box."""
+    table = patch()["parameters"]
+    for name, b in param_boxes().items():
+        assert table[b["id"]][:2] == [name, valueof(b)["parameter_shortname"]], name
 
 
 def test_no_template_leftovers():
