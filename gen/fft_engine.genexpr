@@ -1,15 +1,17 @@
 // fft_engine.genexpr  --  gen~ inside pfft~: per-bin Smooth and Space, one real gain per bin, one sample per bin
 //
-// WHAT   Smooth: cut (or boost) bins that stand out of a smoothed reference of the main mid. Space: cut bins where the
-//        sidechain is prominent. Both act on the STFT frames themselves and give one real gain per bin for L and R.
+// WHAT   Smooth: cut (or boost) bins that stand out of a smoothed reference of the main signal. Space: cut bins where the
+//        sidechain is prominent. Both analyse the mean of the left and right power, act on the STFT frames themselves and
+//        give one real gain per bin for L and R.
 // WHY    The cut follows single partials, the display reference is the one the cuts are made against, and the total cut
 //        is limited in one place.
 // NEEDS  pfft~ <file> 2048 4 0 1 (full spectrum): a frame is 2048 samples, bin index 0..2047, one sample per bin.
 //        Bins 0..1024 analyse and apply; bins 1025..2047 apply the mirrored gain, and from bin 1026 on the reference
 //        grid is computed there, one grid point per sample (about 720 of the 1022 samples).
 //        The cuts of a frame come from the tables of the previous frame. State relies on one gen~ seeing all frames in order.
-// INPUTS  in1, in2 = left re / im; in3, in4 = right re / im; in5, in6 = sidechain mid (L + R) / 2 re / im; in7 = bin index.
-//        fftin~ uses its Hann window; a full-scale sine reads 0 dB. in1..in6 are read through clean() (a NaN, Inf or
+// INPUTS  in1, in2 = left re / im; in3, in4 = right re / im; in5, in6 = sidechain left re / im; in7, in8 = sidechain
+//        right re / im; in9 = bin index.
+//        fftin~ uses its Hann window; a full-scale sine reads 0 dB. in1..in8 are read through clean() (a NaN, Inf or
 //        absurdly large value counts as 0); everything below uses the cleaned copies.
 // OUTPUTS out1, out2 = left re / im; out3, out4 = right re / im (input times the bin gain, or times 1 - gain with Delta).
 // BUFFERS metaBuf: frame 4 = audio sample rate (0 or unbound = 48000; the samplerate operator is not the audio rate
@@ -110,7 +112,7 @@ History binLo(0), binHi(1024);     // first and last bin inside Range Low .. Ran
 History gridW(0);          // width the sidechain envelope was built with (0 = not built)
 History aaCo(0), arCo(0), saCo(0), srCo(0);
 History atL(-1), reL(-1), satL(-1), sreL(-1), arSr(-1);
-History pm1(0), pm2(0);    // main mid power of the last two bins
+History pm1(0), pm2(0);    // main power of the last two bins
 History ps1(0), ps2(0);    // sidechain power of the last two bins
 History a0(0), a1(0), a2(0);       // |Smooth cut target| of bins k-1, k, k+1
 History tp1(0), tp2(0);            // Space target of bins k, k+1
@@ -129,10 +131,12 @@ lRe = clean(in1);
 lIm = clean(in2);
 rRe = clean(in3);
 rIm = clean(in4);
-scRe = clean(in5);
-scIm = clean(in6);
+scLRe = clean(in5);
+scLIm = clean(in6);
+scRRe = clean(in7);
+scRIm = clean(in8);
 
-k = in7;
+k = in9;
 if (k == 0) {
     // once per frame: sample rate, node Params, attack / release
     fsHz = peek(metaBuf, 4, 0);
