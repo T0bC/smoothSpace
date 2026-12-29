@@ -53,8 +53,6 @@ function bang() {
     update();
 }
 
-// anything(): other view state on the same bus (analyzeOn) is not used here.
+// anything(): other view state on the same bus is not used here.
 function anything() {}
 
-// analyzeOn(v): view state without meaning for the knobs.
-function analyzeOn() {}
