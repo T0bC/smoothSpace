@@ -1,12 +1,12 @@
 {
   "obj-298": [
     "Space Focus",
-    "Focus",
+    "Space Focus",
     0
   ],
   "obj-304": [
     "Space Width",
-    "Width",
+    "Space Width",
     0
   ],
   "obj-103": [
@@ -31,16 +31,30 @@
       "parameters": [
         "Smooth",
         "Spread",
-        "Attack",
-        "Release",
+        "Focus",
         "Space",
-        "Max Cut",
+        "Space Focus",
+        "Space Width",
         "Mix",
         "Output"
       ]
     },
     "1": {
       "index": 1,
+      "name": "Times + Limits",
+      "parameters": [
+        "Attack",
+        "Release",
+        "Space Attack",
+        "Space Release",
+        "Max Cut",
+        "Max Boost",
+        "Range Low",
+        "Range High"
+      ]
+    },
+    "2": {
+      "index": 2,
       "name": "Nodes 1-2",
       "parameters": [
         "1 On",
@@ -53,8 +67,8 @@
         "2 Q"
       ]
     },
-    "2": {
-      "index": 2,
+    "3": {
+      "index": 3,
       "name": "Nodes 3-4",
       "parameters": [
         "3 On",
@@ -67,8 +81,8 @@
         "4 Q"
       ]
     },
-    "3": {
-      "index": 3,
+    "4": {
+      "index": 4,
       "name": "Nodes 5-6",
       "parameters": [
         "5 On",
@@ -81,26 +95,17 @@
         "6 Q"
       ]
     },
-    "4": {
-      "index": 4,
+    "5": {
+      "index": 5,
       "name": "Types",
       "parameters": [
-        "Delta",
         "1 Type",
         "2 Type",
         "3 Type",
         "4 Type",
         "5 Type",
         "6 Type",
-        "Focus"
-      ]
-    },
-    "5": {
-      "index": 5,
-      "name": "Space",
-      "parameters": [
-        "Space Focus",
-        "Space Width"
+        "Delta"
       ]
     }
   },
