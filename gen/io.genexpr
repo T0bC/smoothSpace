@@ -8,9 +8,13 @@
 // WHY    The spectral work runs in smothe_engine_fft~.maxpat (gen/fft_engine.genexpr). The sample rate inside pfft~ is not the
 //        audio rate, so that gen~ reads it from metaBuf frame 4.
 // INPUTS  in1, in2 main left / right; in3, in4 sidechain left / right (both only measured); in5, in6 pfft~ audio left / right.
+//        All are read through clean() (gen/lib/clean.genexpr): a NaN, Inf or absurdly large sample counts as 0.
 // OUTPUTS out1, out2 main audio left / right (-> plugout~). The main audio is delayed by the pfft~ only (latency.js).
 // BUFFERS metaBuf, bound by the message "metaBuf ---meta" to inlet 1.
 // PARAMS  outGainDb; meterDecayMs.
+
+// functions (before every declaration and statement)
+// @include gen/lib/clean.genexpr
 
 Param meterDecayMs(300);   // peak decay time constant in ms
 Param outGainDb(0, min=-24, max=24);   // output gain in dB
@@ -36,10 +40,10 @@ if (samplerate != mSrLast || meterDecayMs != mDecLast) {
 
 // @include gen/lib/out.genexpr
 
-pkL = max(abs(in1), pkL * mDecay);
-pkR = max(abs(in2), pkR * mDecay);
-pkSL = max(abs(in3), pkSL * mDecay);
-pkSR = max(abs(in4), pkSR * mDecay);
+pkL = max(abs(clean(in1)), pkL * mDecay);
+pkR = max(abs(clean(in2)), pkR * mDecay);
+pkSL = max(abs(clean(in3)), pkSL * mDecay);
+pkSR = max(abs(clean(in4)), pkSR * mDecay);
 
 mCnt = mCnt + 1;
 if (mCnt >= 256) {
