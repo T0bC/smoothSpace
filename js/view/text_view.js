@@ -5,7 +5,7 @@
         chipHit(x, y) }.
         drawStatus: second row, "Auto +18 dB" chip at the left ("Offset +x dB" for a manual offset).
         drawHover: lower left, frequency, note, level and cut at the pointer
-        (data false, i.e. nothing analysed or Analyze off: frequency and note only). chipHit: pointer over the chip as
+        (data false, i.e. nothing analysed: frequency and note only). chipHit: pointer over the chip as
         last drawn.
  WHY    The texts lie on top of every layer.
 */
