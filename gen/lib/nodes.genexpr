@@ -4,9 +4,9 @@
 //          kind 0 = low shelf: 1 below the node, smoothstep down to 0 across `width` octaves centred on freq
 //          kind 1 = bell: Gaussian in octaves, sigma = width / 2
 //          kind 2 = high shelf: mirror of the low shelf
-//        The caller scales it by the node amount, sums the nodes, adds 1 and clamps to 0..2 (see gen/lib/control.genexpr).
-// WHY    The band weights follow the node curves the view draws, so the same formula is kept in one small function.
-// HOW IT IS USED  functions must come before every statement and declaration: gen/main.genexpr includes this file at its very
+//        The caller scales it by the node amount, sums the nodes, adds 1 and clamps to 0..2 (see gen/lib/fft_bin.genexpr).
+// WHY    The bin weights follow the node curves the view draws, so the same formula is kept in one small function.
+// HOW IT IS USED  functions must come before every statement and declaration: gen/fft_engine.genexpr includes this file near its
 //        top, with the line   // @include gen/lib/nodes.genexpr
 
 // shape value 0..1 of one node (kind 0 low shelf, 1 bell, 2 high shelf) at frequency f
