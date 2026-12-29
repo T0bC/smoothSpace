@@ -1,23 +1,27 @@
 # smotheSpace
 
-A Max for Live audio effect for Ableton Live 12: a dynamic EQ that works on the spectrum band by band. It tames resonances and clears space for other sounds.
+A Max for Live audio effect for Ableton Live 12: a dynamic EQ that works on the spectrum in fine detail. It tames resonances and clears space for other sounds.
 
 **Status: in development. There is no release yet.** The controls and the display are not finished.
 
 ## What it does
 
-The device splits the signal into frequency bands, measures each band, and turns down only the bands that need it. It uses an FFT, so it has a fixed latency (see below).
+The device measures the spectrum with an FFT and turns each frequency up or down on its own, not in bands. Because of the FFT it has a fixed latency (see below).
 
 ### Smooth
 
-- **Resonance taming:** cuts bands that stick out above the frequency-smoothed spectrum.
+- **Resonance taming:** cuts what stands out above the smoothed spectrum.
     + Only the overshoot is cut. The rest of the spectrum stays as it is.
-    + Up to 6 narrow notches follow the strongest peaks they find.
+    + Turned negative, it boosts what stands out instead.
+- **Six nodes:** like the points of an EQ, they set where Smooth acts more and where it acts less.
 
 ### Space
 
-- **Unmasking:** cuts the bands where a sidechain signal is active.
+- **Unmasking:** ducks the frequencies where a sidechain signal is prominent.
     + Example: a lead sound makes room for itself in a pad.
+    + Prominent is judged against a line that falls by 3 dB per octave.
+    + Only the sidechain between the two range lines counts, and only there is anything ducked.
+    + **Space Focus** sets how prominent a frequency has to be, **Space Width** how far the ducking reaches around it.
     + The sidechain source is chosen with the sidechain routing in the device.
 
 ### Delta
@@ -38,7 +42,27 @@ There is no release yet. When there is one:
 
 ## Controls
 
-The full set of controls and the spectrum display are in development. This section will be filled when they are in the device.
+| Control | Range | What it does |
+|---|---|---|
+| Smooth | -100 to 100 % | How strongly standing-out frequencies are cut; negative values boost them. |
+| Spread | 0.25 to 3 octaves | How widely the spectrum is smoothed for the comparison. |
+| Focus | 0 to 100 % | Moves the comparison line from the average level towards the peak tops. |
+| Attack / Release | 0.5 to 500 ms / 10 to 5000 ms | How fast Smooth reacts and lets go. |
+| Space | 0 to 100 % | How strongly the sidechain ducks the signal. |
+| Space Focus | 0 to 100 % | Higher values duck only the more prominent sidechain frequencies. |
+| Space Width | 0 to 100 % | How far the ducking reaches to each side of a sidechain peak (up to a quarter octave). |
+| Space Attack / Space Release | 0.5 to 500 ms / 10 to 5000 ms | How fast Space reacts and lets go. |
+| Max Cut / Max Boost | 1 to 24 dB / 0 to 12 dB | The most that is cut or boosted. |
+| Range Low / Range High | 20 to 20000 Hz | The range lines in the display: Smooth and Space act only between them. |
+| Mix | 0 to 200 % | How much of the change is applied; above 100 % it is exaggerated. |
+| Output | -12 to 12 dB | Output level. |
+| Delta | Off / On | Plays only what is removed. |
+| Node On | Off / On | Switches one of the six nodes on; nodes 1 and 6 are on by default. |
+| Node Type | Low Shelf / Bell / High Shelf | The shape of the node. |
+| Node Freq | 20 to 20000 Hz | Where the node sits. |
+| Node Amount | -100 to 100 % | Negative values make Smooth act less there, positive values more. |
+| Node Q | 0.27 to 5.7 | How narrow the node is. |
+| Analyze | Off / On | Shows or hides the spectrum and the cuts in the display. |
 
 ## Requirements
 
