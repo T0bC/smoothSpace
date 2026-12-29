@@ -86,14 +86,13 @@ for n in range(1, 7):
 # view state: stored with the set, not automatable
 VIEW = [
     dict(longname="Selected Node", obj=NB, var="selNode", kind=INT, lo=1, hi=6, default=1, unit=UNIT_INT),
-    dict(longname="Analyze", obj=TEXT, var="analyzeOn", kind=ENUM, items=OFF_ON, default=1),
     dict(longname="Output View", obj=TEXT, var="viewOut", kind=ENUM, items=OFF_ON, default=0),
 ]
 # one control for two gen~ Params (spaceLoDb / spaceHiDb, mapping: test_engine.py)
 SPACE_FOCUS = num("Space Focus", NB, "spaceFocusAmt", 0, 100, 66, PERCENT)
 # names the display / node strip may write back
 SETTABLE = ["n%d%s" % (n, k) for n in range(1, 7) for k in ("On", "Type", "Freq", "Amt", "Width")]
-SETTABLE += ["rangeLoHz", "rangeHiHz", "selNode", "analyzeOn", "deltaOn"]
+SETTABLE += ["rangeLoHz", "rangeHiHz", "selNode", "deltaOn"]
 
 
 def patch():
@@ -226,7 +225,7 @@ def test_parameter_types_ranges_defaults():
 
 
 def test_view_state_is_stored_only_and_deferred():
-    """Selected Node, Analyze and Output View: stored with the set, not automatable, deferred; every DSP parameter is automatable."""
+    """Selected Node and Output View: stored with the set, not automatable, deferred; every DSP parameter is automatable."""
     boxes = param_boxes()
     for p in VIEW:
         v = valueof(boxes[p["longname"]])
@@ -285,7 +284,7 @@ def test_dsp_parameters_echo_to_param_bus():
 
 
 def test_view_parameters_echo_to_view_bus():
-    """Selected Node / Analyze / Output View go to send ---view, unscaled."""
+    """Selected Node / Output View go to send ---view, unscaled."""
     boxes = param_boxes()
     for p in VIEW:
         assert echo(boxes[p["longname"]]) == ("---view", p["var"], 1.0), p["longname"]
