@@ -1,9 +1,9 @@
 {
   "boxes": [
-    {"box": {"hidden": 0, "id": "obj-80", "maxclass": "comment", "numinlets": 1, "numoutlets": 0, "patching_rect": [3000, 8, 560, 48], "text": "LATENCY: latency.js reports the FFT latency to Live (1984 samples, always); the pfft~ is the engine (smothe_engine_fft~, inlet 3 = sidechain mid)."}},
+    {"box": {"hidden": 0, "id": "obj-80", "maxclass": "comment", "numinlets": 1, "numoutlets": 0, "patching_rect": [3000, 8, 560, 48], "text": "LATENCY: latency.js reports the FFT latency to Live (1984 samples, always); the pfft~ is the engine (smothe_engine_fft~, inlets 3 / 4 = sidechain left / right)."}},
     {"box": {"id": "obj-83", "maxclass": "newobj", "numinlets": 1, "numoutlets": 0, "patching_rect": [3000, 160, 110, 22], "text": "js latency.js"}},
     {"box": {"id": "obj-84", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [3150, 110, 100.0, 22.0], "text": "meta ---meta"}},
-    {"box": {"id": "obj-85", "maxclass": "newobj", "numinlets": 3, "numoutlets": 2, "outlettype": ["signal", "signal"], "patching_rect": [3150, 220, 170, 22], "text": "pfft~ smothe_engine_fft~ 2048 4 0 1"}}
+    {"box": {"id": "obj-85", "maxclass": "newobj", "numinlets": 4, "numoutlets": 2, "outlettype": ["signal", "signal"], "patching_rect": [3150, 220, 170, 22], "text": "pfft~ smothe_engine_fft~ 2048 4 0 1"}}
   ],
   "lines": [
     {"patchline": {"source": ["obj-84", 0], "destination": ["obj-83", 0]}},
