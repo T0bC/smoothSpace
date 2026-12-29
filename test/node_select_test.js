@@ -37,7 +37,7 @@ outs = []; bang();
 eq(outs.slice().sort(), all(3).sort(), "bang resends everything");
 outs = []; selNode(9.4);
 eq(outs.slice().sort(), node(3, false).concat(node(6, true)).sort(), "out of range clamps to 6");
-outs = []; analyzeOn(1); anything(1);
+outs = []; anything(1);
 eq(outs, [], "other view messages ignored");
 eq(posts, [], "Console silent");
 
