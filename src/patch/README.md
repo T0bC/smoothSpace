@@ -48,7 +48,7 @@ The `"_about"` key at the top of `sections.json` and `order.json` is a note for 
 | `about` | `js about_link.js` (info icon click -> URL -> `; max launchbrowser $1`; `updateDot` -> mainView), `js update_check.js` with its `check` message and `qmetro 2000` -> `poll` |
 | `ui_dim` | `js ui_dim.js` (`receive ---param` / `---view`, `scOn`, device on-off, colours in, `script sendbox` out), `live.colors`, `thispatcher` |
 | `latency` | `js latency.js` (reports the fixed FFT latency 1984 to Live, meta frame 8); `meta ---meta` message; `pfft~ smothe_engine_fft~ 2048 4 0 1` (full spectrum; inlets main L, main R, sidechain mid from the `view_fft` taps; outlets L / R -> outer gen~ inlets 5 / 6). `smothe_engine_fft~.maxpat` (device root) holds the gen~ with `gen/fft_engine.genexpr`, written into it by `tools/amxd.py pack` (`genpatchers` in project.json); it receives `---param` (without `outGainDb`) and `---engine`. |
-| `params` | the global parameters (live.numbox) and the view state (**Selected Node**, **Analyze**) with their echo chains, and the `receive ---set` route for Range Low / High, view state and Delta |
+| `params` | the global parameters (live.numbox) and the view state (**Selected Node**) with their echo chains, and the `receive ---set` route for Range Low / High, view state and Delta |
 | `nodes` | On / Type / Freq / Amount / Q of the six nodes with their echo chains and one `receive ---set` route per node; the dials' places, `js node_select.js` + `thispatcher` show the selected node's three |
 | `labels` | static texts and separator lines: knob names, group headers and names of the control column |
 | `view_fft` | display only: mid of the undelayed main and sidechain inputs (`+~`, `*~ 0.5`) -> `pfft~ smothe_view_fft~ 8192 4`, which writes bin magnitudes into `---viewfft`; no audio output |
@@ -57,7 +57,7 @@ The `"_about"` key at the top of `sections.json` and `order.json` is a note for 
 
 - `---param`: `<gen~ Param name> <value in gen~ units>` from every DSP parameter (percent times 0.01). Received by the gen~ in pfft~,
   the outer gen~ (`outGainDb` only), `main_view`, `node_strip` and `ui_dim`.
-- `---view`: `selNode <1..6>`, `analyzeOn <0|1>`. Received by `main_view` only (gen~ has no such Params).
+- `---view`: `selNode <1..6>`. Received by `main_view` only (gen~ has no such Params).
 - `---set`: the same names and units, sent by the view; routed back into the matching control (percent times 100),
   which then echoes through `---param` / `---view`.
 
@@ -87,7 +87,7 @@ Live parameters (every box with a longname must be in `parameters.json`; n = 1..
 | `n Freq` | live.dial | 20..20000 Hz (exponent 5), 60, 200, 800, 3000, 8000, 16000 |
 | `n Amount` | live.dial | -100..100 %; nodes 1 and 6 -100, else 0 |
 | `n Q` | live.dial | 0.27..5.7 (exponent 2.5), 1.4142; `expr` converts to / from `n<k>Width` in octaves on `---param` / `---set` |
-| `Selected Node`, `Analyze` | live.numbox / live.text | view state: stored only, deferred; 1 / On |
+| `Selected Node` | live.numbox | view state: stored only, deferred; 1 |
 | `SC From`, `SC Tap` | live.menu (hidden from automation) | filled by `sc_routing.js`, not in a bank |
 
 Banks: Main, Nodes 1-2, Nodes 3-4, Nodes 5-6, Types (Delta, the six types, Focus), Space (Space Focus, Space Width).
