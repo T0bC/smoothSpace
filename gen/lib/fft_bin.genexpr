@@ -1,8 +1,8 @@
 // fft_bin.genexpr  --  gen~ part: analysis and cut of one bin (runs at bins 0..1025, one sample per bin)
 //
 // WHAT   At bin k:
-//        1. detail level of bin k-1: [1 2 1] / 4 over the mid power, dB, full-scale sine = 0 dB (bin 1025 of the full
-//           spectrum mirrors bin 1023). It overwrites the table of the previous frame behind the read position; the
+//        1. detail level of bin k-1: [1 2 1] / 4 over the mean of the left and right power, dB, full-scale sine = 0 dB
+//           (bin 1025 of the full spectrum mirrors bin 1023). It overwrites the table of the previous frame behind the read position; the
 //           sidechain level is stored with its weight scTilt (built in step 2 at least one sample before). The loudest
 //           weighted and unweighted sidechain level are collected from the bins binLo..binHi (inside the range lines).
 //        2. targets of bin j = k+1 (and 0 at k = 0) from the previous frame: knee of level - reference times Smooth and
@@ -13,14 +13,13 @@
 //           total = clamp(sum, -Max Boost, Max Cut) x Mix, 0 outside Range; Space reduction present in the
 //           total = the Space cut, not above the total before Mix and not below 0, x Mix; gain into gTab, values into dispBuf
 // HOW IT IS USED  included by gen/fft_engine.genexpr after its frame-start block.
-//        Needs in the including file: the cleaned inputs lRe, lIm, rRe, rIm, scRe, scIm.
+//        Needs in the including file: the cleaned inputs lRe, lIm, rRe, rIm, scLRe, scLIm, scRRe, scRIm.
 
 fullScale = 163840;        // 0.625 (2048 / 4)^2: detail power of a full-scale sine at its peak bin
 if (k <= 1025) {
-    mre = 0.5 * (lRe + rRe);
-    mim = 0.5 * (lIm + rIm);
-    pm0 = mre * mre + mim * mim;
-    ps0 = scRe * scRe + scIm * scIm;
+    // mean of left and right power: no phase relation between the sides cancels anything
+    pm0 = 0.5 * (lRe * lRe + lIm * lIm + rRe * rRe + rIm * rIm);
+    ps0 = 0.5 * (scLRe * scLRe + scLIm * scLIm + scRRe * scRRe + scRIm * scRIm);
     if (k >= 1) {
         // bin 0 mirrors bin 1 on its left
         pmL = (k == 1) ? pm0 : pm2;
