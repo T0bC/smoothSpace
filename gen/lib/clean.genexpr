@@ -1,0 +1,15 @@
+// clean.genexpr  --  gen~ part (functions only): replace a broken audio value by silence
+//
+// WHAT   clean(x): NaN, Inf and absurdly large values (1e9 and more, either sign) give 0; every other value passes
+//        unchanged. Full scale is about 512 per FFT bin and 1 in the time domain, so real signals are never touched.
+// WHY    One bad sample must not stay in a state (held peak, attack / release table), and it must become silence, not a
+//        huge burst: hence 0 instead of a clamp to the limit.
+// HOW IT IS USED  functions must come before every statement and declaration: gen/fft_engine.genexpr and gen/io.genexpr
+//        include this file at their top, with the line   // @include gen/lib/clean.genexpr
+
+// x, or 0 if x is NaN, Inf or out of any sensible range
+clean(x) {
+    // fixnan first, so the comparison never sees NaN; fixnan may let Inf pass, the magnitude test catches it
+    y = fixnan(x);
+    return (abs(y) < 1000000000) ? y : 0;
+}
