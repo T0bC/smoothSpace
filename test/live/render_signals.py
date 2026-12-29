@@ -7,9 +7,9 @@ What: writes resonance.wav (pink noise + three +12 dB, 0.3 oct resonances) and t
       optional PNG plots, into test/sim/out/live/ (git-ignored). 48 kHz, 24-bit PCM, stereo with identical
       L / R (the device analyses the mid), peak -6 dBFS, 0.5 s digital silence before and after the 4 s
       signal, 10 ms raised-cosine fades at the signal edges. Fixed seeds: the files are bit-identical per run.
-Why:  the Live test compares what the device does to these signals with the offline prototype's prediction for
-      the same cases (cut accuracy on the resonances, notch behaviour on the tones); both sides must see the
-      same audio, so the generators are the prototype's own (smothe_signals.py / smothe_decide.py).
+Why:  the Live test compares what the device does to these signals with the offline prediction for
+      the same cases (cut accuracy on the resonances and on the tones); both sides must see the
+      same audio, so the generators are the prototype's own (smothe_signals.py).
 
 Usage (project root):  conda run -n m4l-dev python test/live/render_signals.py [outdir]
 """
@@ -26,8 +26,7 @@ from scipy.signal import lfilter
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "sim"))
 from smothe_dsp import peaking_coeffs               # noqa: E402
-from smothe_signals import resonance_pink            # noqa: E402
-from smothe_decide import _tone_scene                # noqa: E402
+from smothe_signals import resonance_pink, tone_scene  # noqa: E402
 
 FS = 48000
 PAD_S = 0.5                                          # digital silence before and after the signal
@@ -55,8 +54,8 @@ def build_resonance():
 
 
 def build_tones():
-    """Mono pink noise plus the steady tones of TONES_HZ (prototype's _tone_scene, left channel)."""
-    return _tone_scene(int(SIGNAL_S * FS), np.array(TONES_HZ), np.random.default_rng(TONE_SEED))[:, 0]
+    """Mono pink noise plus the steady tones of TONES_HZ (prototype's tone_scene, left channel)."""
+    return tone_scene(int(SIGNAL_S * FS), np.array(TONES_HZ), np.random.default_rng(TONE_SEED))[:, 0]
 
 
 def frame(x):
@@ -167,7 +166,7 @@ def render_all(outdir=DEFAULT_OUT, plots=True):
                           extra=dict(gain_db=RES_GAIN_DB, bw_oct=RES_BW_OCT),
                           title="pink noise + 3 resonances (+12 dB, 0.3 oct)"),
         "tones": dict(x=build_tones(), freqs=TONES_HZ, seed=TONE_SEED, measure=tone_excess_db,
-                      generators=["_tone_scene", "pink_noise"], extra=dict(tone_over_noise_db=12.0, tone_band_oct=1 / 6),
+                      generators=["tone_scene", "pink_noise"], extra=dict(tone_over_noise_db=12.0, tone_band_oct=1 / 6),
                       title="pink noise + 6 steady tones (+12 dB over the 1/6-oct noise)"),
     }
     out, framed = {}, {}
