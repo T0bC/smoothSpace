@@ -4,7 +4,7 @@ import pytest
 from scipy import signal
 
 from smothe_dsp import Cfg, band_centres
-from smothe_signals import pink_noise, resonance_pink, saw_pad, sweep_noise, vocal, kick_bass
+from smothe_signals import pink_noise, resonance_pink, saw_pad, sweep_noise, vocal, kick_bass, tone_scene
 from smothe_metrics import band_levels_db, preecho_ms, null_residual_db, spectrum_peak_hz
 
 CFG = Cfg()
@@ -66,6 +66,19 @@ def test_kick_bass_kick_is_on_the_beat_and_silent_before_the_next():
             assert np.max(np.abs(pre)) < 1e-3 * peak                # decayed before the next hit
         assert np.max(np.abs(kick[b * beat:b * beat + 240, 0])) > 0.3 * peak
     assert spectrum_peak_hz(bass[:, 0], 40.0, 120.0) < 90.0       # bass sits low
+
+
+def test_tone_scene_puts_each_tone_12_db_over_the_noise_in_its_sixth_octave():
+    n, tones = 48000 * 8, [500.0, 1500.0, 4000.0]
+    y = tone_scene(n, tones, np.random.default_rng(9))
+    noise = tone_scene(n, [], np.random.default_rng(9))         # the noise is drawn first, so it is the same
+    assert np.array_equal(y, tone_scene(n, tones, np.random.default_rng(9)))
+    f = np.fft.rfftfreq(n, 1 / FS)
+    P = np.abs(np.fft.rfft(y[:, 0] - noise[:, 0])) ** 2
+    Pn = np.abs(np.fft.rfft(noise[:, 0])) ** 2
+    for f0 in tones:
+        band = (f >= f0 * 2 ** (-1 / 12)) & (f < f0 * 2 ** (1 / 12))
+        assert 10 * np.log10(P[band].sum() / Pn[band].sum()) == pytest.approx(12.0, abs=1.0)
 
 
 # ---------------------------------------------------------------- metrics
