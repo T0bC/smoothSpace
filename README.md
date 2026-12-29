@@ -62,7 +62,6 @@ There is no release yet. When there is one:
 | Node Freq | 20 to 20000 Hz | Where the node sits. |
 | Node Amount | -100 to 100 % | Negative values make Smooth act less there, positive values more. |
 | Node Q | 0.27 to 5.7 | How narrow the node is. |
-| Analyze | Off / On | Shows or hides the spectrum and the cuts in the display. |
 
 ## Requirements
 
