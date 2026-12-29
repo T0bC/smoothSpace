@@ -1,7 +1,7 @@
 // spectrum_reader_test.js - js/model/spectrum_reader.js (engine display / meta buffers -> drawable arrays)
 // What: the four display channels (reference, Smooth cut, Space cut, ducking; 1025 bins) are copied unchanged, the change flag
 //       reports only visible differences, the auto display gain follows clamp(-12 - peak, 0, 40) with 1.5 s / 0.8 s
-//       one-poles, the sidechain flag follows its peaks.
+//       one-poles, the sidechain flag follows its peaks. A NaN or Inf input peak holds the gain.
 // Why:  the drawn cut must be the applied cut, and the view may repaint only when something changed.
 // Run:  jsc test/spectrum_reader_test.js -- <project root>. Prints "SPECTRUM READER TEST OK".
 var ROOT = String(arguments[0] || ".").replace(/\/?$/, "/");
@@ -55,5 +55,19 @@ ok(c.update(disp(), meta(-20), 0) === true && c.sidechain === false, "no SC sign
 // short / missing buffers
 var e = R.create();
 ok(e.update([], meta(-20), 0) === false && e.update(null, meta(-20), 0) === false && e.update([[1], [1], [1], [1]], meta(-20), 0) === false && e.update(disp().slice(0, 3), meta(-20), 0) === false && !e.valid, "no data: nothing");
+// a NaN / Inf input peak holds the display gain, as the first frame and after a settled gain
+[Infinity, NaN].forEach(function (bad) {
+    var badMeta = [bad, bad, 0, 0, 48000];
+    var h = R.create(); h.update(disp(), badMeta, 0.5);
+    ok(h.off === 0, bad + " first: gain holds: " + h.off);
+    h.update(disp(), meta(-30), 0.5); eq(h.off, 18, bad + " first: clean frame snaps", 1e-6);
+    ok(h.update(disp(), meta(-30), 0.5) === false, bad + " first: settled, no redraw");
+    ok(h.update(disp(), badMeta, 0.5) === false, bad + " settled: no redraw");
+    eq(h.off, 18, bad + " settled: gain holds", 1e-6);
+    h.update(disp(), meta(-40), dt); eq(h.off, off, bad + " settled: one smoothing step after it", 1e-6);
+    for (var i = 0; i < 100; i++) h.update(disp(), meta(-40), 0.5);
+    eq(h.off, 28, bad + " settled: converges", 1e-6);
+    ok(h.update(disp(), meta(-40), 0.5) === false, bad + " settled: converged, no redraw");
+});
 if (fails.length) { print("SPECTRUM READER TEST FAILED: " + fails.join("; ")); quit(1); }
 print("SPECTRUM READER TEST OK");
