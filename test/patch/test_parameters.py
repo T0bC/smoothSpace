@@ -1,5 +1,5 @@
 """Live parameters of the packed device and their wiring to gen~ and to the view. The expected table is written out here
-(names, ranges, defaults as specified for the device); the gen~ side is parsed from gen/main.genexpr. The wiring tests follow
+(names, ranges, defaults as specified for the device); the gen~ side is parsed from gen/fft_engine.genexpr and gen/io.genexpr. The wiring tests follow
 the patchlines: every parameter must reach `send ---param` / `send ---view` under the right name and scale, and every name the
 display may send through `receive ---set` must come back to the matching control."""
 import json
