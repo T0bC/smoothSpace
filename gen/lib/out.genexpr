@@ -1,11 +1,12 @@
 // out.genexpr  --  gen~ part: output stage (pfft~ audio times the output gain)
 //
 // WHAT   out1 / out2 = the pfft~ audio on in5 / in6 times the output gain. Delta (hearing what is cut) is formed inside the
-//        pfft~ patch, this part does not touch it.
+//        pfft~ patch, this part does not touch it. in5 / in6 are read through clean(): a broken sample is output as 0.
 //        Output gain: Param outGainDb as a linear factor, computed only when the value changed and approached by a one-pole
 //        (about 2 ms) so a knob move does not click; the factor lands exactly on its target, 0 dB is exactly 1.
 // HOW IT IS USED  NOT a standalone file: gen/io.genexpr includes it with  // @include gen/lib/out.genexpr.
-//        Needs in the including file: the Param outGainDb and the History outGLast(0) outGTgt(1) outGSm(1).
+//        Needs in the including file: the Param outGainDb, the History outGLast(0) outGTgt(1) outGSm(1)
+//        and the function clean (gen/lib/clean.genexpr).
 
 if (outGainDb != outGLast) {
     outGTgt = dbtoa(outGainDb);
@@ -15,5 +16,5 @@ outGSm = outGSm + 0.01 * (outGTgt - outGSm);
 if (abs(outGTgt - outGSm) < 0.0000001) {
     outGSm = outGTgt;
 }
-out1 = in5 * outGSm;
-out2 = in6 * outGSm;
+out1 = clean(in5) * outGSm;
+out2 = clean(in6) * outGSm;
