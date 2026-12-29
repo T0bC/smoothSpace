@@ -3,7 +3,7 @@
 
  WHAT   Frequency <-> x (log 20 Hz..20 kHz, 8 px padding), level dB <-> y (-4 dB at y 6, -70 dB at H - 16, shifted
         by the display offset), node weight / amount <-> y (centre H / 2, amplitude H / 2 - 10), handle and range
-        line positions, band centres and the short value texts.
+        line positions, the 60 colour stops of the hue gradient and the short value texts.
  WHY    Drawing and mouse editing must agree on every position, so the maps live here without any Max globals.
 */
 
@@ -45,10 +45,10 @@ function handlePos(node, W, H) { return { x: xOfHz(node.freq, W), y: yOfAmount(n
 // rangeX(hz, W): x of a range line
 function rangeX(hz, W) { return xOfHz(hz, W); }
 
-// bandHz(i): centre frequency of analysis band i
+// bandHz(i): frequency of colour stop i of the hue gradient (BANDS stops, log spaced)
 function bandHz(i) { return F_MIN * Math.pow(F_MAX / F_MIN, (i + 0.5) / BANDS); }
 
-// bandAtX(x, W): index of the band nearest to pixel x
+// bandAtX(x, W): index of the colour stop nearest to pixel x
 function bandAtX(x, W) {
     var u = Math.log(hzOfX(x, W) / F_MIN) / Math.log(F_MAX / F_MIN) * BANDS - 0.5;
     return Math.max(0, Math.min(BANDS - 1, Math.round(u)));
