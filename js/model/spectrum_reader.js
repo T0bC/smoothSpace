@@ -10,7 +10,8 @@
  WHY    The view repaints only on change, and the drawn cut must be the cut the engine applies. No allocation per call
         (many instances).
  AUTO GAIN  off = one display offset in dB used by all drawing. Auto mode: target clamp(-12 - peak, 0, 40), peak
-        follower 1.5 s, offset smoothing 0.8 s; while the input is below -90 dB the offset holds. setOffset(db)
+        follower 1.5 s, offset smoothing 0.8 s; while the input is below -90 dB or its peak is
+        not finite, the offset holds. setOffset(db)
         replaces the automatic value by a fixed one (null = automatic again).
 */
 
@@ -33,7 +34,7 @@ function create() {
     // updateGain(peak, dt): advance the automatic display offset
     function updateGain(peak, dt) {
         if (manual !== null) { r.off = manual; return; }
-        if (!(peak > 0)) return;
+        if (!(peak > 0) || !isFinite(peak)) return;
         var db = 20 * Math.log(peak) / Math.LN10;
         if (db < GATE_DB) return;
         if (!haveGain) {
