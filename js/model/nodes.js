@@ -5,8 +5,8 @@
         sigma = width / 2), 2 high shelf (both shelves: smoothstep across width, centred on freq).
         weight(nodes, f) = clamp(1 + sum over On nodes of amt * shape, 0, 2). nodesFrom(params) turns the
         n<k>On / Type / Freq / Amt / Width parameter values into six node records {on, type, freq, amt, width}.
- WHY    The view draws the curve continuously while the engine computes it at the 60 band centres; the formula is
-        the same one as in gen/lib/nodes.genexpr and is pinned against it by test/nodes_test.js.
+ WHY    The view draws the curve continuously while the engine computes it once per FFT bin; the formula is the same
+        one as in gen/lib/nodes.genexpr and is pinned against it by test/nodes_test.js.
 */
 
 "use strict";
@@ -20,7 +20,7 @@ function shape(type, f, freq, width) {
     return type < 0.5 ? 1 - s : s;
 }
 
-// weight(nodes, f): band weight 0..2 at frequency f
+// weight(nodes, f): node weight 0..2 at frequency f
 function weight(nodes, f) {
     var acc = 1;
     for (var i = 0; i < nodes.length; i++) {
