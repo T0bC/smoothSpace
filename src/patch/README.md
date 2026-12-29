@@ -90,7 +90,9 @@ Live parameters (every box with a longname must be in `parameters.json`; n = 1..
 | `Selected Node` | live.numbox | view state: stored only, deferred; 1 |
 | `SC From`, `SC Tap` | live.menu (hidden from automation) | filled by `sc_routing.js`, not in a bank |
 
-Banks: Main, Nodes 1-2, Nodes 3-4, Nodes 5-6, Types (Delta, the six types, Focus), Space (Space Focus, Space Width).
+Banks: Main (Smooth, Spread, Focus, Space, Space Focus, Space Width, Mix, Output), Times + Limits (the four times,
+Max Cut / Boost, Range Low / High), Nodes 1-2, Nodes 3-4, Nodes 5-6, Types (the six types, Delta). Short names equal the
+longnames, except `Output View` ("Out"), so no two automatable parameters share one.
 
 ## Adding to the template
 
