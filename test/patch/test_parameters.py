@@ -256,6 +256,16 @@ def test_every_control_has_info_text():
         assert b["annotation_name"] == valueof(b)["parameter_annotation_name"] == name, name
 
 
+def test_node_amount_info_text():
+    """Each node's amount dial says it weights Smooth only, and that Space is not affected."""
+    for n in range(1, 7):
+        box = param_boxes()["%d Amount" % n]
+        text = ("Node %d Amount: how strongly Smooth works here. Negative values spare this area, "
+                "positive values work harder on it. Space is not affected." % n)
+        assert box["annotation"] == text, n
+        assert box["hint"] == text, n
+
+
 def test_defaults_and_ranges_match_gen():
     """Parameter default times its scale = the gen~ Param default; the scaled range fits the Param's min / max."""
     gen = gen_params()
