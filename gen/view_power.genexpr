@@ -1,0 +1,11 @@
+// view_power.genexpr  --  gen~ inside the display pfft~: one magnitude per bin for main and sidechain, one sample per bin
+//
+// WHAT   Per bin the root of the mean power of left and right: sqrt(0.5 (|L|^2 + |R|^2)). L = R gives the magnitude of one
+//        channel. It is the power the engine analyses, so the outline shows what a cut is made against.
+// WHY    One real power sum per signal; four cartopol~ would also compute phases that nothing uses.
+// INPUTS  in1, in2 = main left re / im; in3, in4 = main right re / im; in5, in6 = sidechain left re / im; in7, in8 =
+//        sidechain right re / im.
+// OUTPUTS out1 = main magnitude, out2 = sidechain magnitude (linear, the scale of the fftin~ spectra).
+
+out1 = sqrt(0.5 * (in1 * in1 + in2 * in2 + in3 * in3 + in4 * in4));
+out2 = sqrt(0.5 * (in5 * in5 + in6 * in6 + in7 * in7 + in8 * in8));
