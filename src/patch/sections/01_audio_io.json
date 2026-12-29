@@ -11,9 +11,11 @@
     {"patchline": {"source": ["obj-2", 3], "destination": ["obj-5", 3]}},
     {"patchline": {"source": ["obj-2", 0], "destination": ["obj-85", 0]}},
     {"patchline": {"source": ["obj-2", 1], "destination": ["obj-85", 1]}},
-    {"patchline": {"source": ["obj-2", 0], "destination": ["obj-282", 0]}},
-    {"patchline": {"source": ["obj-2", 1], "destination": ["obj-282", 1]}},
-    {"patchline": {"source": ["obj-2", 2], "destination": ["obj-284", 0]}},
-    {"patchline": {"source": ["obj-2", 3], "destination": ["obj-284", 1]}}
+    {"patchline": {"source": ["obj-2", 2], "destination": ["obj-85", 2]}},
+    {"patchline": {"source": ["obj-2", 3], "destination": ["obj-85", 3]}},
+    {"patchline": {"source": ["obj-2", 0], "destination": ["obj-286", 0]}},
+    {"patchline": {"source": ["obj-2", 1], "destination": ["obj-286", 1]}},
+    {"patchline": {"source": ["obj-2", 2], "destination": ["obj-286", 2]}},
+    {"patchline": {"source": ["obj-2", 3], "destination": ["obj-286", 3]}}
   ]
 }
