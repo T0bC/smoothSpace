@@ -552,3 +552,93 @@ def test_smooth_inside_a_narrowed_range_is_the_same_as_with_the_full_range():
     inside = (f >= 800) & (f <= 5000)
     assert np.array_equal(part["rs"][:, inside], full["rs"][:, inside])
     assert np.array_equal(part["S"], full["S"]) and full["rs"][-1, bins_of(900)] > 3.0
+
+
+# ---------------------------------------------------------------- bad input samples (NaN / Inf / absurdly large)
+
+BAD = [np.nan, np.inf, -np.inf, 1e12]
+STATE_OUT = ("outL", "outR", "S", "rs", "rp", "rd")
+SHORT = dict(smoothAmt=1, attackMs=0.5, releaseMs=10, spaceAttackMs=0.5, spaceReleaseMs=10)
+
+
+def assert_finite(res, keys=STATE_OUT):
+    for k in keys:
+        assert np.all(np.isfinite(res[k])), (k, np.flatnonzero(~np.isfinite(res[k]).all(axis=-1)))
+
+
+@pytest.mark.parametrize("space", [0.0, 0.5])
+@pytest.mark.parametrize("where", ["main", "sidechain"])
+@pytest.mark.parametrize("bad", [np.nan, np.inf, -np.inf])
+def test_one_bad_sample_does_not_stay_in_the_engine(bad, where, space):
+    n = 24 * 512
+    x, sc = resonance(n), tones(n, (200.0, 0.3), (1000.0, 0.3), floor=1e-5)
+    hit_x, hit_sc = x.copy(), sc.copy()
+    (hit_x if where == "main" else hit_sc)[1000, 0] = bad
+    good = run(x, sc=sc, spaceAmt=space, **SHORT)
+    with np.errstate(invalid="ignore", over="ignore"):
+        hit = run(hit_x, sc=hit_sc, spaceAmt=space, **SHORT)
+        src = spectra(hit_x if where == "main" else hit_sc)[0]
+        broken = np.flatnonzero(~(np.abs(src) < 1e9).all(axis=1))
+    assert broken.tolist() == [1, 2, 3, 4]                # the sample really is inside these frames
+    assert good["rs"].max() > 1.0 and (space == 0 or good["rp"].max() > 1.0)
+
+    assert_finite(hit)
+    for out, ref in (("outL", "inL"), ("outR", "inR")):   # cuts only: nothing louder than the clean input
+        assert np.abs(hit[out]).max() <= np.abs(good[ref]).max() * (1 + 1e-9)
+    if where == "main":
+        for part in (np.real, np.imag):                   # every broken value of the input comes out as silence
+            lost = ~np.isfinite(part(hit["inL"]))
+            assert lost.any() and np.all(part(hit["outL"])[lost] == 0.0)
+    after = slice(broken[-1] + 12, None)                  # 10 ms release: more than 100 dB of forgetting
+    assert len(good["outL"][after]) >= 8
+    for k in STATE_OUT:
+        assert np.allclose(hit[k][after], good[k][after], rtol=1e-6, atol=1e-3), k
+
+
+def warm_engine(space, frames=8):
+    """Engine after some steady frames, its twin that stays clean, and the frame (left, right, sidechain)."""
+    n = 4096
+    L, R = (a[4] for a in spectra(resonance(n)))
+    Sc = spectra(tones(n, (200.0, 0.3), (1000.0, 0.3), floor=1e-5))[0][4]
+    engines = [Engine(spaceAmt=space, **SHORT) for _ in range(2)]
+    for e in engines:
+        for _ in range(frames):
+            e.frame(L, R, Sc)
+    return engines[0], engines[1], (L, R, Sc)
+
+
+def assert_recovers(e, clean, frame):
+    """Twelve more steady frames: every result finite, the last equals the engine that never saw the fault."""
+    for _ in range(12):
+        got, ref = e.frame(*frame), clean.frame(*frame)
+        for a in got:
+            assert np.all(np.isfinite(a))
+    for a, b in zip(got, ref):
+        assert np.allclose(a, b, rtol=1e-6, atol=1e-3)
+
+
+@pytest.mark.parametrize("space", [0.0, 0.5])
+@pytest.mark.parametrize("which", [0, 1, 2], ids=["left", "right", "sidechain"])
+@pytest.mark.parametrize("bad", BAD)
+def test_bad_bins_are_silenced_and_forgotten(bad, which, space):
+    e, clean, frame = warm_engine(space)
+    hit = [a.copy() for a in frame]
+    bins = [21, 43, 500, N - 43]
+    hit[which][bins] = complex(bad, bad)
+    out = e.frame(*hit)
+    clean.frame(*frame)
+    for a in out:
+        assert np.all(np.isfinite(a))
+    if which < 2:
+        assert np.all(out[which][bins] == 0.0)
+    assert_recovers(e, clean, frame)
+
+
+@pytest.mark.parametrize("table", ["rsSt", "rpSt"])
+def test_a_nan_in_a_cut_state_is_dropped(table):
+    e, clean, frame = warm_engine(0.5)
+    state = e.g.data(table)
+    assert max(state) > 1.0                               # the state is in use
+    state[:] = [np.nan] * len(state)
+    assert_recovers(e, clean, frame)
+    assert np.all(np.isfinite(e.g.data(table)))
