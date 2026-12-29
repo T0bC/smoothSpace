@@ -19,6 +19,7 @@
         Engine tables: a wide column shows the value of largest size (strongest cut or boost) if `strongest`, else (a
         smooth curve) every column reads the monotone cubic at its centre.
  TIME   one-pole in dB, rise 20 ms, fall 200 ms, independent of the frame rate (dt in seconds).
+ BAD    a NaN / Inf bin counts as empty (power 0); a non-finite column restarts at the floor.
  WHY    No Max globals, so the maths is testable; no allocation per frame (30 fps, many instances).
 */
 
@@ -60,7 +61,10 @@ function create(layout) {
     // toLevels(mag, out): bin magnitudes -> dB on the engine's scale (see LEVEL above)
     function toLevels(mag, out) {
         var n = mag.length, k, j, ref = 10 * Math.log(1.5 * n * n / 4) / Math.LN10;    // 1.5 (N / 4)^2, N = 2 n
-        for (k = 0; k < n; k++) power[k] = mag[k] * mag[k];
+        for (k = 0; k < n; k++) {
+            var m = mag[k] * mag[k];
+            power[k] = isFinite(m) ? m : 0;                 // a NaN / Inf bin counts as empty
+        }
         var last = -1, lastCorr = 0;
         for (k = 0; k < n; k++) {
             var p = power[k], sum = p, top = p > 0;
@@ -104,6 +108,7 @@ function create(layout) {
                 if (lo[x] > hi[x]) v = between(lvl, pos[x]);
                 else for (k = lo[x]; k <= hi[x]; k++) v = Math.max(v, lvl[k]);
             }
+            if (!isFinite(out[x])) out[x] = FLOOR_DB;       // the one-pole would keep it for ever
             out[x] += (v - out[x]) * (v > out[x] ? up : down);
             if (!(Math.abs(out[x] - shown[x]) <= EPS_DB)) changed = true;
         }
