@@ -69,7 +69,7 @@ function addControls(names, kind, when) {
 
 // global parameters and switches: dimmed with the device only
 addControls(["smoothAmt", "spreadOct", "focusAmt", "attackMs", "releaseMs", "maxCutDb", "maxBoostDb", "mixAmt", "outGainDb"], "numbox");
-addControls(["deltaOn", "analyzeOn"], "text");
+addControls(["deltaOn"], "text");
 
 // Space does nothing without a sidechain source
 var noSidechain = function (s) { return !s.sc; };
