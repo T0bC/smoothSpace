@@ -48,7 +48,7 @@ check(click(5, 5) === "", "loader failure: clicks send nothing");
 
 fresh("dot");
 check(outlets === 2, "2 outlets");
-var gen = read(ROOT + "gen/main.genexpr"), decl = {}, re = /\b(\w+)\((-?[\d.]+)(?:, min=[^,)]*, max=[^)]*)?\)/g, m;
+var gen = read(ROOT + "gen/fft_engine.genexpr") + "\n" + read(ROOT + "gen/io.genexpr"), decl = {}, re = /\b(\w+)\((-?[\d.]+)(?:, min=[^,)]*, max=[^)]*)?\)/g, m;
 gen.split("\n").forEach(function (line) { if (line.indexOf("Param ") === 0) { var code = line.split("//")[0]; while ((m = re.exec(code)) !== null) decl[m[1]] = Number(m[2]); } });
 var wrong = Object.keys(params).filter(function (k) { return decl[k] !== params[k]; });
 check(Object.keys(params).length === 6 && wrong.length === 0, "On defaults differ from gen~: " + wrong.join(","));
