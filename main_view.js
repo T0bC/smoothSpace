@@ -21,7 +21,7 @@
  Messages (from the patch):
    buffers <metaName> <dispName> <viewName>  bind the buffers (disp: 1025 bins x reference, Smooth cut, Space cut,
                          ducking (Space in the total) in dB; view: FFT magnitudes, ch 1 main, ch 2 sidechain)
-   <param> <value>       parameter echo in gen~ units (names = the Param block of gen/main.genexpr)
+   <param> <value>       parameter echo in gen~ units (names = the Params of gen/fft_engine.genexpr and gen/io.genexpr)
    selNode <1..6>        selected node
    analyzeOn <0|1>       0 = no spectrum and cut colours
    viewOut <0|1>         1 = show the output spectrum instead of input and cuts (Delta wins)
@@ -107,7 +107,7 @@ var viewBox = (this && this.box) ? this.box : null;   // for the Info View text 
 // Parameter values in gen~ units; the defaults are the gen~ Param defaults until the echoes arrive.
 var params = {
     smoothAmt: 0.5, spaceAmt: 0, maxCutDb: 12, maxBoostDb: 6, mixAmt: 1, rangeLoHz: 20, rangeHiHz: 20000,
-    scAnalyse: 0, deltaOn: 0, outGainDb: 0
+    deltaOn: 0, outGainDb: 0
 };
 (function () {
     var on = [1, 0, 0, 0, 0, 1], type = [0, 1, 1, 1, 1, 2], freq = [60, 200, 800, 3000, 8000, 16000], amt = [-1, 0, 0, 0, 0, -1];
