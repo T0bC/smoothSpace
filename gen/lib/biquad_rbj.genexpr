@@ -7,11 +7,11 @@
 //        frequency, the sample rate or the slope changed. LR2 (12 dB): the high band is polarity-inverted so that LP + HP sums flat.
 // HOW IT IS USED  NOT a standalone file: tools/amxd.py pack pastes it where the line
 //          // @include gen/lib/biquad_rbj.genexpr
-//        stands in gen/main.genexpr (as a whole line of its own, after the inputs are set).
+//        stands in the entry .genexpr file (as a whole line of its own, after the inputs are set).
 //        Inputs (set before the include): bqInL, bqInR = signal; bqXover = cut-off in Hz; bqSlopeIn = 0 (12 dB), 1 (24 dB),
 //        2 (48 dB).
 //        Outputs: bqLoL, bqLoR, bqHiL, bqHiR (assigned at the top level of the codebox).
-//        Declarations that must be in gen/main.genexpr (code only here):
+//        Declarations that must be in the entry .genexpr file (code only here):
 //          History, initial value -1:  bqFcLast bqSrLast bqSlLast
 //          History, initial value 0, coefficients:  bqCA_a1 bqCA_a2 bqCA_hb0 bqCA_hb1 bqCA_hb2 bqCA_lb0 bqCA_lb1 bqCA_lb2 bqCB_a1 bqCB_a2 bqCB_hb0 bqCB_hb1 bqCB_hb2 bqCB_lb0 bqCB_lb1 bqCB_lb2
 //          History, initial value 0, filter states (one History each, written as History name(0) one per line in the codebox):
