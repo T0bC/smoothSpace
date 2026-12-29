@@ -32,7 +32,7 @@ var GLOBALS = ["smoothAmt", "spreadOct", "focusAmt", "attackMs", "releaseMs", "s
 var SPACE = ["lblSpAtk", "lblSpFocus", "lblSpRel", "lblSpWidth", "lblSpace", "spaceAmt", "spaceAttackMs", "spaceFocusAmt", "spaceReleaseMs", "spaceWidthAmt"];
 var SPACE_BOXES = ["spaceAmt", "spaceAttackMs", "spaceReleaseMs", "spaceFocusAmt", "spaceWidthAmt"];
 var DIAL_LABELS = ["lblAmt", "lblFreq", "lblQ"];
-var ALL = GLOBALS.concat(["deltaOn", "analyzeOn", "lblSpace", "lblSpAtk", "lblSpRel", "lblSpFocus", "lblSpWidth"], DIAL_LABELS);
+var ALL = GLOBALS.concat(["deltaOn", "lblSpace", "lblSpAtk", "lblSpRel", "lblSpFocus", "lblSpWidth"], DIAL_LABELS);
 for (var n = 1; n <= 6; n++) ALL = ALL.concat(["n" + n + "On", "n" + n + "Type", "n" + n + "Freq", "n" + n + "Amt", "n" + n + "Q"]);
 function nodeControls(n) { return ["n" + n + "Amt", "n" + n + "Freq", "n" + n + "Q", "n" + n + "Type"]; }
 function dimmedNames() {
