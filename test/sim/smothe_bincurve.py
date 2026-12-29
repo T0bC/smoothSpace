@@ -128,8 +128,9 @@ def frames(x, n=N):
 
 
 def spectrum_levels(x, n=N):
-    """Stereo x -> detail levels (F, n / 2 + 1) of the mid signal."""
-    return levels_db(np.abs(np.fft.rfft(frames(x.mean(1), n) * window(n))) ** 2, n)
+    """Stereo x -> detail levels (F, n / 2 + 1) of the mean of the two channels' powers."""
+    p = [np.abs(np.fft.rfft(frames(x[:, c], n) * window(n))) ** 2 for c in range(2)]
+    return levels_db(0.5 * (p[0] + p[1]), n)
 
 
 def apply_gains(x, r):
