@@ -5,7 +5,7 @@ genexpr_run.py -- offline GenExpr runner: executes the REAL gen~ source (.genexp
 What: expands the project's `// @include` scheme (tools/amxd.py, reused by import), parses the GenExpr text and translates
       it ONCE into Python source (compile + exec), so a unit test can call the shipped gen~ code sample by sample:
 
-          g = GenProgram.from_file("gen/main.genexpr", root=ROOT, instance="main", samplerate=48000)
+          g = GenProgram.from_file("gen/io.genexpr", root=ROOT, instance="main", samplerate=48000)
           g.set_param("outGainDb", -6.0)
           outs = g.run([in1_samples, in2_samples])        # list of per-channel output lists
           g.data("name") / g.buffer("name")                # live contents (list per channel)
@@ -13,7 +13,7 @@ What: expands the project's `// @include` scheme (tools/amxd.py, reused by impor
           GenProgram.from_source(text)                     # text without includes (language tests)
 
 Why:  nothing of gen~ runs outside Max; a hand-written Python model can drift from the gen~ file. This runs the file itself.
-      Command line: `python3 tools/genexpr_run.py gen/main.genexpr --check` = parse + translate (a lint, also used before pack).
+      Command line: `python3 tools/genexpr_run.py gen/io.genexpr --check` = parse + translate (a lint, also used before pack).
 
 Compile rules of gen~ in Live that the runner also rejects (--check): a peek() inside the argument of a user function and a user-function
   call in the same expression as a peek() (both give "variable peek_NNNN is not defined"); read the peek into a variable first.
