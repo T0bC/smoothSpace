@@ -191,4 +191,4 @@ def test_sidecar_lists_the_frequencies_seed_and_generators(rendered):
     assert "resonance_pink" in meta["generators"]
     meta = json.loads((rendered / "tones.json").read_text())
     assert meta["frequencies_hz"] == [float(t) for t in TONES_HZ]
-    assert "_tone_scene" in meta["generators"]
+    assert "tone_scene" in meta["generators"]
