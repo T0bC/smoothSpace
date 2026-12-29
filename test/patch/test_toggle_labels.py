@@ -1,8 +1,7 @@
 """Value names of the on / off live.text parameters in the packed device. Live (and the Ableton MCP set_device_parameter, which
 matches value names) reads a live.text toggle's two states from its `automation` / `automationon` attributes. When both carry the
 same word, the two values cannot be told apart, so a toggle must name them "Off" / "On", in the order of its parameter_enum.
-The button text (`text` / `texton`) is the control's name; the small square button Delta shows one glyph instead (Analyze
-draws a picture; its text is the name)."""
+The button text (`text` / `texton`) is the control's name; the Delta button shows one glyph instead."""
 import json
 import sys
 from pathlib import Path
@@ -22,8 +21,8 @@ def toggles():
 
 
 def test_expected_toggles_exist():
-    """Delta, Analyze, Out and the six node switches are toggles (guards the generic tests below against an empty selection)."""
-    assert set(toggles()) == {"deltaOn", "analyzeOn", "viewOut"} | {"n%dOn" % n for n in range(1, 7)}
+    """Delta, Out and the six node switches are toggles (guards the generic tests below against an empty selection)."""
+    assert set(toggles()) == {"deltaOn", "viewOut"} | {"n%dOn" % n for n in range(1, 7)}
 
 
 def test_toggle_value_names_are_off_on():
@@ -35,7 +34,7 @@ def test_toggle_value_names_are_off_on():
 
 
 def test_toggle_button_text_is_its_name():
-    """The face is the same in both states: the parameter_shortname, or the glyph of the 16 px Delta button."""
+    """The face is the same in both states: the parameter_shortname, or the glyph of the Delta button."""
     glyphs = {"deltaOn": "Δ"}
     for name, b in toggles().items():
         short = glyphs.get(name, b["saved_attribute_attributes"]["valueof"]["parameter_shortname"])
