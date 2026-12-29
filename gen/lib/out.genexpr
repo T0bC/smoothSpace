@@ -4,7 +4,7 @@
 //        pfft~ patch, this part does not touch it.
 //        Output gain: Param outGainDb as a linear factor, computed only when the value changed and approached by a one-pole
 //        (about 2 ms) so a knob move does not click; the factor lands exactly on its target, 0 dB is exactly 1.
-// HOW IT IS USED  NOT a standalone file: gen/io.genexpr (and main.genexpr) include it with  // @include gen/lib/out.genexpr.
+// HOW IT IS USED  NOT a standalone file: gen/io.genexpr includes it with  // @include gen/lib/out.genexpr.
 //        Needs in the including file: the Param outGainDb and the History outGLast(0) outGTgt(1) outGSm(1).
 
 if (outGainDb != outGLast) {
