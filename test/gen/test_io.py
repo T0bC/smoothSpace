@@ -27,6 +27,23 @@ def test_output_is_the_pfft_audio_at_unity_gain():
     assert np.all(np.array(o[0]) == 0.25) and np.all(np.array(o[1]) == -0.5)
 
 
+def test_output_equals_the_pfft_audio_whatever_in1_to_in4_are():
+    n = 2048
+    main, sc, pf = np.random.default_rng(3).standard_normal((3, 2, n)) * 0.3
+    o = make().run([a.tolist() for a in (*main, *sc, *pf)])
+    assert np.array_equal(np.array(o[:2]), pf)                  # exact: in5 / in6 at 0 dB
+    assert np.abs(main - pf).max() > 0.1 and np.abs(sc - pf).max() > 0.1
+
+
+def test_output_gain_has_no_step_when_it_changes():
+    g = make()
+    first = run(g, 64, in5=1.0, in6=1.0)[0]
+    g.set_param("outGainDb", 12.0)
+    after = run(g, 64, in5=1.0, in6=1.0)[0]
+    assert first == [1.0] * 64
+    assert 1.0 < after[0] < 1.1 and all(b >= a for a, b in zip(after, after[1:]))
+
+
 def test_output_gain_lands_on_target():
     g = make()
     g.set_param("outGainDb", -6)

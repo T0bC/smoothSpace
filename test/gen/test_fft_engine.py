@@ -274,6 +274,36 @@ def test_node_weights_scale_the_smooth_cut():
     assert want[bins_of(1000)] > 1.0
 
 
+@pytest.mark.parametrize("kind,code", [("low", 0), ("bell", 1), ("high", 2)])
+@pytest.mark.parametrize("width", [0.25, 1.0, 3.0])
+def test_node_shape_matches_the_model_weight_of_one_node(kind, code, width):
+    g = Engine().g
+    f = np.geomspace(20.0, 20000.0, 97)
+    # amount 1 keeps 1 + shape inside the 0..2 clamp, so the weight minus 1 is the bare shape
+    ref = sd.node_weights([sd.Node(True, kind, 700.0, 1.0, width)], f) - 1.0
+    got = np.array([g.call("nodeShape", code, x, 700.0, width) for x in f])
+    assert np.max(np.abs(got - ref)) < 1e-12
+
+
+@pytest.mark.parametrize("nodes,params", [
+    (sd.Params().nodes, {}),                                                     # the Param defaults
+    ([sd.Node(True, "bell", 1000.0, 1.0, 1.0), sd.Node(True, "bell", 1000.0, 1.0, 1.0),
+      sd.Node(True, "low", 60.0, -1.0, 1.0), sd.Node(True, "low", 60.0, -1.0, 1.0)],                    # overlap: clamped
+     {f"n{i}{key}": v for i, node in enumerate([(1, 1000, 1), (1, 1000, 1), (0, 60, -1), (0, 60, -1), (1, 1000, 0),
+                                                (1, 1000, 0)], 1)
+      for key, v in zip(("On", "Type", "Freq", "Amt", "Width"), (int(i <= 4), node[0], node[1], node[2], 1.0))}),
+], ids=["defaults", "overlap"])
+def test_weight_table_matches_the_model_at_every_bin(nodes, params):
+    e = Engine(**params)
+    silence = np.zeros(N, complex)
+    e.frame(silence, silence, silence)                                           # the table is built over one frame
+    want = sd.node_weights(nodes, np.maximum(np.arange(BINS) * DF, 1e-3))
+    got = np.array(e.g.data("wnode"))
+    assert np.max(np.abs(got - want)) < 1e-12
+    if params:
+        assert got.max() == 2.0 and got.min() == 0.0
+
+
 @pytest.mark.parametrize("sr", [44100, 48000, 96000])
 def test_range_limits_cuts_to_the_bin_frequencies(sr):
     x = resonance(4096)
