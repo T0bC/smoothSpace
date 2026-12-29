@@ -210,7 +210,7 @@ function bang() {
     if (!modulesOk || !bufMeta || !bufDisp) return;
     var now = Date.now();
     var first = lastMs === null;
-    var dt = first ? 0 : Math.min(1, (now - lastMs) / 1000);
+    var dt = first ? 0 : Math.max(0, Math.min(1, (now - lastMs) / 1000));    // the clock can be set back
     lastMs = now;
     var meta = toArray(bufMeta.peek(1, 0, 5));
     if (meta[4] > 0) sampleRate = meta[4];
