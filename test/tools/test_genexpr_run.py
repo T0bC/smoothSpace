@@ -353,9 +353,10 @@ def test_biquad_crossover_clamps_the_cutoff_to_40_500_hz():
 
 
 def test_check_cli_passes_every_gen_file_of_both_projects(capsys):
-    for proj in (ROOT, SS):
-        assert cli_main([str(proj / "gen" / "main.genexpr"), "--check"]) == 0
-        assert "OK" in capsys.readouterr().out
+    for proj, entries in ((ROOT, ("fft_engine", "io")), (SS, ("main",))):
+        for name in entries:
+            assert cli_main([str(proj / "gen" / f"{name}.genexpr"), "--check"]) == 0
+            assert "OK" in capsys.readouterr().out
         for part in sorted((proj / "gen" / "lib").glob("*.genexpr")):
             assert cli_main([str(part), "--check", "--part"]) == 0, part
             assert "OK" in capsys.readouterr().out
@@ -428,8 +429,8 @@ def test_sixty_biquad_loop_runs_fast_enough():
     assert rate >= 20000, f"{rate:.0f} samples/s"
 
 
-def test_shipped_main_passes_audio_through_and_publishes_the_peak_meter():
-    g = GenProgram.from_file("gen/main.genexpr", root=ROOT, samplerate=48000)
+def test_shipped_io_passes_audio_through_and_publishes_the_peak_meter():
+    g = GenProgram.from_file("gen/io.genexpr", root=ROOT, samplerate=48000)
     g.set_buffer("metaBuf", [0.0] * 16)
     x = [0.5] * 255 + [0.25]
     zero = [0.0] * 256
