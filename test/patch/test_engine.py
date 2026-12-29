@@ -40,15 +40,12 @@ class Sub:
         return sorted((self.boxes[s].get("text"), o) for (s, o), d in self.lines if d == (dst, inlet))
 
 
-def test_engine_pfft_takes_main_and_sidechain_mid_undelayed():
+def test_engine_pfft_takes_main_and_sidechain_left_and_right_undelayed():
     load()
     pf, plugin, gen = box(ENGINE), box("plugin~ 1 2 3 4"), box("gen~")
-    assert (BOXES[pf]["numinlets"], BOXES[pf]["numoutlets"]) == (3, 2)
-    assert sources(pf, 0) == [(plugin, 0)] and sources(pf, 1) == [(plugin, 1)]
-    ((half, out),) = sources(pf, 2)
-    assert BOXES[half]["text"] == "*~ 0.5" and out == 0
-    ((add, _),) = sources(half, 0)
-    assert sources(add, 0) == [(plugin, 2)] and sources(add, 1) == [(plugin, 3)]
+    assert (BOXES[pf]["numinlets"], BOXES[pf]["numoutlets"]) == (4, 2)
+    for k in range(4):
+        assert [s for s in sources(pf, k) if s[0] == plugin] == sources(pf, k) == [(plugin, k)], k   # inlet 0 too
     assert sources(gen, 4) == [(pf, 0)] and sources(gen, 5) == [(pf, 1)]
 
 
@@ -70,9 +67,9 @@ def test_subpatcher_signals():
     assert not amxd.load_genpatcher(NAME)[1]                  # the file is up to date
     s = Sub()
     gen = s.id("gen~")
-    assert (s.boxes[gen]["numinlets"], s.boxes[gen]["numoutlets"]) == (7, 4)
+    assert (s.boxes[gen]["numinlets"], s.boxes[gen]["numoutlets"]) == (9, 4)
     want = [("fftin~ 1", 0), ("fftin~ 1", 1), ("fftin~ 2", 0), ("fftin~ 2", 1), ("fftin~ 3", 0), ("fftin~ 3", 1),
-            ("fftin~ 1", 2)]
+            ("fftin~ 4", 0), ("fftin~ 4", 1), ("fftin~ 1", 2)]
     for inlet, src in enumerate(want):
         got = s.src(gen, inlet)
         assert src in got, (inlet, got)
@@ -97,7 +94,7 @@ def test_subpatcher_gen_code_is_generated_from_gen_folder():
     assert code == "// @include gen/fft_engine.genexpr\n" + amxd.expand_genexpr("gen/fft_engine.genexpr")
     assert inner["classnamespace"] == "dsp.gen"
     assert sorted(b["box"].get("text", "") for b in inner["boxes"] if b["box"].get("text", "").startswith(("in ", "out "))) \
-        == ["in %d" % n for n in range(1, 8)] + ["out %d" % n for n in range(1, 5)]
+        == ["in %d" % n for n in range(1, 10)] + ["out %d" % n for n in range(1, 5)]
     assert NAME in amxd.PROJECT["genpatchers"]
     assert amxd.stale_genpatchers() == []
 
