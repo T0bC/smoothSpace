@@ -2,7 +2,8 @@
 // What: magnitudes come from a real radix-2 FFT (unscaled) of Hann-windowed signals, N = 8192. The column level must be
 //       on the scale of the engine's detail level (2048-point FFT, [1 2 1] / 4 of the bin powers over 0.625 x 512^2, a
 //       full-scale sine = 0 dB), worked out here from those formulas: tones, two close tones, noise. Per-bin dB tables of
-//       the engine (reference, cuts) onto columns. Time behaviour: one-pole in dB, rise 20 ms, fall 200 ms.
+//       the engine (reference, cuts) onto columns. Time behaviour: one-pole in dB, rise 20 ms, fall 200 ms. A NaN or Inf
+//       bin, or a non-finite column, never stays.
 // Why:  the outline must stand above the reference line exactly where the engine cuts, and narrow cuts stay narrow.
 // Run:  jsc test/fft_columns_test.js -- <project root>. Prints "FFT COLUMNS TEST OK".
 var ROOT = String(arguments[0] || ".").replace(/\/?$/, "/");
@@ -154,4 +155,34 @@ for (k = 0; k < 1025; k++) table[k] = -k / 10;
 c.dispToColumns(table, BHZ, out, W, false);
 eq(out[col], -layout.hzOfX(col, W) / BHZ / 10, "reference at the column centre", 1e-6);
 eq(out[0], -layout.hzOfX(0, W) / BHZ / 10, "below the first bin step", 0.1);
+// a NaN / Inf bin in one frame: every column stays finite, only the columns at the bin move, then all settle again
+function finite(a) { return Array.prototype.every.call(a, function (v) { return isFinite(v); }); }
+function same(a, want, msg) {
+    for (var x = 0; x < want.length; x++) if (!(Math.abs(a[x] - want[x]) <= 0.05)) { fails.push(msg + ", column " + x + ": " + a[x] + " != " + want[x]); return; }
+}
+var BAD = 1000, xBad = colOf(BAD * DF);
+[NaN, Infinity].forEach(function (bad) {
+    ["main", "sc"].forEach(function (ch) {
+        var name = bad + " in " + ch, dirty = flat.slice(); dirty[BAD] = bad;
+        var u = steady(flat, flat), want = Array.prototype.slice.call(u[ch]);
+        u.update(ch === "main" ? dirty : flat, ch === "sc" ? dirty : flat, SR, W, 0.033);
+        ok(finite(u.main) && finite(u.sc), name + ": finite in the bad frame");
+        for (var x = 0; x < W; x++) if (Math.abs(x - xBad) > 1 && !(Math.abs(u[ch][x] - want[x]) <= 1e-6)) { fails.push(name + ": column " + x + " away from the bin moved: " + u[ch][x]); break; }
+        var allFinite = true;
+        for (var i = 0; i < 100; i++) { u.update(flat, flat, SR, W, 0.033); allFinite = allFinite && finite(u.main) && finite(u.sc); }
+        ok(allFinite, name + ": finite in the clean frames");
+        same(u[ch], want, name + ": back to the settled values");
+        ok(u.update(flat, flat, SR, W, 0.033) === false, name + ": no endless repaint");
+    });
+});
+// a column that is non-finite anyway is reset before the next step
+[NaN, Infinity, -Infinity].forEach(function (bad) {
+    var u = steady(flat, flat), want = Array.prototype.slice.call(u.main);
+    u.main[5] = bad; u.sc[colOf(1000)] = bad;
+    u.update(flat, flat, SR, W, 0.033);
+    ok(finite(u.main) && finite(u.sc), bad + " column: finite after one frame");
+    for (var i = 0; i < 100; i++) u.update(flat, flat, SR, W, 0.033);
+    same(u.main, want, bad + " column: main recovers"); same(u.sc, want, bad + " column: sc recovers");
+    ok(u.update(flat, flat, SR, W, 0.033) === false, bad + " column: no endless repaint");
+});
 if (fails.length) print(fails.slice(0, 25).join("\n")); else print("FFT COLUMNS TEST OK");
