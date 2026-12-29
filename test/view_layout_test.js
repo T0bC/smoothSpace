@@ -24,7 +24,7 @@ eq(L.amountOfY(36.25, 125), 0.5, "amount of y");
 var h = L.handlePos({ freq: 200, amt: -0.5 }, 360, 125);
 eq(h.x, 8 + 344 / 3, "handle x"); eq(h.y, 88.75, "handle y");
 eq(L.rangeX(2000, 360), 8 + 344 * 2 / 3, "range x");
-// band i centre = 20 * 1000^((i + 0.5) / 60); bandAtX picks the nearest band
+// colour stop i = 20 * 1000^((i + 0.5) / 60); bandAtX picks the nearest stop
 eq(L.bandHz(0), 20 * Math.pow(1000, 0.5 / 60), "band 0"); eq(L.bandHz(59), 20 * Math.pow(1000, 59.5 / 60), "band 59");
 eq(L.bandAtX(0, 360), 0, "band left"); eq(L.bandAtX(360, 360), 59, "band right");
 eq(L.bandAtX(L.xOfHz(L.bandHz(31), 360) + 1, 360), 31, "band mid");
