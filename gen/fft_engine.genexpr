@@ -9,7 +9,8 @@
 //        grid is computed there, one grid point per sample (about 720 of the 1022 samples).
 //        The cuts of a frame come from the tables of the previous frame. State relies on one gen~ seeing all frames in order.
 // INPUTS  in1, in2 = left re / im; in3, in4 = right re / im; in5, in6 = sidechain mid (L + R) / 2 re / im; in7 = bin index.
-//        fftin~ uses its Hann window; a full-scale sine reads 0 dB.
+//        fftin~ uses its Hann window; a full-scale sine reads 0 dB. in1..in6 are read through clean() (a NaN, Inf or
+//        absurdly large value counts as 0); everything below uses the cleaned copies.
 // OUTPUTS out1, out2 = left re / im; out3, out4 = right re / im (input times the bin gain, or times 1 - gain with Delta).
 // BUFFERS metaBuf: frame 4 = audio sample rate (0 or unbound = 48000; the samplerate operator is not the audio rate
 //        inside pfft~). dispBuf: 1025 frames x 4 ch, per bin 0..1024, rewritten every frame:
@@ -29,9 +30,11 @@
 //        lie above the line and duck fully.
 // PARAMS  see below. With Mix <= 1 the total cut never exceeds maxCutDb (Mix above 1 exaggerates).
 // PARTS   gen/lib/fft_bin.genexpr (analysis + cut of one bin), gen/lib/fft_grid.genexpr (reference and Space
-//        envelope grids), node shapes and knee / attack-release functions from gen/lib/nodes.genexpr and smooth.genexpr.
+//        envelope grids), node shapes and knee / attack-release functions from gen/lib/nodes.genexpr and smooth.genexpr,
+//        the input cleaning from gen/lib/clean.genexpr.
 
 // functions (before every declaration and statement)
+// @include gen/lib/clean.genexpr
 // @include gen/lib/nodes.genexpr
 // @include gen/lib/smooth.genexpr
 
@@ -121,6 +124,14 @@ topP = 0.8;                // soft peak-top sharpness, 1 / dB
 offDb = 1;                 // the reference is lowered by this much
 TILT_DB = 3;               // fall of the Space comparison line, dB per octave
 
+// the input frames without broken values: left, right, sidechain (re / im)
+lRe = clean(in1);
+lIm = clean(in2);
+rRe = clean(in3);
+rIm = clean(in4);
+scRe = clean(in5);
+scIm = clean(in6);
+
 k = in7;
 if (k == 0) {
     // once per frame: sample rate, node Params, attack / release
@@ -157,7 +168,7 @@ if (k == 0) {
 // gain of this bin (mirrored above Nyquist); Delta = what the gain removes
 g = (k < nBins) ? peek(gTab, k) : peek(gTab, 2048 - k);
 mul = (deltaOn > 0.5) ? 1 - g : g;
-out1 = in1 * mul;
-out2 = in2 * mul;
-out3 = in3 * mul;
-out4 = in4 * mul;
+out1 = lRe * mul;
+out2 = lIm * mul;
+out3 = rRe * mul;
+out4 = rIm * mul;
