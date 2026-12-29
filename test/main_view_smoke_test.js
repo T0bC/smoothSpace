@@ -50,11 +50,11 @@ var lx = function (f) { return 8 + Math.log(f / 20) / Math.log(1000) * 344; };  
 
 fresh("dot");
 check(outlets === 3, "3 outlets");
-// defaults before any echo = the Param defaults declared in the gen~ file
-var gen = read(ROOT + "gen/main.genexpr"), decl = {}, re = /\b(\w+)\((-?[\d.]+)(?:, min=[^,)]*, max=[^)]*)?\)/g, m;
+// defaults before any echo = the Param defaults declared in the two gen~ files; a view parameter without one fails
+var gen = read(ROOT + "gen/fft_engine.genexpr") + "\n" + read(ROOT + "gen/io.genexpr"), decl = {}, re = /\b(\w+)\((-?[\d.]+)(?:, min=[^,)]*, max=[^)]*)?\)/g, m;
 gen.split("\n").forEach(function (line) { if (line.indexOf("Param ") === 0) { var code = line.split("//")[0]; while ((m = re.exec(code)) !== null) decl[m[1]] = Number(m[2]); } });
 var wrong = Object.keys(params).filter(function (k) { return decl[k] !== params[k]; });
-check(Object.keys(params).length === 40 && wrong.length === 0, "param defaults differ from gen~: " + wrong.join(","));
+check(Object.keys(params).length === 39 && wrong.length === 0, "param defaults differ from gen~: " + wrong.join(","));
 // bind(): the buffers message as the patch sends it
 function bind() { buffers("m", "d", "v"); }
 var clock = 1000000;
