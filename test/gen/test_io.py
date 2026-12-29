@@ -59,9 +59,41 @@ def test_meta_holds_input_peaks_and_sample_rate():
     assert not any(meta[5:])
 
 
+BAD = [np.nan, np.inf, -np.inf, 1e12]
+
+
+def with_one_sample(value, channel, at=255, n=1024):
+    """Six constant inputs, one sample of one input replaced by `value`."""
+    ins = [[level] * n for level in (0.5, -0.25, 0.125, -1.0, 0.25, -0.5)]
+    ins[channel - 1][at] = value
+    return ins
+
+
+@pytest.mark.parametrize("channel", [1, 2, 3, 4])
+@pytest.mark.parametrize("bad", BAD)
+def test_a_bad_sample_does_not_stay_in_a_held_peak(bad, channel):
+    g, clean = make(), make()
+    hit, ref = with_one_sample(bad, channel), with_one_sample(0.0, channel)
+    for k in range(4):                                  # sample 255 is the first one written to the buffer
+        g.run([c[k * 256:(k + 1) * 256] for c in hit])
+        clean.run([c[k * 256:(k + 1) * 256] for c in ref])
+        assert list(g.buffer("metaBuf", 0)[:5]) == list(clean.buffer("metaBuf", 0)[:5]), k
+    assert g.buffer("metaBuf", 0)[channel - 1] == abs(hit[channel - 1][-1])
+
+
+@pytest.mark.parametrize("channel", [5, 6])
+@pytest.mark.parametrize("bad", BAD)
+def test_a_bad_pfft_sample_becomes_silence(bad, channel):
+    ins = with_one_sample(bad, channel)
+    out = np.array(make().run(ins)[:2])
+    want = np.array(ins[4:])
+    want[channel - 5, 255] = 0.0
+    assert np.array_equal(out, want)
+
+
 def test_no_analysis_left():
     text = (ROOT / "gen" / "io.genexpr").read_text()
     assert re.findall(r"^Param (\w+)", text, re.M) == ["meterDecayMs", "outGainDb"]
     assert re.findall(r"^Buffer (\w+)", text, re.M) == ["metaBuf"]
-    assert re.findall(r"^// @include (\S+)", text, re.M) == ["gen/lib/out.genexpr"]
-    assert "out1 = in5 * outGSm;" in expand_genexpr("gen/io.genexpr")
+    assert re.findall(r"^// @include (\S+)", text, re.M) == ["gen/lib/clean.genexpr", "gen/lib/out.genexpr"]
+    assert "out1 = clean(in5) * outGSm;" in expand_genexpr("gen/io.genexpr")
