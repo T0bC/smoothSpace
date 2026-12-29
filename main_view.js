@@ -23,7 +23,6 @@
                          ducking (Space in the total) in dB; view: FFT magnitudes, ch 1 main, ch 2 sidechain)
    <param> <value>       parameter echo in gen~ units (names = the Params of gen/fft_engine.genexpr and gen/io.genexpr)
    selNode <1..6>        selected node
-   analyzeOn <0|1>       0 = no spectrum and cut colours
    viewOut <0|1>         1 = show the output spectrum instead of input and cuts (Delta wins)
    updateDot <0|1>       a newer release exists
    bang                  poll the buffers, repaint only if something changed (qmetro, ~30 fps)
@@ -120,7 +119,6 @@ var params = {
     }
 })();
 var sel = 1;                // selected node 1..6
-var analyze = 1;
 var outView = 0;            // 1 = output spectrum view
 var dot = 0;                // newer release exists
 
@@ -195,12 +193,6 @@ function selNode(n) {
     if (n !== sel) { sel = n; mgraphics.redraw(); }
 }
 
-// analyzeOn(v): spectrum analyser view on / off.
-function analyzeOn(v) {
-    v = Number(v) ? 1 : 0;
-    if (v !== analyze) { analyze = v; mgraphics.redraw(); }
-}
-
 // viewOut(v): output spectrum view on / off.
 function viewOut(v) {
     v = Number(v) ? 1 : 0;
@@ -224,7 +216,7 @@ function bang() {
     if (meta[4] > 0) sampleRate = meta[4];
     var disp = [1, 2, 3, 4].map(function (ch) { return toArray(bufDisp.peek(ch, 0, DISP_BINS)); });
     var changed = reader.update(disp, meta, dt);
-    if (analyze && bufView) {
+    if (bufView) {
         var sc = reader.sidechain ? toArray(bufView.peek(2, 0, VIEW_BINS)) : null;   // no signal: no read
         // the first frame shows the spectrum at once instead of rising from the floor
         if (fft.update(toArray(bufView.peek(1, 0, VIEW_BINS)), sc, sampleRate, Math.round(mgraphics.size[0]), first ? 1 : dt)) changed = true;
@@ -336,7 +328,7 @@ onresize.local = 1;
 function paint() {
     if (!modulesOk) { paintBroken(); return; }
     var g = mgraphics, W = g.size[0], H = g.size[1];
-    var data = analyze && reader.valid;
+    var data = reader.valid;
     gridView.drawGrid(g, W, H);
     if (data && fft.main.length === Math.round(W)) {
         var mode = mSpectrumView.viewMode(params.deltaOn > 0.5, outView);
