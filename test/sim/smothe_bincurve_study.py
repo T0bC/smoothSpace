@@ -78,7 +78,7 @@ def pink():
 # ------------------------------------------------------------ the engines
 
 def old_run(x, smooth=1.0):
-    """Model of the device today (60 bands, exclusion reference, notches, look-ahead gain)."""
+    """Comparison model: 60-band filter bank, exclusion reference, notches, look-ahead gain (smothe_dsp)."""
     cfg = sd.Cfg()
     prm = sd.Params(smooth=smooth, notches=True, nodes=[])
     L = sd.analyse(x, cfg)
