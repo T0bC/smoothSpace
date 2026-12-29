@@ -1,7 +1,8 @@
 // main_view_smoke_test.js - jsc smoke test for main_view.js (v8ui entry) with the host mocks of test/mocks.js
 // What: loads main_view.js, checks the module loader, binds fake meta / display / view buffers, feeds parameter echoes and checks
 //       the recorded drawing: layers present / absent (Delta, sidechain), handle and range positions
-//       (hand-computed from the axes), chip / readout texts, repaint only on change, theme tokens, info icon.
+//       (hand-computed from the axes), chip / readout texts, repaint only on change, theme tokens, info icon,
+//       system clock set back.
 // Why:  quick check that the entry file draws what the display rules say, without the golden regression. The number of
 //       loaded modules asserted here is the "loader_modules" value in project.json.
 // Run:  jsc test/main_view_smoke_test.js -- <project root>   (tools/run_tests.py does this). Prints "MAIN VIEW TEST OK".
@@ -223,6 +224,19 @@ check(hueLine().length === 0 && texts().indexOf("1k") >= 0, "without the view bu
 // silence: no white line
 fresh("dot"); bind(); FX.setMeta({}); FX.setSpec({ silence: true }); frame();
 check(!whiteRef() && hueLine().length === 1, "silence: outline only, no reference line");
+
+// system clock set back by 60 s between two polls: only finite values are drawn, then the repaints stop
+fresh("dot"); bind(); FX.setMeta({ mainL: -30, mainR: -30, scL: -20 }); FX.setSpec({ peak: 30, cut: 7 }); frame();
+FX.setSpec({ peak: 30, cut: 7, level: -6 }); clock -= 60000; frame();   // quieter: the columns have to move
+// notFinite(): recorded drawing commands holding NaN or Infinity
+function notFinite() { return mgraphics.cmds.filter(function (c) { return /NaN|Infinity/.test(c); }); }
+check(hueLine().length >= 1 && violetStroke() && cmds("line_to ").length > 360, "clock back: spectrum drawn");
+check(!notFinite().length, "clock back: " + notFinite().length + " non-finite commands, first " + String(notFinite()[0]).substr(0, 80));
+for (var i = 0; i < 100; i++) bang();
+var rb = TEST.nRedraw; bang(); bang();
+check(TEST.nRedraw === rb, "clock back: no endless repaint");
+frame(); check(hueLine().length >= 1 && !notFinite().length, "clock back: settled picture finite");
+clock += 60000;
 
 // loader failure
 fresh("none");
