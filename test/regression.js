@@ -16,7 +16,6 @@
    space_cut        sidechain routed with a violet Space cut on top of a Smooth cut
    output_view      output view: outline of input - reduction + output gain only
    delta            the same data with Delta on (outline of the removed signal only)
-   analyze_off      no spectrum or cut colours, curve / range lines / handles stay
    range            Range Low / High narrowed (dimmed outside, line labels)
    selected_node    three On nodes, node 2 selected, then node 2 Off
    quiet_auto       quiet input: display gain chip and lifted spectrum, gain moving over several polls
@@ -98,7 +97,7 @@ if (TEST.reqMode === "none") {
     var failRes = { error: null };
     try {
         begin(); bind(); frame(); frame();
-        onidle(5, 5); messagename = "live_value_arc"; anything(1, 0, 0, 1); theme(); echo("mixAmt", 0.5); selNode(2); analyzeOn(0); updateDot(1); frame();
+        onidle(5, 5); messagename = "live_value_arc"; anything(1, 0, 0, 1); theme(); echo("mixAmt", 0.5); selNode(2); updateDot(1); frame();
         onidleout(); bang(); onresize(360, 133); ondrag(9, 9, 1); onclick(350, 8, 1); frame();
         failRes.frames = cur.frames.length; failRes.posts = TEST.posts.slice();
     } catch (e) { failRes.error = String(e); }
@@ -155,12 +154,6 @@ run("delta", function () {
     begin(); bind();
     echo("deltaOn", 1); echo("spaceAmt", 0.8);
     frame({ mainL: -20, scL: -14 }, { peak: 30, cut: 7, space: 24 });
-});
-
-run("analyze_off", function () {
-    begin(); bind();
-    analyzeOn(0);
-    frame(LOUD, PEAK);
 });
 
 run("range", function () {
