@@ -7,7 +7,7 @@ What: scans every `test_*.py` under the given folders (default: test/) and fails
       - asserts only constants (`assert True`, `assert 1`), or compares an expression with itself (`assert x == x`),
       - asserts only weak properties (isinstance / len / .shape / `is not None`) and never a value,
       - never calls a function of the project (a name imported from a non-stdlib, non-third-party module,
-        e.g. `from smothe_sim import band_centres`),
+        e.g. `from smothe_dsp import band_centres`),
       - is skipped / xfailed (decorator or pytest.skip / pytest.xfail call),
       - swallows errors (bare `except:` or `except Exception` whose body is only pass / ...),
       - monkeypatches or mocks a name of the project module (the unit under test must run for real).
