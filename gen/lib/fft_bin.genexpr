@@ -13,13 +13,14 @@
 //           total = clamp(sum, -Max Boost, Max Cut) x Mix, 0 outside Range; Space reduction present in the
 //           total = the Space cut, not above the total before Mix and not below 0, x Mix; gain into gTab, values into dispBuf
 // HOW IT IS USED  included by gen/fft_engine.genexpr after its frame-start block.
+//        Needs in the including file: the cleaned inputs lRe, lIm, rRe, rIm, scRe, scIm.
 
 fullScale = 163840;        // 0.625 (2048 / 4)^2: detail power of a full-scale sine at its peak bin
 if (k <= 1025) {
-    mre = 0.5 * (in1 + in3);
-    mim = 0.5 * (in2 + in4);
+    mre = 0.5 * (lRe + rRe);
+    mim = 0.5 * (lIm + rIm);
     pm0 = mre * mre + mim * mim;
-    ps0 = in5 * in5 + in6 * in6;
+    ps0 = scRe * scRe + scIm * scIm;
     if (k >= 1) {
         // bin 0 mirrors bin 1 on its left
         pmL = (k == 1) ? pm0 : pm2;
@@ -112,12 +113,12 @@ if (k < nBins) {
     pubD = 0;
     hzK = k * fsHz / 2048;
     if (hzK >= rangeLoHz && hzK <= rangeHiHz) {
-        sm = peek(rsSt, k);
+        sm = fixnan(peek(rsSt, k));    // a NaN in the state is dropped, not kept for ever
         sm += ((abs(wide) > abs(sm)) ? aaCo : arCo) * (wide - sm);
         if (abs(wide - sm) < 0.0001) {
             sm = wide;
         }
-        sp = peek(rpSt, k);
+        sp = fixnan(peek(rpSt, k));
         sp += ((tp1 > sp) ? saCo : srCo) * (tp1 - sp);
         if (abs(tp1 - sp) < 0.0001) {
             sp = tp1;
