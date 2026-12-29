@@ -5,7 +5,7 @@
 //        exp(-1 / (t * samplerate)) for the release.
 // HOW IT IS USED  NOT a standalone file: tools/amxd.py pack pastes it where the line
 //          // @include gen/lib/envelope.genexpr
-//        stands in gen/main.genexpr (as a whole line of its own, no leading text). Declarations must be in gen/main.genexpr:
+//        stands in the entry .genexpr file (as a whole line of its own, no leading text). Declarations must be in the entry .genexpr file:
 //          History envOut(0);
 //        Inputs  (plain variables set before the include): envIn = rectified input sample (abs of the signal).
 //        Output  envOut (History) = envelope after this sample.
