@@ -16,3 +16,6 @@ dependencies:
   - ipykernel
   - quarto         # renders .qmd -> self-contained HTML
   - pip
+  - pillow         # assembles the README animations (tools/record_demo.py)
+  - pip:
+      - playwright   # drives the demo page: browser tests and tools/record_demo.py; then: python -m playwright install chromium
