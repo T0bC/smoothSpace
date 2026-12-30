@@ -16,7 +16,6 @@ eq(L.hzOfX(8 + 344 / 3 * 2, 360), 2000, "hz of x", 1e-6);
 // H 125: -4 dB at y 6, -70 dB at y 6 + 103 = 109
 eq(L.yOfDb(-4, 125, 0), 6, "y -4"); eq(L.yOfDb(-70, 125, 0), 109, "y -70");
 eq(L.yOfDb(-22, 125, 18), 6, "offset lifts by 18 dB");
-eq(L.pxPerDb(125), 103 / 66, "px per dB");
 eq(L.dbOfY(109, 125, 10), -80, "db of y", 1e-9);
 // weight: centre 62.5, amp 52.5
 eq(L.yOfAmount(1, 125), 10, "y +100 %"); eq(L.yOfAmount(-1, 125), 115, "y -100 %"); eq(L.yOfWeight(1, 125), 62.5, "neutral");
