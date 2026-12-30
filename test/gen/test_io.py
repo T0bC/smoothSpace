@@ -103,7 +103,7 @@ def test_a_bad_pfft_sample_becomes_silence(bad, channel):
 
 def test_no_analysis_left():
     text = (ROOT / "gen" / "io.genexpr").read_text()
-    assert re.findall(r"^Param (\w+)", text, re.M) == ["meterDecayMs", "outGainDb"]
+    assert re.findall(r"^Param (\w+)", text, re.M) == ["outGainDb"]
     assert re.findall(r"^Buffer (\w+)", text, re.M) == ["metaBuf"]
     assert re.findall(r"^// @include (\S+)", text, re.M) == ["gen/lib/clean.genexpr", "gen/lib/out.genexpr"]
     assert "out1 = clean(in5) * outGSm;" in expand_genexpr("gen/io.genexpr")
@@ -134,32 +134,22 @@ def fall(ms, sr):
     return np.exp(-768 / (ms * 0.001 * sr))
 
 
-@pytest.mark.parametrize("ms,sr", [(300, 48000), (16, 48000), (16, 96000)])
-def test_held_peaks_fall_with_the_decay_time_constant(ms, sr):
-    """Each of the four peaks falls as exp(-t / meterDecayMs) at the running sample rate."""
+@pytest.mark.parametrize("sr", [48000, 96000])
+def test_held_peaks_fall_with_a_300_ms_time_constant(sr):
+    """Each of the four peaks falls as exp(-t / 300 ms) at the running sample rate."""
     g = make(sr)
-    if ms != 300:                                        # 300 ms is the Param default
-        g.set_param("meterDecayMs", ms)
     assert np.array_equal(meta_peaks(g, pulse()), PEAKS)
-    assert np.allclose(meta_peaks(g, SILENT), PEAKS * fall(ms, sr), rtol=1e-9)
+    assert np.allclose(meta_peaks(g, SILENT), PEAKS * fall(300, sr), rtol=1e-9)
 
 
-@pytest.mark.parametrize("change", ["decay", "rate"])
-def test_a_new_decay_time_or_sample_rate_applies_while_running(change):
-    """The decay factor follows meterDecayMs and the sample rate after the program has already run."""
+def test_a_new_sample_rate_applies_while_running():
+    """The decay factor follows the sample rate after the program has already run."""
     g = make()
-    held = meta_peaks(g, pulse())
+    meta_peaks(g, pulse())
     before = meta_peaks(g, SILENT)
-    assert np.allclose(before, held * fall(300, SR), rtol=1e-9)
-    if change == "decay":
-        g.set_param("meterDecayMs", 16)
-        factor = fall(16, SR)
-    else:
-        g.ns["SR"] = 96000.0                             # the runner's sample rate, read at the start of each run
-        factor = fall(300, 96000)
-    assert np.allclose(meta_peaks(g, SILENT), before * factor, rtol=1e-9)
-    if change == "rate":
-        assert g.buffer("metaBuf", 0)[4] == 96000
+    g.ns["SR"] = 96000.0                                 # the runner's sample rate, read at the start of each run
+    assert np.allclose(meta_peaks(g, SILENT), before * fall(300, 96000), rtol=1e-9)
+    assert g.buffer("metaBuf", 0)[4] == 96000
 
 
 def test_output_gain_returns_to_exact_unity():

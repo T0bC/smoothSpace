@@ -1,9 +1,11 @@
 """Tests of the real-material study helpers (smothe_real): synthetic signals, expectations derived by hand."""
 import numpy as np
+import pytest
 from scipy.io import wavfile
 
 import smothe_bincurve as bc
 import smothe_real as sr
+from smothe_dsp import ar_filter, space_f
 
 FS = 48000
 
@@ -105,3 +107,35 @@ def test_space_bins_searches_the_loudest_level_inside_the_range_only():
     assert abs(r[k] - 12.0) < 0.01 and np.all(r[:13] == 0.0)          # bin 12 = 281 Hz lies under the line
     empty = sr.space_bins(sc, main, range_lo=990.0, range_hi=1000.0)
     assert np.all(empty == 0.0)
+
+
+# ---------------------------------------------------------------- smothe_dsp
+def test_ar_filter_attack_and_release_are_exact_one_poles():
+    K, fs = 32, 48000.0
+    r = np.zeros((40, 1)); r[:20] = 1.0
+    out = ar_filter(r, att_ms=2.0, rel_ms=10.0, K=K, fs=fs)
+    aa = 1 - np.exp(-K / (fs * 0.002)); ar = 1 - np.exp(-K / (fs * 0.010))
+    n = np.arange(1, 21)
+    assert out[:20, 0] == pytest.approx(1 - (1 - aa) ** n)
+    peak = out[19, 0]
+    m = np.arange(1, 21)
+    assert out[20:, 0] == pytest.approx(peak * (1 - ar) ** m)
+
+
+def test_ar_filter_boost_side_uses_attack_when_magnitude_grows():
+    K, fs = 32, 48000.0
+    r = np.zeros((5, 1)); r[:] = -2.0
+    out = ar_filter(r, att_ms=1.0, rel_ms=500.0, K=K, fs=fs)
+    aa = 1 - np.exp(-K / (fs * 0.001))
+    assert out[0, 0] == pytest.approx(-2.0 * aa)
+
+
+def test_space_f_is_smoothstep_of_absolute_sidechain_level_gated_by_main_presence():
+    f = lambda sc, m: space_f(np.array([sc]), np.array([m]))[0]
+    assert f(-40.0, -40.0) == 1.0                                            # sidechain well above the -70..-40 dB ramp
+    assert f(-70.0, -40.0) == 0.0 and f(-90.0, -40.0) == 0.0
+    assert f(-55.0, -40.0) == pytest.approx(0.5)                             # t = 0.5 -> smoothstep 0.5
+    assert f(-62.5, -40.0) == pytest.approx(0.25 ** 2 * (3 - 0.5))           # t = 0.25
+    assert f(-40.0, -100.0) == 0.0                                           # main silent in that band: nothing to cut
+    assert f(-40.0, -77.5) == pytest.approx(0.5)                             # presence ramp -85..-70 dB: half way
+    assert f(-40.0, -10.0) == 1.0                                            # loud main does not reduce the cut

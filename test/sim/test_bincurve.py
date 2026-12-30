@@ -1,7 +1,9 @@
 """Tests of the per-bin threshold study (smothe_bincurve): expectations derived by hand from the formulas."""
 import numpy as np
+import pytest
 
 import smothe_bincurve as bc
+from smothe_dsp import Node, node_weights, knee
 
 
 def test_detail_power_is_3_tap_1_2_1():
@@ -81,8 +83,43 @@ def test_offset_lowers_the_threshold_by_that_many_db():
     assert np.allclose(a['S'] - b['S'], 2.0)
 
 
-def test_study_draws_thresholds_in_sine_peak_db_without_extra_offset():
-    import smothe_bincurve_study as st
-    # new engines already work in sine-peak dB; today's band mean-square of a sine is 3.01 dB under its peak
-    assert np.allclose(st.ref_on_bins('env', {'S': np.full((4, 1025), -20.0)}), -20.0)
-    assert np.allclose(st.ref_on_bins('today', {'S': np.full((4, 60), -20.0)}), -16.99)
+# ---------------------------------------------------------------- smothe_dsp
+def test_bell_node_weight_matches_gaussian_in_octaves():
+    n = Node(True, 'bell', 1000.0, -0.5, 1.0)
+    w = node_weights([n], np.array([1000.0, 1000.0 * 2 ** 0.5, 100000.0]))
+    assert w[0] == pytest.approx(0.5)
+    assert w[1] == pytest.approx(1 - 0.5 * np.exp(-0.5))   # d = 0.5 oct, sigma = width / 2 = 0.5 oct
+    assert w[2] == pytest.approx(1.0, abs=1e-9)
+
+
+def test_low_shelf_node_weight_is_half_at_node_and_full_far_below():
+    n = Node(True, 'low', 100.0, -1.0, 1.0)
+    w = node_weights([n], np.array([10.0, 100.0, 1000.0]))
+    assert w == pytest.approx([0.0, 0.5, 1.0], abs=1e-9)
+
+
+def test_high_shelf_node_weight_mirrors_low_shelf():
+    n = Node(True, 'high', 10000.0, -1.0, 2.0)
+    w = node_weights([n], np.array([100.0, 10000.0, 20000.0, 40000.0]))
+    t = np.clip(1.0 / 2.0 + 0.5, 0, 1)                      # d = 1 oct at 20 kHz, width 2
+    s = t * t * (3 - 2 * t)
+    assert w == pytest.approx([1.0, 0.5, 1 - s, 0.0], abs=1e-9)
+
+
+def test_node_weights_clamp_to_0_2_and_ignore_off_nodes():
+    a = Node(True, 'bell', 1000.0, 1.0, 1.0)
+    b = Node(True, 'bell', 1000.0, 1.0, 1.0)
+    off = Node(False, 'bell', 1000.0, -1.0, 1.0)
+    w = node_weights([a, b, off], np.array([1000.0]))
+    assert w[0] == pytest.approx(2.0)
+    w = node_weights([Node(True, 'bell', 1000.0, -1.0, 1.0), Node(True, 'bell', 1000.0, -1.0, 1.0)], np.array([1000.0]))
+    assert w[0] == 0.0
+
+
+def test_knee_zero_quadratic_linear():
+    thr = 1.5
+    assert knee(np.array(-2.0), thr) == 0.0
+    assert knee(np.array(0.0), thr) == 0.0
+    assert knee(np.array(1.5), thr) == pytest.approx(1.5 ** 2 / (2 * 3.0))   # (e^2) / (2 * knee), knee = 2 thr
+    assert knee(np.array(3.0), thr) == pytest.approx(1.5)                    # joins the line e - thr
+    assert knee(np.array(10.0), thr) == pytest.approx(8.5)

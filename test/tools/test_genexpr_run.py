@@ -1,6 +1,6 @@
 """Tests of tools/genexpr_run.py: the offline GenExpr runner (language core, declarations, built-ins, the shipped gen files).
 
-Every expectation is derived by hand, from a closed form (one-pole step response), from scipy (RBJ biquads) or from
+Every expectation is derived by hand, from a closed form (one-pole step response) or from
 the independent hand-written Python model of the fixture gen~ in fixtures/stereo_split (cross-check); the runner is never mocked.
 """
 import math
@@ -175,6 +175,18 @@ def test_one_pole_step_response_matches_the_closed_form():
     assert out == pytest.approx([1 - (1 - a) ** (k + 1) for k in range(20)], abs=1e-12)
 
 
+def test_not_equal_and_the_inclusive_comparisons_at_below_and_above_the_limit():
+    out = run("out1 = in1 != 2; out2 = in1 >= 2; out3 = in1 <= 2;", [[1.0, 2.0, 3.0]])
+    assert out == [[1.0, 0.0, 1.0], [0.0, 1.0, 1.0], [1.0, 1.0, 0.0]]
+
+
+def test_history_assigned_inside_a_branch_keeps_its_value_while_the_branch_is_skipped():
+    # recompute-on-change, as the gen files do for coefficients: n counts the recomputations
+    src = "History last(-1); History v(0); History n(0); if (in1 != last) { v = in1 * 10; n += 1; last = in1; } out1 = v; out2 = n;"
+    out = run(src, [[2.0, 2.0, 5.0, 5.0, 2.0]])
+    assert out == [[20.0, 20.0, 50.0, 50.0, 20.0], [1.0, 1.0, 2.0, 2.0, 3.0]]
+
+
 def test_delay_read_before_write_is_n_samples():
     out = run("Delay d(8); out1 = d.read(2); d.write(in1);", [[1.0, 2.0, 3.0, 4.0, 5.0]])
     assert out[0] == [0.0, 0.0, 1.0, 2.0, 3.0]
@@ -281,74 +293,10 @@ def test_unsupported_operators_are_errors_not_silent():
 import subprocess  # noqa: E402
 
 import numpy as np  # noqa: E402
-from scipy.signal import lfilter  # noqa: E402
 
 FIX = "test/tools/fixtures"
 STEREO = ROOT / FIX / "stereo_split"          # self-contained second project: instances and a Python model
 TOOL = str(ROOT / "tools" / "genexpr_run.py")
-
-
-def test_envelope_part_follows_attack_and_release_closed_forms():
-    g = GenProgram.from_file(f"{FIX}/envelope_host.genexpr", root=ROOT, samplerate=48000)
-    sr = 48000.0
-    att, rel = math.exp(-1 / (0.010 * sr)), math.exp(-1 / (0.100 * sr))
-    up = g.run([[1.0] * 2000])[0]
-    assert up == pytest.approx([1 - att ** (k + 1) for k in range(2000)], abs=1e-12)    # step up: 1 - exp(-t / 10 ms)
-    down = g.run([[0.0] * 3000])[0]
-    assert down == pytest.approx([up[-1] * rel ** (k + 1) for k in range(3000)], rel=1e-9)  # fall: exp(-t / 100 ms)
-
-
-def rbj(kind, fc, q, fs):
-    """RBJ cookbook low / high-pass coefficients (b, a), derived here independently of the gen file."""
-    w0 = 2 * math.pi * fc / fs
-    cs, al = math.cos(w0), math.sin(w0) / (2 * q)
-    a0 = 1 + al
-    b = [(1 - cs) / 2, 1 - cs, (1 - cs) / 2] if kind == "lp" else [(1 + cs) / 2, -(1 + cs), (1 + cs) / 2]
-    return np.array(b) / a0, np.array([1.0, -2 * cs / a0, (1 - al) / a0])
-
-
-def cascade(kind, x, fc, qs, fs):
-    """Series of RBJ biquads with the given Q values applied with scipy's lfilter."""
-    for q in qs:
-        b, a = rbj(kind, fc, q, fs)
-        x = lfilter(b, a, x)
-    return x
-
-
-BW4 = [1 / (2 * math.cos(math.pi / 8)), 1 / (2 * math.cos(3 * math.pi / 8))]       # 4th-order Butterworth section Qs
-SLOPES = {0: ([0.5], -1.0), 1: ([1 / math.sqrt(2)] * 2, 1.0), 2: (BW4 * 2, 1.0)}   # Q chain, high-band polarity
-
-
-@pytest.mark.parametrize("slope", [0, 1, 2])
-def test_biquad_crossover_equals_scipy_rbj_cascades(slope):
-    rng = np.random.default_rng(slope)
-    xl, xr = rng.standard_normal(3000), rng.standard_normal(3000)
-    g = GenProgram.from_file(f"{FIX}/biquad_host.genexpr", root=ROOT, samplerate=48000)
-    g.set_param("xover", 180.0)
-    g.set_param("slope", slope)
-    lo_l, lo_r, hi_l, hi_r = g.run([xl.tolist(), xr.tolist()])
-    qs, pol = SLOPES[slope]
-    assert lo_l == pytest.approx(cascade("lp", xl, 180.0, qs, 48000), abs=1e-9)
-    assert lo_r == pytest.approx(cascade("lp", xr, 180.0, qs, 48000), abs=1e-9)
-    assert hi_l == pytest.approx(pol * cascade("hp", xl, 180.0, qs, 48000), abs=1e-9)
-    assert hi_r == pytest.approx(pol * cascade("hp", xr, 180.0, qs, 48000), abs=1e-9)
-
-
-def test_biquad_crossover_low_plus_high_sums_to_an_allpass():
-    g = GenProgram.from_file(f"{FIX}/biquad_host.genexpr", root=ROOT, samplerate=48000)
-    g.set_param("slope", 1)
-    n = 16384
-    out = g.run([[1.0] + [0.0] * (n - 1), [0.0] * n])
-    total = np.array(out[0]) + np.array(out[2])
-    assert np.abs(np.fft.rfft(total)) == pytest.approx(np.ones(n // 2 + 1), abs=1e-6)     # LR4: |LP + HP| = 1
-
-
-def test_biquad_crossover_clamps_the_cutoff_to_40_500_hz():
-    g = GenProgram.from_file(f"{FIX}/biquad_host.genexpr", root=ROOT, samplerate=48000)
-    g.set_param("xover", 5000.0)
-    x = np.random.default_rng(5).standard_normal(500)
-    lo = g.run([x.tolist(), x.tolist()])[0]
-    assert lo == pytest.approx(cascade("lp", x, 500.0, [1 / math.sqrt(2)] * 2, 48000), abs=1e-9)
 
 
 def test_check_cli_passes_every_gen_file_of_this_project_and_the_fixture(capsys):

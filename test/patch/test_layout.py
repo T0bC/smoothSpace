@@ -247,12 +247,11 @@ def test_delta_button_is_as_wide_as_the_out_button_below_it():
 
 
 def test_set_route_outlets_reach_the_box_of_their_token():
-    """`receive ---set` route: outlet k is token k of its text, wired to the control of that name (so the Delta echo
-    arrives at the Delta button); one more outlet for unmatched messages, not wired."""
+    """`receive ---set` route: outlet k is token k of its text, wired to the control of that name; one more outlet for unmatched messages, not wired."""
     p = load()
     route = next(b for b in boxes(p) if b.get("text", "").startswith("route rangeLoHz "))
     tokens = route["text"].split()[1:]
-    assert "deltaOn" in tokens
+    assert tokens == ["rangeLoHz", "rangeHiHz", "selNode"]
     assert route["numoutlets"] == len(route["outlettype"]) == len(tokens) + 1
     ids = {b["id"]: b.get("varname") for b in boxes(p)}
     wires = sorted((ln["patchline"]["source"][1], ids[ln["patchline"]["destination"][0]]) for ln in p["lines"]

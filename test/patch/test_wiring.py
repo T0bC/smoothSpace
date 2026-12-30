@@ -67,7 +67,7 @@ def test_strip_colour_loop_and_theme_at_load():
     assert dests(colors, 0) == [(strip, 0)]
     (theme, _), = dests(colors, 1)
     assert BOXES[theme]["text"] == "theme" and dests(theme) == [(strip, 0)]
-    assert (theme, 0) in dests(box("t b b b b b b"), 1)
+    assert (theme, 0) in dests(box("t b b b b b"), 1)
 
 
 def test_info_click_opens_the_browser():
@@ -98,8 +98,7 @@ def test_latency_report_reads_the_signal_vector_without_readout():
     load()
     latency = box("js latency.js")
     assert BOXES[latency]["numoutlets"] == 0 and dests(latency, 0) == []
-    assert sorted(into(latency)) == ["meta ---meta", "prepend vector", "ready"]
-    assert reaches(box("loadbang"), 0, latency)
+    assert sorted(into(latency)) == ["prepend vector", "ready"]
     state, prepend = box("dspstate~"), box("prepend vector")
     assert [(s, d) for s, d in LINES if d[0] == prepend] == [((state, 2), (prepend, 0))]  # outlet 2 = signal vector
     assert reaches(box("live.thisdevice"), 0, state)

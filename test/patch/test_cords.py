@@ -26,14 +26,13 @@ DEVICE_CORDS = [
     f"mainView:3 -> {VIEW}:0",
     # output gain is the only parameter of the outer gen~
     "receive ---param:0 -> route outGainDb:0", "route outGainDb:0 -> prepend outGainDb:0", "prepend outGainDb:0 -> gen~:0",
-    # load triggers (right to left): buffer for the engine, meta, buffer names, meta buffer of gen~, theme, display clock
-    "loadbang:0 -> t b b b b b b:0",
-    "t b b b b b b:5 -> dispBuf ---fftdisp:0", "t b b b b b b:4 -> meta ---meta:0", "t b b b b b b:3 -> metaBuf ---meta:0",
-    "t b b b b b b:2 -> buffers ---meta ---fftdisp ---viewfft:0", "t b b b b b b:1 -> theme[mainView]:0",
-    "t b b b b b b:1 -> theme[nodeStrip]:0", "t b b b b b b:0 -> qmetro 33:0",
+    # load triggers (right to left): buffer for the engine, buffer names, meta buffer of gen~, theme, display clock
+    "loadbang:0 -> t b b b b b:0",
+    "t b b b b b:4 -> dispBuf ---fftdisp:0", "t b b b b b:3 -> metaBuf ---meta:0",
+    "t b b b b b:2 -> buffers ---meta ---fftdisp ---viewfft:0", "t b b b b b:1 -> theme[mainView]:0",
+    "t b b b b b:1 -> theme[nodeStrip]:0", "t b b b b b:0 -> qmetro 33:0",
     "buffers ---meta ---fftdisp ---viewfft:0 -> mainView:0", "qmetro 33:0 -> mainView:0",
     "metaBuf ---meta:0 -> gen~:0", "metaBuf ---meta:0 -> send ---engine:0", "dispBuf ---fftdisp:0 -> send ---engine:0",
-    "meta ---meta:0 -> js latency.js:0",                               # latency report
     # signal vector size (dspstate~ outlet 2) for the latency report; also asked when the device is ready
     "t b b:0 -> dspstate~:0", "dspstate~:2 -> prepend vector:0", "prepend vector:0 -> js latency.js:0",
     # the latency attribute is written only once the device is ready
@@ -165,7 +164,7 @@ def test_messages_name_the_local_buffers():
     load()
     messages = [b["text"] for b in every_box() if b.get("maxclass") == "message"]
     args = [(m, a) for m in messages for a in m.split()[1:] if a.lstrip("-") in ("meta", "fftdisp", "viewfft")]
-    assert len(args) == 6, args                       # buffers (3 names), metaBuf, dispBuf, meta
+    assert len(args) == 5, args                       # buffers (3 names), metaBuf, dispBuf
     assert [m for m, a in args if not a.startswith("---")] == []
     assert [m for m in messages if ";" in m] == ["; max launchbrowser $1"]
 
@@ -178,7 +177,7 @@ def test_clock_intervals():
 
 
 def test_meta_buffer_size():
-    """16 samples, 1 channel: input peaks 0..3 (gen~ io), sample rate 4, latency 8 (latency.js)."""
+    """16 samples, 1 channel: input peaks 0..3 (gen~ io), sample rate 4."""
     load()
     assert [b["text"] for b in BOXES.values() if b.get("text", "").startswith("buffer~ ---meta")] \
         == ["buffer~ ---meta @samps 16 @chans 1"]
@@ -201,6 +200,6 @@ def test_triggers_send_bangs_only():
     """The three load sequences are triggers of bangs, one outlet per step."""
     load()
     triggers = [b for b in BOXES.values() if b.get("text", "").split(" ")[0] in ("t", "trigger")]
-    assert sorted(b["text"] for b in triggers) == ["t b b", "t b b b b", "t b b b b b b"]
+    assert sorted(b["text"] for b in triggers) == ["t b b", "t b b b b", "t b b b b b"]
     for b in triggers:
         assert b["outlettype"] == ["bang"] * (len(b["text"].split()) - 1), b["text"]
