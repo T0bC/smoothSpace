@@ -5,7 +5,8 @@
         ---viewfft (linear magnitude of bins 0..N/2-1: root of the mean power of left and right, FFT size N = 2 x array
         length; magSc may be null) and fills main and sc, one dB value per column x = 0..W-1 (frequency =
         layout.hzOfX(x, W)). It returns true only if a column changed
-        visibly. dispToColumns(src, binHz, dst, W, strongest) maps a per-bin dB table of the engine onto the same columns.
+        visibly. dispToColumns(src, binHz, dst, W, strongest) maps a per-bin dB table of the engine onto the same columns,
+        pairToColumns(a, b, binHz, dstA, dstB, W) two tables that are shown as their sum.
  LEVEL  The reference line and the cuts come from the engine's 2048-point FFT: detail level = [1 2 1] / 4 of the bin
         powers over 0.625 (2048 / 4)^2, a full-scale sine = 0 dB. The outline uses the same scale, so that a peak the
         engine cuts stands above the reference line and one it leaves alone stays below it. For Hann-windowed bins that
@@ -19,6 +20,8 @@
         through the neighbouring bins in dB (no steps, no overshoot). The column table is cached per W and sample rate.
         Engine tables: a wide column shows the value of largest size (strongest cut or boost) if `strongest`, else (a
         smooth curve) every column reads the monotone cubic at its centre.
+        Table pairs: a wide column takes both values from the one bin with the largest |a + b|, so the shown sum is
+        that of a real bin.
  TIME   one-pole in dB, rise 20 ms, fall 200 ms, independent of the frame rate (dt in seconds).
  BAD    a NaN / Inf bin counts as empty (power 0); a non-finite column restarts at the floor.
  WHY    No Max globals, so the maths is testable; no allocation per frame (30 fps, many instances).
@@ -37,7 +40,7 @@ function create(layout) {
     var keyW = 0, keySr = 0, keyN = 0;
     var level = [null, null];                       // bin levels in dB on the engine's scale (main, sidechain)
     var power = null;                               // squared magnitudes of the channel being converted
-    var binEdge = null, binAt = null, binW = 0, binStep = 0;    // column table of dispToColumns
+    var binEdge = null, binAt = null, binW = 0, binStep = 0;    // column table of the engine tables
     var drawn = [null, null];                       // values of the last reported change
     var r = { main: new Float64Array(0), sc: new Float64Array(0) };
 
@@ -130,22 +133,45 @@ function create(layout) {
         return a || b;
     };
 
+    // binTable(binHz, W): column edges and centres in bins of an engine table, rebuilt on a new W or bin step
+    function binTable(binHz, W) {
+        if (W === binW && binHz === binStep) return;
+        var x;
+        binEdge = new Float64Array(W + 1);
+        binAt = new Float64Array(W);
+        for (x = 0; x <= W; x++) binEdge[x] = layout.hzOfX(x - 0.5, W) / binHz;
+        for (x = 0; x < W; x++) binAt[x] = layout.hzOfX(x, W) / binHz;
+        binW = W; binStep = binHz;
+    }
+
     // dispToColumns(src, binHz, dst, W, strongest): src[k] (dB) belongs to k x binHz -> columns
     r.dispToColumns = function (src, binHz, dst, W, strongest) {
         var n = src.length, x, k;
-        if (W !== binW || binHz !== binStep) {
-            binEdge = new Float64Array(W + 1);
-            binAt = new Float64Array(W);
-            for (x = 0; x <= W; x++) binEdge[x] = layout.hzOfX(x - 0.5, W) / binHz;
-            for (x = 0; x < W; x++) binAt[x] = layout.hzOfX(x, W) / binHz;
-            binW = W; binStep = binHz;
-        }
+        binTable(binHz, W);
         for (x = 0; x < W; x++) {
             if (strongest && binEdge[x + 1] - binEdge[x] >= 1) {
                 var v = 0, end = Math.min(n, Math.ceil(binEdge[x + 1]));
                 for (k = Math.ceil(binEdge[x]); k < end; k++) if (Math.abs(src[k]) > Math.abs(v)) v = src[k];
                 dst[x] = v;
             } else dst[x] = between(src, Math.min(n - 1, binAt[x]));
+        }
+    };
+
+    // pairToColumns(a, b, binHz, dstA, dstB, W): two tables whose sum is shown -> two column arrays
+    r.pairToColumns = function (a, b, binHz, dstA, dstB, W) {
+        var n = a.length, x, k;
+        binTable(binHz, W);
+        for (x = 0; x < W; x++) {
+            if (binEdge[x + 1] - binEdge[x] >= 1) {
+                var va = 0, vb = 0, end = Math.min(n, Math.ceil(binEdge[x + 1]));
+                for (k = Math.ceil(binEdge[x]); k < end; k++) {
+                    if (Math.abs(a[k] + b[k]) > Math.abs(va + vb)) { va = a[k]; vb = b[k]; }
+                }
+                dstA[x] = va; dstB[x] = vb;
+            } else {
+                var p = Math.min(n - 1, binAt[x]);
+                dstA[x] = between(a, p); dstB[x] = between(b, p);
+            }
         }
     };
 
