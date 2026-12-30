@@ -55,7 +55,7 @@ check(outlets === 4, "4 outlets");
 var gen = read(ROOT + "gen/fft_engine.genexpr") + "\n" + read(ROOT + "gen/io.genexpr"), decl = {}, re = /\b(\w+)\((-?[\d.]+)(?:, min=[^,)]*, max=[^)]*)?\)/g, m;
 gen.split("\n").forEach(function (line) { if (line.indexOf("Param ") === 0) { var code = line.split("//")[0]; while ((m = re.exec(code)) !== null) decl[m[1]] = Number(m[2]); } });
 var wrong = Object.keys(params).filter(function (k) { return decl[k] !== params[k]; });
-check(Object.keys(params).length === 39 && wrong.length === 0, "param defaults differ from gen~: " + wrong.join(","));
+check(Object.keys(params).length === 34 && wrong.length === 0, "param defaults differ from gen~: " + wrong.join(","));
 // bind(): the buffers message as the patch sends it
 function bind() { buffers("m", "d", "v"); }
 var clock = 1000000;
@@ -74,8 +74,8 @@ check(whiteRef() && !has("set_dash 1 2") && !has("set_line_width 2.2"), "thin re
 check(cmds("set_source ").length === 2 && cmds("fill").length >= 1, "one cut gradient and the outline gradient");
 check(!cmds("curve_to ").length || cmds("curve_to ").length < 40, "spectrum without splines");
 check(violetFills().length === 0 && !violetStroke(), "no sidechain layers without sidechain");
-// default nodes 1 (60 Hz) and 6 (16 kHz), -100 % -> y = 62.5 + 52.5
-check(arcAt(lx(60), 115, 6) >= 1 && arcAt(lx(16000), 115, 6) >= 1 && cmds("arc ").map(nums).filter(function (a) { return a[2] === 6; }).length === 4, "two handles (fill + ring)");
+// default nodes 1 (60 Hz) and 6 (16 kHz), 0 % -> on the centre line, y = 125 / 2
+check(arcAt(lx(60), 62.5, 6) >= 1 && arcAt(lx(16000), 62.5, 6) >= 1 && cmds("arc ").map(nums).filter(function (a) { return a[2] === 6; }).length === 4, "two handles (fill + ring)");
 check(!cmds("rectangle ").some(function (c) { var a = nums(c); return a[3] === 125 && a[2] < 360; }), "no dimming at full range");
 // parameter echoes move things
 // echo(name, v): a parameter echo as Max delivers it
@@ -95,6 +95,10 @@ check(TEST.nRedraw === n0, "no redraw without change");
 FX.setSpec({ peak: 30, cut: 3 }); bang();
 check(TEST.nRedraw === n0 + 1, "redraw after data change");
 echo("unknownThing", 5); check(TEST.nRedraw === n0 + 1, "unknown message ignored");
+["smoothAmt", "spaceAmt", "maxCutDb", "maxBoostDb", "mixAmt"].forEach(function (name) {
+    var before = TEST.nRedraw; echo(name, 0.37);
+    check(TEST.nRedraw === before, "an echo the picture does not use causes no redraw: " + name);
+});
 
 // Delta and output view: the outline only
 echo("deltaOn", 1); frame();
@@ -114,10 +118,10 @@ check(Math.abs((y0 - firstY()) - 6 * 103 / 66) < 0.01, "output gain raises the o
 echo("outGainDb", 0); viewOut(0);
 
 // Space cut with sidechain
-FX.setSpec({ space: 25 }); FX.setMeta({ mainL: -30, scL: -20 }); echo("spaceAmt", 1); frame();
+FX.setSpec({ space: 25 }); FX.setMeta({ mainL: -30, scL: -20 }); frame();
 check(violetFills().length === 1, "violet Space cut");
 check(violetStroke() && has("set_source_rgba 0.72549 0.635294 0.901961 0.1"), "sidechain from the top: fill and outline");
-echo("spaceAmt", 0); frame(); check(violetStroke(), "sidechain shown with Space 0");
+FX.setSpec({}); frame(); check(violetStroke(), "sidechain shown without a Space cut");
 
 // hover readout
 onidle(lx(1000), 60); frame();
@@ -158,7 +162,7 @@ var ay = function (a) { return 62.5 - a * 52.5; };
 fresh("dot"); bind(); FX.setMeta({ mainL: -30, mainR: -30 }); FX.setSpec({ peak: 30, cut: 7 }); frame();
 TEST.out = []; TEST.annot = [];
 // press selects, drag sends and draws at once, the echo causes nothing
-onclick(lx(16000), ay(-1), 1, 0, 0, 0, 0, 0);
+onclick(lx(16000), ay(0), 1, 0, 0, 0, 0, 0);
 check(sent() === "selNode 6", "press selects node 6");
 ondrag(lx(5000), ay(-0.5), 1, 0, 0, 0, 0, 0);
 check(sent() === "n6Freq 5000|n6Amt -0.5", "drag sends freq and amount");

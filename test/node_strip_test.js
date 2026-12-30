@@ -105,9 +105,16 @@ onidle(110, 5);
 check(info.length === 2 && info[1].indexOf("Node 2:") === 0, "info per element: " + info.join("|"));
 check(String(info[1]).indexOf("Double-click the display to add a node") >= 0 && String(info[1]).indexOf("Alt-click a node there to switch it off") >= 0, "removed hints stay in the Info text: " + info[1]);
 check(info.join(" ").indexOf("cycle") < 0, "nothing cycles");
-onidleout(); onidleout();
-check(info.length === 3 && info[2] === "", "info cleared once on leave: " + info.join("|"));
+n0 = TEST.nRedraw; onidle(59, 5);                // the gap between cells 1 and 2
+check(info.length === 2 && TEST.nRedraw === n0 + 1, "over a gap: text kept, highlight redrawn: " + info.join("|"));
+onidle(110, 5);
+check(info.length === 2, "back on the same element: nothing resent: " + info.join("|"));
+onidle(85, 5); n0 = TEST.nRedraw; onidleout(); onidleout();
+check(info.length === 3 && info[2].indexOf("Node 2 On") === 0, "text kept on leave: " + info.join("|"));
+check(TEST.nRedraw === n0 + 1, "one redraw on leave");
 frame(); check(colorOf("rectangle 80.5 0.5 10 10") === null, "highlight removed");
+onidle(85, 5);
+check(info.length === 3, "re-entering the same element: nothing resent: " + info.join("|"));
 
 // theme colours
 TEST.out = []; theme();

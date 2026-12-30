@@ -33,6 +33,14 @@ eq(outs, [], "same node again: nothing");
 selNode(3);
 eq(outs.slice().sort(), node(1, false).concat(node(3, true)).sort(), "only the two changed nodes");
 check(outs.indexOf("script sendbox n1Freq hidden 1") < outs.indexOf("script sendbox n3Freq hidden 0"), "old node hidden before the new one is shown");
+["Freq", "Amt", "Q"].forEach(function (k) {
+    var moved = outs.indexOf("script sendbox n3" + k + " presentation_rect 4 " + Y[k] + " 50 39");
+    var shown = outs.indexOf("script sendbox n3" + k + " hidden 0");
+    check(moved >= 0 && moved < shown, "n3" + k + ": in place before it is shown");
+    var hid = outs.indexOf("script sendbox n1" + k + " hidden 1");
+    var parked = outs.indexOf("script sendbox n1" + k + " presentation_rect 2000 " + Y[k] + " 50 39");
+    check(hid >= 0 && hid < parked, "n1" + k + ": hidden before it is parked");
+});
 outs = []; bang();
 eq(outs.slice().sort(), all(3).sort(), "bang resends everything");
 outs = []; selNode(9.4);

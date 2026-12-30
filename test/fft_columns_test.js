@@ -155,6 +155,29 @@ for (k = 0; k < 1025; k++) table[k] = -k / 10;
 c.dispToColumns(table, BHZ, out, W, false);
 eq(out[col], -layout.hzOfX(col, W) / BHZ / 10, "reference at the column centre", 1e-6);
 eq(out[0], -layout.hzOfX(0, W) / BHZ / 10, "below the first bin step", 0.1);
+// two tables whose sum is shown: a wide column takes both parts from the one bin with the largest |a + b|
+var ta = new Float64Array(1025), tb = new Float64Array(1025), oa = new Float64Array(W), ob = new Float64Array(W);
+ok(Math.floor(layout.xOfHz(428 * BHZ, W) + 0.5) === col, "bins 427 and 428 share a column");
+ta[427] = 12; ta[428] = 3; tb[428] = 8;
+c.pairToColumns(ta, tb, BHZ, oa, ob, W);
+eq(oa[col], 12, "pair: first part of the winning bin"); eq(ob[col], 0, "pair: second part of the same bin");
+eq(oa[col - 3], 0, "pair: nothing beside"); eq(ob[col + 3], 0, "pair: nothing beside");
+tb[428] = 10; c.pairToColumns(ta, tb, BHZ, oa, ob, W);
+eq(oa[col], 3, "pair: the larger sum wins, first part"); eq(ob[col], 10, "pair: the larger sum wins, second part");
+ta.fill(0); tb.fill(0); ta[427] = -9; tb[427] = 1; ta[428] = 4; tb[428] = 2;
+c.pairToColumns(ta, tb, BHZ, oa, ob, W);
+eq(oa[col], -9, "pair: a boost counts by its size"); eq(ob[col], 1, "pair: with its second part");
+// narrow columns interpolate each table as dispToColumns does; another width and bin step rebuild the shared table
+ta.fill(0); tb.fill(0); ta[3] = 4; ta[4] = 4; ta[5] = 8; tb[3] = 6; tb[4] = 1;
+var wa = new Float64Array(W), wb = new Float64Array(W), lows = 0;
+c.pairToColumns(ta, tb, BHZ, oa, ob, W);
+F.create(layout).dispToColumns(ta, BHZ, wa, W, true); F.create(layout).dispToColumns(tb, BHZ, wb, W, true);
+for (x = lo3; x <= hi5; x++) { if (Math.abs(oa[x] - wa[x]) > 1e-9 || Math.abs(ob[x] - wb[x]) > 1e-9) lows++; }
+ok(lows === 0, "pair: narrow columns as dispToColumns, wrong: " + lows);
+var pa = new Float64Array(200), pb = new Float64Array(200), BHZ2 = 96000 / 2048, col2 = Math.round(layout.xOfHz(427 * BHZ2, 200));
+ta.fill(0); tb.fill(0); ta[427] = 5; tb[427] = 2;
+c.pairToColumns(ta, tb, BHZ2, pa, pb, 200);
+eq(pa[col2], 5, "pair: new width and bin step"); eq(pb[col2], 2, "pair: new width and bin step");
 // a NaN / Inf bin in one frame: every column stays finite, only the columns at the bin move, then all settle again
 function finite(a) { return Array.prototype.every.call(a, function (v) { return isFinite(v); }); }
 function same(a, want, msg) {

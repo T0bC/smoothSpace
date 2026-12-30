@@ -90,6 +90,24 @@ eq(e.ySmooth[deep[0]] - e.yLine[deep[0]], 9 * pxdb, "cut depth", 0.01);
 eq(V1.cutAt(deep[0]), 9, "readout: cut at the column"); eq(V1.cutAt(deep[0] + 10), 0, "readout: none beside");
 ok(e.has.smooth, "one bin alone is a layer");
 
+// two neighbouring bins in one wide column: the shown cut is that of one bin, never a sum of two bins' parts
+function pair(a, b) {
+    var r = reader({});
+    r.sm[427] = a[0]; r.sp[427] = a[1]; r.sm[428] = b[0]; r.sp[428] = b[1];
+    var v = V.create(layout), l = v.layers(W, H, r, fftOf(-30, -39), SR, "normal", 0);
+    var x = Math.round(layout.xOfHz(427 * SR / 2048, W));
+    return { cut: v.cutAt(x), smooth: (l.ySmooth[x] - l.yLine[x]) / pxdb, space: (l.yOut[x] - l.ySmooth[x]) / pxdb,
+             boost: (l.yLine[x] - l.yBoost[x]) / pxdb };
+}
+var p1 = pair([12, 0], [3, 9]);
+eq(p1.cut, 12, "two bins of 12 dB: cut 12");
+ok((Math.abs(p1.smooth - 12) < 1e-6 && Math.abs(p1.space) < 1e-6) || (Math.abs(p1.smooth - 3) < 1e-6 && Math.abs(p1.space - 9) < 1e-6),
+    "smooth and space part of one bin: " + p1.smooth + " " + p1.space);
+var p2 = pair([12, 0], [3, 10]);
+eq(p2.cut, 13, "the deeper bin wins"); eq(p2.smooth, 3, "its smooth part"); eq(p2.space, 10, "its space part");
+var p3 = pair([-8, 0], [3, 1]);
+eq(p3.cut, -8, "a boost wins by its size"); eq(p3.boost, 8, "boost area"); eq(p3.smooth, 0, "no smooth cut"); eq(p3.space, 0, "no space cut");
+
 // white reference only where there is signal: full up to 48 dB under the strongest level, gone from 60 dB under it
 function white(main, S) { return L({ S: S }, "normal", 0, main); }
 function body(top, rest) { var f = fftOf(rest, -39); for (var x = 100; x <= 200; x++) f.main[x] = top; return f; }
