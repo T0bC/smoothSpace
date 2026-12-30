@@ -16,6 +16,7 @@
 //        fftin~ uses its Hann window; a full-scale sine reads 0 dB. in1..in8 are read through clean() (a NaN, Inf or
 //        absurdly large value counts as 0); everything below uses the cleaned copies.
 // OUTPUTS out1, out2 = left re / im; out3, out4 = right re / im (input times the bin gain, or times 1 - gain with Delta).
+//        The Nyquist bin (index 1024) is always 0.
 // BUFFERS metaBuf: frame 4 = audio sample rate (0 or unbound = 48000; the samplerate operator is not the audio rate
 //        inside pfft~). dispBuf: 1025 frames x 4 ch, per bin 0..1024, rewritten every frame:
 //        ch 0 = reference S (dB, full-scale sine = 0), ch 1 = applied Smooth cut (dB, positive = cut, after Mix),
@@ -34,13 +35,15 @@
 //        lie above the line and duck fully.
 // PARAMS  see below. With Mix <= 1 the total cut never exceeds maxCutDb (Mix above 1 exaggerates).
 // PARTS   gen/lib/fft_bin.genexpr (analysis + cut of one bin), gen/lib/fft_grid.genexpr (reference and Space
-//        envelope grids), node shapes and knee / attack-release functions from gen/lib/nodes.genexpr and smooth.genexpr,
-//        the input cleaning from gen/lib/clean.genexpr.
+//        envelope grids), gen/lib/fft_nodes.genexpr (node Param changes), node shapes from gen/lib/nodes.genexpr, knee and
+//        coefficient functions from gen/lib/smooth.genexpr, detail level and attack / release step from
+//        gen/lib/fft_funcs.genexpr, the input cleaning from gen/lib/clean.genexpr, metaBuf frames from gen/lib/meta.genexpr.
 
 // functions (before every declaration and statement)
 // @include gen/lib/clean.genexpr
 // @include gen/lib/nodes.genexpr
 // @include gen/lib/smooth.genexpr
+// @include gen/lib/fft_funcs.genexpr
 
 // smoothstep 0..1 of t
 smooth01(t) {
@@ -121,13 +124,24 @@ History targetAbsPrev(0), targetAbsHere(0), targetAbsNext(0);    // |Smooth cut 
 History spaceTargetHere(0), spaceTargetNext(0);                  // Space target of bins bin, bin+1
 History refHere(0), refNext(0);                                  // reference of bins bin, bin+1
 
-nBins = 1025;
-nG = 120;
-hop = 512;
+// @include gen/lib/meta.genexpr
+
+frameSize = 2048;          // pfft~ FFT size
+nBins = 1025;              // bins 0 .. Nyquist (frameSize / 2 + 1)
+nG = 120;                  // grid points
+GRID_IDLE = 6;             // gridJob value after the last grid job
+nNodes = 6;
+nodeVals = 5;              // values per node in ndNow / ndLast: on, type, freq, amount, width
+hop = 512;                 // samples between frames (frameSize / 4)
 thrDb = 1.5;               // knee threshold
 topP = 0.8;                // soft peak-top sharpness, 1 / dB
 offDb = 1;                 // the reference is lowered by this much
 TILT_DB = 3;               // fall of the Space comparison line, dB per octave
+silentDb = -110;           // a bin at or under this level counts as digital silence: no Smooth cut
+gateOffDb = -70;           // silence gate: no Space where the loudest sidechain bin is at this level,
+gateSpanDb = 30;           // fully open this far above it
+presenceOffDb = -85;       // presence: no Space on a main bin at this level,
+presenceSpanDb = 15;       // full Space this far above it
 
 // the input frames without broken values: left, right, sidechain (re / im)
 lRe = clean(in1);
@@ -142,7 +156,7 @@ scRIm = clean(in8);
 bin = in9;
 if (bin == 0) {
     // once per frame: sample rate, node Params, attack / release
-    fsHz = peek(metaBuf, 4, 0);
+    fsHz = peek(metaBuf, META_SAMPLE_RATE, 0);
     if (fsHz <= 0) {
         fsHz = 48000;
     }
@@ -151,8 +165,8 @@ if (bin == 0) {
     scMax = -120;
     rawMaxPrev = rawMax;
     rawMax = -120;
-    binLo = ceil(min(rangeLoHz, rangeHiHz) * 2048 / fsHz);
-    binHi = floor(max(rangeLoHz, rangeHiHz) * 2048 / fsHz);
+    binLo = ceil(min(rangeLoHz, rangeHiHz) * frameSize / fsHz);
+    binHi = floor(max(rangeLoHz, rangeHiHz) * frameSize / fsHz);
     rebuildTables = (fsHz != srTab);
     srTab = fsHz;
     // @include gen/lib/fft_nodes.genexpr
@@ -173,8 +187,11 @@ if (bin == 0) {
 // @include gen/lib/fft_grid.genexpr
 
 // gain of this bin (mirrored above Nyquist); Delta = what the gain removes
-g = (bin < nBins) ? peek(gainTab, bin) : peek(gainTab, 2048 - bin);
+g = (bin < nBins) ? peek(gainTab, bin) : peek(gainTab, frameSize - bin);
 mul = (deltaOn > 0.5) ? 1 - g : g;
+// the Nyquist bin (nBins - 1) is output as zero: pfft~ (full spectrum) adds its real part onto bin 0, so content at half
+// the sample rate would come back as very low frequencies at the same level
+mul = (bin == nBins - 1) ? 0 : mul;
 out1 = lRe * mul;
 out2 = lIm * mul;
 out3 = rRe * mul;
