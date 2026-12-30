@@ -1,9 +1,9 @@
 {
   "boxes": [
-    {"box": {"hidden": 0, "id": "obj-10", "maxclass": "comment", "numinlets": 1, "numoutlets": 0, "patching_rect": [700, 8, 460, 34], "text": "BUFFERS + SETUP: buffer~ ---meta (16 x 1, peaks / sample rate / latency), ---fftdisp (1025 x 3, written by the gen~ in pfft~: reference, Smooth cut, Space cut), ---viewfft (4096 x 2, display spectrum). loadbang binds them: metaBuf / dispBuf to the gens (outer gen~ and send ---engine), buffers to the view, meta to latency.js, then theme and the 30 fps qmetro. live.thisdevice binds the gen~ buffers again and then sends every DSP parameter again (outputvalue)."}},
+    {"box": {"hidden": 0, "id": "obj-10", "maxclass": "comment", "numinlets": 1, "numoutlets": 0, "patching_rect": [700, 8, 460, 34], "text": "BUFFERS + SETUP: buffer~ ---meta (16 x 1, peaks / sample rate), ---fftdisp (1025 x 3, written by the gen~ in pfft~: reference, Smooth cut, Space cut), ---viewfft (4096 x 2, display spectrum). loadbang binds them: metaBuf / dispBuf to the gens (outer gen~ and send ---engine), buffers to the view, then theme and the 30 fps qmetro. live.thisdevice binds the gen~ buffers again and then sends every DSP parameter again (outputvalue)."}},
     {"box": {"id": "obj-11", "maxclass": "newobj", "numinlets": 1, "numoutlets": 2, "patching_rect": [700.0, 200.0, 200.0, 22.0], "text": "buffer~ ---meta @samps 16 @chans 1", "outlettype": ["float", "bang"]}},
     {"box": {"id": "obj-12", "maxclass": "newobj", "numinlets": 1, "numoutlets": 1, "patching_rect": [700.0, 50.0, 60.0, 22.0], "text": "loadbang", "outlettype": ["bang"]}},
-    {"box": {"id": "obj-13", "maxclass": "newobj", "numinlets": 1, "numoutlets": 6, "outlettype": ["bang", "bang", "bang", "bang", "bang", "bang"], "patching_rect": [700.0, 85.0, 90.0, 22.0], "text": "t b b b b b b"}},
+    {"box": {"id": "obj-13", "maxclass": "newobj", "numinlets": 1, "numoutlets": 5, "outlettype": ["bang", "bang", "bang", "bang", "bang"], "patching_rect": [700.0, 85.0, 90.0, 22.0], "text": "t b b b b b"}},
     {"box": {"id": "obj-14", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [700.0, 140.0, 100.0, 22.0], "text": "metaBuf ---meta"}},
     {"box": {"id": "obj-15", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [830.0, 140.0, 100.0, 22.0], "text": "buffers ---meta ---fftdisp ---viewfft"}},
     {"box": {"id": "obj-16", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [960.0, 140.0, 50.0, 22.0], "text": "theme"}},
@@ -23,9 +23,8 @@
     {"patchline": {"source": ["obj-14", 0], "destination": ["obj-5", 0]}},
     {"patchline": {"source": ["obj-15", 0], "destination": ["obj-22", 0]}},
     {"patchline": {"source": ["obj-16", 0], "destination": ["obj-22", 0]}},
-    {"patchline": {"source": ["obj-13", 4], "destination": ["obj-84", 0]}},
     {"patchline": {"source": ["obj-13", 1], "destination": ["obj-235", 0]}},
-    {"patchline": {"source": ["obj-13", 5], "destination": ["obj-291", 0]}},
+    {"patchline": {"source": ["obj-13", 4], "destination": ["obj-291", 0]}},
     {"patchline": {"source": ["obj-291", 0], "destination": ["obj-292", 0]}},
     {"patchline": {"source": ["obj-14", 0], "destination": ["obj-292", 0]}},
     {"patchline": {"source": ["obj-294", 1], "destination": ["obj-14", 0]}},
