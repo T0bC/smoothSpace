@@ -169,11 +169,11 @@
     }
 
     var scenes = [
-        scene("pad_lead", "Pad + lead", "A sustained pad chord with ringing resonances, and a lead melody on the sidechain.",
+        scene("pad_lead", "Pad + lead", "A pad chord that rings in places, with a lead on the sidechain. Turn Space up and watch the violet area dip deeper where the lead plays.",
               ["pad", pad], ["lead", lead]),
-        scene("pad_bass", "Pad + bass", "The same pad, with a saw bass line on the sidechain.",
+        scene("pad_bass", "Pad + bass", "The same pad, now with a saw bass on the sidechain. Watch the violet area reach down into the lows, where the bass and its overtones are.",
               ["pad", pad], ["bass", bass]),
-        scene("ringing", "Ringing drums", "A noisy drum loop whose hits ring at a few frequencies, without a sidechain.",
+        scene("ringing", "Ringing drums", "Noisy drums whose hits ring at three pitches. There is no sidechain, so this one is for Smooth: turn it up and watch it go after the ringing.",
               ["ringing", ringing], null)
     ];
 
