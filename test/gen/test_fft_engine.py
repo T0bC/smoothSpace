@@ -52,6 +52,15 @@ def test_digital_silence_is_not_cut():
     assert np.all(r["rs"] == 0.0) and np.all(r["rp"] == 0.0) and np.all(r["outL"] == 0.0)
 
 
+def test_a_device_at_its_defaults_cuts_for_space_only_when_a_sidechain_sounds():
+    x = pad(8192)
+    for sc in (None, np.zeros((8192, 2))):                      # no sidechain routed, or a silent one
+        r = run(x, sc=sc)
+        assert np.all(r["rp"] == 0.0) and np.all(r["rd"] == 0.0)
+    heard = run(x, sc=tones(8192, (200.0, 0.3), floor=1e-5))    # Space 50 % of Max Cut 12 dB at the sidechain peak
+    assert heard["rd"][12, bins_of(200)] == pytest.approx(6.0, abs=0.01)
+
+
 def test_nothing_leaks_nan_on_tiny_and_huge_input():
     x = np.concatenate([1e-30 * np.ones((2048, 2)), 100.0 * np.ones((2048, 2)), np.zeros((2048, 2))])
     r = run(x, sc=x, smoothAmt=1, spaceAmt=1)
