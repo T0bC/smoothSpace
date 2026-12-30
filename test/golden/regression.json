@@ -1,17 +1,17 @@
 {
  "boost": {
   "blits": 0,
-  "colors": 11,
+  "colors": 12,
   "frames": [
    {
-    "h": "4e715f88",
-    "n": 2108
+    "h": "62369238",
+    "n": 2873
    }
   ],
   "posts": [
    "smoothSpace: bound buffers m d (frames=1025)"
   ],
-  "strokes": 43,
+  "strokes": 44,
   "surfaces": 0,
   "texts": [
    [
@@ -65,23 +65,23 @@
  },
  "edit_drag": {
   "blits": 0,
-  "colors": 11,
+  "colors": 12,
   "frames": [
    {
-    "h": "c40251c8",
-    "n": 2108
+    "h": "2131acb0",
+    "n": 2860
    },
    {
-    "h": "c40251c8",
-    "n": 2108
+    "h": "2131acb0",
+    "n": 2860
    },
    {
-    "h": "86234290",
-    "n": 2113
+    "h": "d7340f00",
+    "n": 2865
    },
    {
-    "h": "86234290",
-    "n": 2113
+    "h": "d7340f00",
+    "n": 2865
    }
   ],
   "out": [
@@ -91,7 +91,7 @@
   "posts": [
    "smoothSpace: bound buffers m d (frames=1025)"
   ],
-  "strokes": 172,
+  "strokes": 176,
   "surfaces": 0,
   "texts": [
    [
@@ -160,29 +160,29 @@
  },
  "edit_hover": {
   "blits": 0,
-  "colors": 12,
+  "colors": 13,
   "frames": [
    {
-    "h": "f17a1bb4",
-    "n": 2110
+    "h": "a69eab38",
+    "n": 2862
    },
    {
-    "h": "3499b3cc",
-    "n": 2110
+    "h": "73673224",
+    "n": 2862
    },
    {
-    "h": "4453f2d8",
-    "n": 2115
+    "h": "d62a3080",
+    "n": 2867
    },
    {
-    "h": "361541ec",
-    "n": 2115
+    "h": "11db354c",
+    "n": 2867
    }
   ],
   "posts": [
    "smoothSpace: bound buffers m d (frames=1025)"
   ],
-  "strokes": 172,
+  "strokes": 176,
   "surfaces": 0,
   "texts": [
    [
@@ -251,27 +251,27 @@
  },
  "hover": {
   "blits": 0,
-  "colors": 11,
+  "colors": 12,
   "frames": [
    {
-    "h": "c40251c8",
-    "n": 2108
+    "h": "2131acb0",
+    "n": 2860
    },
    {
-    "h": "f90ddf84",
-    "n": 2113
+    "h": "e06be558",
+    "n": 2865
    },
    {
-    "h": "3767ff14",
-    "n": 2108
+    "h": "edda2f9c",
+    "n": 2860
    },
    {
-    "h": "b6854b04",
-    "n": 2111
+    "h": "a15cdce8",
+    "n": 2863
    },
    {
-    "h": "e8e3a4b4",
-    "n": 2111
+    "h": "c6442824",
+    "n": 2863
    }
   ],
   "out": [
@@ -280,7 +280,7 @@
   "posts": [
    "smoothSpace: bound buffers m d (frames=1025)"
   ],
-  "strokes": 215,
+  "strokes": 220,
   "surfaces": 0,
   "texts": [
    [
@@ -363,21 +363,21 @@
  },
  "narrow_cut": {
   "blits": 0,
-  "colors": 11,
+  "colors": 12,
   "frames": [
    {
     "h": "efd1eaec",
     "n": 1415
    },
    {
-    "h": "71ca863c",
-    "n": 2108
+    "h": "7ecfd768",
+    "n": 2805
    }
   ],
   "posts": [
    "smoothSpace: bound buffers m d (frames=1025)"
   ],
-  "strokes": 86,
+  "strokes": 87,
   "surfaces": 0,
   "texts": [
    [
@@ -478,33 +478,33 @@
  },
  "quiet_auto": {
   "blits": 0,
-  "colors": 11,
+  "colors": 12,
   "frames": [
    {
-    "h": "bed3ec40",
-    "n": 2108
+    "h": "0ca35cc8",
+    "n": 2860
    },
    {
-    "h": "dd7359ec",
-    "n": 2108
+    "h": "9c749bf8",
+    "n": 2860
    },
    {
-    "h": "250296ac",
-    "n": 2108
+    "h": "0ce505ac",
+    "n": 2860
    },
    {
-    "h": "12f0be08",
-    "n": 2108
+    "h": "7f238b18",
+    "n": 2860
    },
    {
-    "h": "77a22b2c",
-    "n": 2108
+    "h": "863c3b64",
+    "n": 2860
    }
   ],
   "posts": [
    "smoothSpace: bound buffers m d (frames=1025)"
   ],
-  "strokes": 215,
+  "strokes": 220,
   "surfaces": 0,
   "texts": [
    [
@@ -586,17 +586,17 @@
  },
  "range": {
   "blits": 0,
-  "colors": 11,
+  "colors": 12,
   "frames": [
    {
-    "h": "3cd4daa4",
-    "n": 2112
+    "h": "326db94c",
+    "n": 2864
    }
   ],
   "posts": [
    "smoothSpace: bound buffers m d (frames=1025)"
   ],
-  "strokes": 43,
+  "strokes": 44,
   "surfaces": 0,
   "texts": [
    [
@@ -618,21 +618,21 @@
  },
  "selected_node": {
   "blits": 0,
-  "colors": 11,
+  "colors": 12,
   "frames": [
    {
-    "h": "b62198dc",
-    "n": 2121
+    "h": "8b2b0b64",
+    "n": 2873
    },
    {
-    "h": "7df96740",
-    "n": 2103
+    "h": "16635784",
+    "n": 2855
    }
   ],
   "posts": [
    "smoothSpace: bound buffers m d (frames=1025)"
   ],
-  "strokes": 86,
+  "strokes": 88,
   "surfaces": 0,
   "texts": [
    [
@@ -741,29 +741,29 @@
  },
  "smooth_cut": {
   "blits": 0,
-  "colors": 11,
+  "colors": 12,
   "frames": [
    {
-    "h": "c40251c8",
-    "n": 2108
+    "h": "2131acb0",
+    "n": 2860
    },
    {
-    "h": "c40251c8",
-    "n": 2108
+    "h": "2131acb0",
+    "n": 2860
    },
    {
-    "h": "bed0bbbc",
-    "n": 1316
+    "h": "b2157614",
+    "n": 1748
    },
    {
-    "h": "013c68bc",
-    "n": 1760
+    "h": "fc35cacc",
+    "n": 2512
    }
   ],
   "posts": [
    "smoothSpace: bound buffers m d (frames=1025)"
   ],
-  "strokes": 170,
+  "strokes": 174,
   "surfaces": 0,
   "texts": [
    [
@@ -830,17 +830,17 @@
  },
  "space_cut": {
   "blits": 0,
-  "colors": 13,
+  "colors": 14,
   "frames": [
    {
-    "h": "dcd54f7c",
-    "n": 4046
+    "h": "f30c4de8",
+    "n": 4797
    }
   ],
   "posts": [
    "smoothSpace: bound buffers m d (frames=1025)"
   ],
-  "strokes": 45,
+  "strokes": 46,
   "surfaces": 0,
   "texts": [
    [
@@ -862,11 +862,11 @@
  },
  "theme": {
   "blits": 0,
-  "colors": 11,
+  "colors": 12,
   "frames": [
    {
-    "h": "71590720",
-    "n": 2108
+    "h": "a851a09c",
+    "n": 2860
    }
   ],
   "out": [
@@ -879,7 +879,7 @@
   "posts": [
    "smoothSpace: bound buffers m d (frames=1025)"
   ],
-  "strokes": 43,
+  "strokes": 44,
   "surfaces": 0,
   "texts": [
    [
