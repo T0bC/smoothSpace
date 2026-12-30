@@ -2,6 +2,7 @@
  spectrum_view.js  --  spectrum outline, cut areas and sidechain of the display, one point per pixel column
 
  WHAT   create(layout) -> { layers(W, H, reader, fft, sampleRate, mode, outGainDb), draw(g, ...same), cutAt(x) }.
+        draw() takes one more argument, curveColor = [r, g, b, a] of the theme (Smooth curve).
         fft = converter of js/model/fft_columns.js (main / sc = dB per column, engine scale), reader =
         js/model/spectrum_reader.js (referenceDb, smoothCutDb and spaceRestDb per bin of the 2048-point FFT, hasSidechain,
         display offset displayGainDb). layers() returns the y values per column and which layers exist; cutAt(x) = the total cut
@@ -10,7 +11,10 @@
         normal  bottom to top: sidechain hanging from the top edge (faint violet), violet ducking curve (Space
                 reduction, dipping from the centre line, own dB scale: 12 dB = 2/3 of the amplitude), Smooth cut hanging from the input outline
                 in the frequency hues, violet Space cut below it, boost above the outline (hue, half alpha), thin white
-                reference line (only where there is signal), input outline (not filled). The far edge of the areas is the output level.
+                reference line (only where there is signal), input outline (not filled), Smooth curve. The far edge of the cut and
+                boost areas is the output level.
+                Smooth curve (theme colour, ducking dB scale): the cut stacked below the ducking curve, so its lower edge is
+                the total reduction; a boost rises above the centre line. Outline only where the two edges differ.
         output  outline of input - reduction + output gain.
         delta   outline of the removed signal: input + 20 log10|1 - 10^(-reduction / 20)| + output gain.
  WHITE  The reference runs on where the track has nothing, so it is drawn by level: the quieter of the reference and the
@@ -64,8 +68,12 @@ function deltaDb(inDb, redDb, gainDb) {
 // sidechainY(db, H): y of a sidechain level, hanging from the top edge
 function sidechainY(db, H) { return Math.max(0, Math.min(1, 1 - db / SC_FLOOR_DB)) * SC_HEIGHT * H; }
 
-// duckY(db, H, layout): y of the ducking curve for a Space reduction, 0 dB on the centre line, 12 dB at 2/3
-function duckY(db, H, layout) { return layout.yOfAmount(-Math.max(0, Math.min(1, db / DUCK_FULL_DB)), H); }
+// reductionY(db, H, layout): y of a reduction (negative = boost) on the curve scale, 0 dB on the centre line, 12 dB
+// at 2/3 of the amplitude
+function reductionY(db, H, layout) { return layout.yOfAmount(-Math.max(-1, Math.min(1, db / DUCK_FULL_DB)), H); }
+
+// duckY(db, H, layout): y of the ducking curve for a Space reduction, never above the centre line
+function duckY(db, H, layout) { return reductionY(Math.max(0, db), H, layout); }
 
 // create(layout): spectrum drawing; column arrays are allocated once per width (each draw still allocates its gradient
 // patterns)
@@ -76,9 +84,11 @@ function create(layout) {
     var smoothAlpha = new Float64Array(B), spaceAlpha = new Float64Array(B), boostAlpha = new Float64Array(B);
     var layerData = {
         x0: 0, x1: 0, refAlpha: null, yLine: null, ySmooth: null, yOut: null, yBoost: null, yWhite: null, ySc: null, yDuck: null,
-        has: { smooth: false, space: false, boost: false, white: false, sidechain: false, duck: false }
+        yCutBase: null, yCutEdge: null,
+        has: { smooth: false, space: false, boost: false, white: false, sidechain: false, duck: false, smoothCurve: false }
     };
     var scBuf = null, white = null, duckBuf = null;
+    var baseBuf = null, edgeBuf = null, duckSeen = null, curveSeen = null;    // Seen: 1 = column gets an outline
 
     // prepare(W): column arrays and band positions for this width
     function prepare(W) {
@@ -92,6 +102,8 @@ function create(layout) {
         layerData.yLine = new Float64Array(W); layerData.ySmooth = new Float64Array(W); layerData.yOut = new Float64Array(W);
         layerData.yBoost = new Float64Array(W); white = new Float64Array(W); scBuf = new Float64Array(W);
         duckBuf = new Float64Array(W);
+        baseBuf = new Float64Array(W); edgeBuf = new Float64Array(W);
+        duckSeen = new Uint8Array(W); curveSeen = new Uint8Array(W);
         layerData.x0 = layout.PAD; layerData.x1 = W - layout.PAD;
         for (var x = 0; x < W; x++) band[x] = layout.stopAtX(x, W);
         for (var i = 0; i < B; i++) {
@@ -122,7 +134,7 @@ function create(layout) {
     function layers(W, H, r, fft, sampleRate, mode, outGainDb) {
         prepare(W);
         var normal = mode === "normal", sc = normal && r.hasSidechain, x, b, yMax = H + 4;
-        var maxSm = 0, maxSp = 0, maxBo = 0, maxDuck = 0, anyWhite = false;
+        var maxSm = 0, maxSp = 0, maxBo = 0, maxDuck = 0, anyWhite = false, anyCurve = false;
         var binHz = sampleRate / (2 * (r.smoothCutDb.length - 1));
         fft.pairToColumns(r.smoothCutDb, r.spaceRestDb, binHz, smoothCutDb, spaceRestDb, W);       // one bin per column: the sum is a real cut
         fft.dispToColumns(r.duck, binHz, duckDb, W, true);
@@ -151,6 +163,13 @@ function create(layout) {
             white[x] = yOf(ref[x]);
             duckBuf[x] = duckY(duckDb[x], H, layout);
             if (duckDb[x] > maxDuck) maxDuck = duckDb[x];
+            duckSeen[x] = duckDb[x] >= SEEN_DB ? 1 : 0;
+            var total = totalCutDb[x], base = total >= 0 ? Math.max(0, duckDb[x]) : 0;
+            var edge = total >= 0 ? Math.max(base, total) : total;
+            baseBuf[x] = reductionY(base, H, layout);
+            edgeBuf[x] = reductionY(edge, H, layout);
+            curveSeen[x] = Math.abs(edge - base) >= SEEN_DB ? 1 : 0;
+            if (curveSeen[x]) anyCurve = true;
             b = band[x];
             if (smooth > smoothAlpha[b]) smoothAlpha[b] = smooth;
             if (space > spaceAlpha[b]) spaceAlpha[b] = space;
@@ -169,6 +188,9 @@ function create(layout) {
         layerData.has.sidechain = sc;
         layerData.has.duck = maxDuck >= SEEN_DB;
         layerData.yDuck = layerData.has.duck ? duckBuf : null;
+        layerData.has.smoothCurve = normal && anyCurve;
+        layerData.yCutBase = layerData.has.smoothCurve ? baseBuf : null;
+        layerData.yCutEdge = layerData.has.smoothCurve ? edgeBuf : null;
         for (b = 0; b < B; b++) {                    // depth per band -> opacity per gradient stop
             smoothAlpha[b] = cutAlpha(smoothAlpha[b]);
             spaceAlpha[b] = cutAlpha(spaceAlpha[b]);
@@ -242,28 +264,45 @@ function create(layout) {
         g.stroke();
     }
 
+    // outline(g, ys, seen, c): 1.5 px polyline in colour c through the columns marked in seen[], broken in between
+    function outline(g, ys, seen, c) {
+        var x, on = false;
+        for (x = layerData.x0; x <= layerData.x1; x++) {
+            if (seen[x]) {
+                if (on) g.line_to(x, ys[x]); else g.move_to(x, ys[x]);
+                on = true;
+            } else on = false;
+        }
+        g.set_source_rgba(c[0], c[1], c[2], 0.95);
+        g.set_line_width(1.5);
+        g.stroke();
+    }
+
     // ducking(g, H): violet area from the centre line down to the curve, outline only where something is reduced
     function ducking(g, H) {
-        var ys = layerData.yDuck, y0 = duckY(0, H, layout), seen = duckY(SEEN_DB, H, layout), x, on = false;
+        var ys = layerData.yDuck, y0 = duckY(0, H, layout), x;
         g.move_to(layerData.x0, y0);
         for (x = layerData.x0; x <= layerData.x1; x++) g.line_to(x, ys[x]);
         g.line_to(layerData.x1, y0);
         g.close_path();
         g.set_source_rgba(VIOLET[0], VIOLET[1], VIOLET[2], 0.35);
         g.fill();
-        for (x = layerData.x0; x <= layerData.x1; x++) {
-            if (ys[x] >= seen) {
-                if (on) g.line_to(x, ys[x]); else g.move_to(x, ys[x]);
-                on = true;
-            } else on = false;
-        }
-        g.set_source_rgba(VIOLET[0], VIOLET[1], VIOLET[2], 0.95);
-        g.set_line_width(1.5);
-        g.stroke();
+        outline(g, ys, duckSeen, VIOLET);
+    }
+
+    // smoothCurve(g, c): area of the Smooth cut / boost between its two edges in colour c, outline where they differ
+    function smoothCurve(g, c) {
+        var base = layerData.yCutBase, edge = layerData.yCutEdge, x;
+        line(g, base);
+        for (x = layerData.x1; x >= layerData.x0; x--) g.line_to(x, edge[x]);
+        g.close_path();
+        g.set_source_rgba(c[0], c[1], c[2], 0.35);
+        g.fill();
+        outline(g, edge, curveSeen, c);
     }
 
     // draw(g, W, H, ...): all layers of the view
-    function draw(g, W, H, r, fft, sampleRate, mode, outGainDb) {
+    function draw(g, W, H, r, fft, sampleRate, mode, outGainDb, curveColor) {
         layers(W, H, r, fft, sampleRate, mode, outGainDb);
         g.set_line_join("round");
         g.set_line_cap("round");
@@ -283,6 +322,7 @@ function create(layout) {
         g.set_source(hueGrad);
         g.set_line_width(1.3);
         g.stroke();
+        if (layerData.has.smoothCurve) smoothCurve(g, curveColor);
         g.set_line_width(1);
     }
 
@@ -293,5 +333,6 @@ function create(layout) {
 }
 
 if (typeof module !== "undefined") {
-    module.exports = { create: create, viewMode: viewMode, outputDb: outputDb, deltaDb: deltaDb, sidechainY: sidechainY, duckY: duckY };
+    module.exports = { create: create, viewMode: viewMode, outputDb: outputDb, deltaDb: deltaDb, sidechainY: sidechainY, reductionY: reductionY,
+        duckY: duckY };
 }
