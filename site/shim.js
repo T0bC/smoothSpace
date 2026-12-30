@@ -8,10 +8,12 @@
         Dict / File stubs. The device code itself is loaded unchanged.
  WHY    The demo page shows the real drawing code, so the host API has to exist in the page. Only
         the calls the device uses are implemented (path, stroke / fill, text, rounded rectangles,
-        offscreen blits). Coordinates are plain pixels, origin top-left (relative_coords = 0).
+        linear gradients, offscreen blits). Coordinates are plain pixels, origin top-left (relative_coords = 0).
  USAGE  Load before the device scripts. SHIM.attach(canvas, w, h) binds the canvas and sizes it for
         the device pixel ratio; SHIM.store[name] = { frames, chans, d: [Float64Array per channel] }
         holds the buffers; SHIM.takeDirty() tells whether the view asked for a repaint.
+        SHIM.surface(canvas, w, h) is a second mgraphics on its own canvas
+        (the node strip). The box object sends Info View texts to SHIM.onBox(name, text).
         SHIM.guardHandlers() makes the browser's own window.onclick-style events harmless (see there).
 */
 
@@ -105,6 +107,27 @@
     // set_line_join(name): "miter" | "round" | "bevel".
     Surface.prototype.set_line_join = function (name) { if (this.c) this.c.lineJoin = String(name); };
 
+    // close_path(): close the current sub-path with a straight line to its start.
+    Surface.prototype.close_path = function () { if (this.c) this.c.closePath(); };
+
+    // pattern_create_linear(x0, y0, x1, y1): linear gradient; add_color_stop_rgba() adds stops, set_source() uses it.
+    Surface.prototype.pattern_create_linear = function (x0, y0, x1, y1) {
+        var grad = this.c ? this.c.createLinearGradient(x0, y0, x1, y1) : null;
+        return {
+            paint: grad,
+            add_color_stop_rgba: function (t, r, g, b, a) {
+                if (grad) grad.addColorStop(Math.max(0, Math.min(1, t)), rgba(r, g, b, a));
+            }
+        };
+    };
+
+    // set_source(pattern): paint the next stroke / fill with a gradient.
+    Surface.prototype.set_source = function (p) {
+        if (!p || !p.paint) return;
+        this.color = p.paint;
+        this.alpha = 1;
+    };
+
     // move_to(x, y): start a new sub-path (also the text origin).
     Surface.prototype.move_to = function (x, y) {
         this.cx = x; this.cy = y;
@@ -139,9 +162,19 @@
         c.closePath();
     };
 
-    // arc(cx, cy, r, a0, a1): clockwise arc (y down), joined to the current point by a line.
+    // arc(cx, cy, r, a0, a1): clockwise arc (y down) as a new sub-path, as in Max: it is not joined to a preceding
+    // move_to (a canvas arc would draw a line there).
     Surface.prototype.arc = function (cx, cy, r, a0, a1) {
-        if (this.c) this.c.arc(cx, cy, r, a0, a1);
+        if (!this.c) return;
+        this.c.moveTo(cx + r * Math.cos(a0), cy + r * Math.sin(a0));
+        this.c.arc(cx, cy, r, a0, a1);
+    };
+
+    // arc_negative(cx, cy, r, a0, a1): like arc, counter-clockwise.
+    Surface.prototype.arc_negative = function (cx, cy, r, a0, a1) {
+        if (!this.c) return;
+        this.c.moveTo(cx + r * Math.cos(a0), cy + r * Math.sin(a0));
+        this.c.arc(cx, cy, r, a0, a1, true);
     };
 
     // stroke(): stroke the path and clear it (cairo semantics; a canvas path persists).
@@ -251,6 +284,13 @@
         if (typeof SHIM.onOutlet === "function") SHIM.onOutlet(Array.prototype.slice.call(arguments));
     }
 
+    // box: the view's own patcher box; message("annotation", text) is the Info View text of the hovered element.
+    var box = {
+        message: function (name, text) {
+            if (typeof SHIM.onBox === "function") SHIM.onBox(String(name), String(text));
+        }
+    };
+
     var cache = {};
 
     // resolveKey(n): path key of a require() argument: "./js/core/x.js" and "js/core/x.js" match
@@ -284,6 +324,12 @@
         SHIM.dirty = true;
     };
 
+    // surface(canvas, w, h): a further mgraphics bound to its own canvas, at the pixel ratio of attach().
+    SHIM.surface = function (canvas, w, h) {
+        if (canvas.style) { canvas.style.width = w + "px"; canvas.style.height = h + "px"; }
+        return new Surface(w, h, canvas);
+    };
+
     // takeDirty(): true once after every redraw request.
     SHIM.takeDirty = function () { var d = SHIM.dirty; SHIM.dirty = false; return d; };
 
@@ -291,7 +337,7 @@
     // functions, which a browser also uses as window event handlers. Wrap them so browser events
     // (Event objects) are ignored while direct calls still reach the device code.
     SHIM.guardHandlers = function () {
-        ["onclick", "ondblclick", "ondrag", "onresize"].forEach(function (name) {
+        ["onclick", "ondblclick", "ondrag", "onresize", "onkeydown"].forEach(function (name) {
             var f = root[name];
             if (typeof f !== "function" || f.deviceGuard) return;
             var g = function () {
@@ -315,6 +361,7 @@
     root.post = post;
     root.outlet = outlet;
     root.require = require;
+    root.box = box;
     root.autowatch = 0;
     root.outlets = 0;
     root.inlets = 0;
