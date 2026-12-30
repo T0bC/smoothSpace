@@ -2,7 +2,8 @@
  node_strip.js  --  smoothSpace v8ui entry file of the node strip: messages, state, clicks
 
  WHAT   The bottom row of the six node cells (On square, node number) below the filter shape menus.
-        Clicks send parameter set messages; the drawing and hit test are in js/view/strip_view.js.
+        Clicks send parameter set messages; the drawing and hit test are in js/view/strip_view.js,
+        the fallback theme colours in js/view/theme.js.
  WHY    The On switches are real Live parameters, so the strip only shows their echoes and asks the patch to set
         them.
  Messages (from the patch):
@@ -29,6 +30,7 @@ var tag = "smoothSpace";         // prefix of every Console line
 var viewBox = (this && this.box) ? this.box : null;   // for the Info View text
 
 // loadModule(sub, name): require() from the subfolder sub, then the bare name; one Console line if both fail
+// Duplicated in main_view.js on purpose: a shared loader module would need this same fallback to be loaded itself.
 function loadModule(sub, name) {
     var firstErr = null, paths = ["./" + sub + "/" + name, name];
     for (var i = 0; i < paths.length; i++) {
@@ -44,26 +46,26 @@ function loadModule(sub, name) {
 }
 
 var mStrip = loadModule("js/view", "strip_view.js");
-var modulesOk = !!mStrip;
+var mTheme = loadModule("js/view", "theme.js");
+var modulesOk = !!(mStrip && mTheme);
 
 // ---------------------------------------------------------------- state
+var NODE_COUNT = 6;                      // EQ nodes, numbered from 1
 // Parameter values in gen~ units; the defaults are the gen~ Param defaults until the echoes arrive.
 var params = {};
 (function () {
     var on = [1, 0, 0, 0, 0, 1];
-    for (var k = 1; k <= 6; k++) params["n" + k + "On"] = on[k - 1];
+    for (var k = 1; k <= NODE_COUNT; k++) params["n" + k + "On"] = on[k - 1];
 })();
-var selectedNode = 1;                    // selected node 1..6
+var selectedNode = 1;                    // selected node 1..NODE_COUNT
 var hover = null;               // hit() result under the pointer, or null
 var infoText = "";              // Info View text last sent
 
 // Theme tokens asked from live.colors, their role and fallback
 var TOKENS = ["live_control_selection", "live_control_fg", "live_control_fg_zombie", "live_surface_bg"];
 var ROLES = ["accent", "fg", "dim", "bg"];
-var colors = {
-    accent: [1, 0.655, 0.2, 1], fg: [0.878, 0.878, 0.878, 1], dim: [0.541, 0.541, 0.541, 1],
-    bg: [0.173, 0.173, 0.173, 1]
-};
+var shared = mTheme ? mTheme.FALLBACK : {};     // without the module only the load-failure hint is painted
+var colors = { accent: shared.accent, fg: shared.fg, dim: shared.dim, bg: [0.173, 0.173, 0.173, 1] };
 
 // theme(): ask live.colors for the theme tokens (the replies arrive in anything())
 function theme() {
@@ -86,13 +88,13 @@ function anything() {
 
 // selNode(n): select a node 1..6 (no message out)
 function selNode(n) {
-    n = Math.max(1, Math.min(6, Math.round(Number(n))));
+    n = Math.max(1, Math.min(NODE_COUNT, Math.round(Number(n))));
     if (n !== selectedNode) { selectedNode = n; mgraphics.redraw(); }
 }
 
 // hitAt(x, y): the element at a pointer position, or null
 function hitAt(x, y) {
-    return modulesOk ? mStrip.hit(mgraphics.size[0], mgraphics.size[1], x, y) : null;
+    return modulesOk ? mStrip.hit(x, y, mgraphics.size[0], mgraphics.size[1]) : null;
 }
 
 // setParam(name, v): take the new value at once and send it to the patch
