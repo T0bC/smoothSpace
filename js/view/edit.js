@@ -33,8 +33,10 @@ function describe(hit, p) {
         return "Node " + hit.node + " (" + type + "). Drag: frequency and amount. Alt-click or double-click: off. Arrow keys: fine steps, Delete: off.";
     }
     if (hit.kind === "range") {
-        return (hit.which === "lo" ? "Range Low: nothing below this frequency is processed." : "Range High: nothing above this frequency is processed.") +
-            " Drag to move, double-click to reset.";
+        var isLow = hit.which === "lo";
+        var bottom = p.rangeLoHz > p.rangeHiHz ? !isLow : isLow;     // this line bounds the band from below
+        return (isLow ? "Range Low" : "Range High") + ": nothing " + (bottom ? "below" : "above") +
+            " this frequency is processed. Drag to move, double-click to reset.";
     }
     if (hit.kind === "chip") return "Display gain: lifts quiet input into view. It changes the picture only, not the audio.";
     if (hit.kind === "icon") return "Open the project page in the browser. A red dot means a newer release exists.";
