@@ -3,7 +3,9 @@
  *
  * What: keeps the few state values that decide whether a control matters (device on / off, the six node
  *       switches, the selected node and whether a sidechain source is chosen) and gives every affected control the theme's "zombie" colours (or the normal ones). The
- *       controls stay fully editable (no `active 0`).
+ *       controls stay fully editable (no `active 0`). Also marks the selected node: its filter shape menu gets the
+ *       lighter grey background (activebgcolor) of the selected node cell, the other menus the control background.
+ *       This depends on the selected node only, not on device or node switches.
  * Why:  one place holds the dim rules; colours always come from the Live theme via live.colors,
  *       so the look follows theme changes.
  * Inlets: 0 the parameter stream `<name> <value>` plus `selNode <n>` and `scOn <0|1>` (node switches
@@ -21,6 +23,7 @@
  *   3. Add a row to CONTROLS with addControls([varname, ...], kind, function (s) { return <true when dimmed>; }).
  *      `kind` is a key of KINDS (dial, numbox, scNumbox, menu, text, label) = which colour attributes are switched.
  *      The device-off condition is added to every rule automatically.
+ *      The selection background (markSelection) is not a dim rule and stays outside this table.
  *   4. Extend test/ui_dim_test.js with the new truth table rows.
  */
 
@@ -35,7 +38,9 @@ var DEBUG = (typeof DEBUG_ON !== "undefined") ? DEBUG_ON : false;  // informatio
 
 var TOKENS = ["live_value_arc", "live_value_arc_zombie", "live_dial_fg", "live_dial_fg_zombie",
     "live_dial_needle", "live_dial_needle_zombie", "live_control_fg", "live_control_zombie",
-    "live_value_bar", "live_control_selection", "live_control_fg_off", "live_control_fg_off_zombie", "live_control_fg_on", "live_control_fg_on_zombie", "live_surface_bg"];
+    "live_value_bar", "live_control_selection", "live_control_fg_off", "live_control_fg_off_zombie", "live_control_fg_on", "live_control_fg_on_zombie", "live_surface_bg", "live_control_bg"];
+
+var SELECT_MIX = 0.14;   // selected menu background: the surface colour mixed this far towards white
 
 // Colour attributes per box kind: [attribute, normal token, dim token]
 var KINDS = {
@@ -89,6 +94,7 @@ var colors = {};      // token -> [r, g, b, a] (current theme)
 var receivedTokens = {};         // tokens received since the last request
 var ready = false;    // all colours of the current theme known
 var sent = {};        // varname -> "0" / "1" last dim state sent (cleared on theme change)
+var sentSelected = [];   // node index -> selection last sent to its menu (cleared on theme change)
 
 // Returns the dim state of every control as {varname: boolean} for a state object.
 function dimRules(s) {
@@ -102,7 +108,21 @@ function requestColors() {
     ready = false;
     receivedTokens = {};
     sent = {};
+    sentSelected = [];
     for (var i = 0; i < TOKENS.length; i++) outlet(0, TOKENS[i]);
+}
+
+// Sends the background of every type menu whose selection changed since the last send.
+function markSelection() {
+    var s = colors.live_surface_bg;
+    var grey = [s[0] + SELECT_MIX * (1 - s[0]), s[1] + SELECT_MIX * (1 - s[1]), s[2] + SELECT_MIX * (1 - s[2]), s[3]];
+    for (var n = 1; n <= 6; n++) {
+        var selected = dimState.sel === n;
+        if (sentSelected[n] === selected) continue;
+        sentSelected[n] = selected;
+        var c = selected ? grey : colors.live_control_bg;
+        outlet(1, "script", "sendbox", "n" + n + "Type", "activebgcolor", c[0], c[1], c[2], c[3]);
+    }
 }
 
 // Sends the colour attributes of every control whose dim state changed since the last send.
@@ -119,6 +139,7 @@ function refresh() {
             outlet(1, "script", "sendbox", name, attrs[j][0], c[0], c[1], c[2], c[3]);
         }
     }
+    markSelection();
     if (DEBUG) post("smoothSpace: ui_dim refreshed\n");
 }
 
