@@ -357,7 +357,7 @@ function paint() {
     gridView.drawGrid(g, W, H);
     if (hasData && columns.main.length === Math.round(W)) {
         var mode = mSpectrumView.viewMode(params.deltaOn > 0.5, showOutput);
-        spectrumView.draw(g, Math.round(W), H, reader, columns, sampleRate, mode, params.outGainDb);
+        spectrumView.draw(g, Math.round(W), H, reader, columns, sampleRate, mode, params.outGainDb, colors.curve);
     }
     curveView.drawDim(g, W, H, params);
     curveView.draw(g, W, H, params, selectedNode, colors, activeRange);
