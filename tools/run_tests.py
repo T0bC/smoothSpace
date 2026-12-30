@@ -24,7 +24,10 @@ project.json:
 Usage (project root):
     python3 tools/run_tests.py            unit tests + compare with golden, exit 1 on any difference
     python3 tools/run_tests.py --update   rewrite the golden file (ONLY for intended visual changes!)
-A missing golden file skips the comparison with a hint (run --update on known-good code first).
+Also a failure (exit 1):
+    a "regression" block without its golden file (run --update on known-good code first);
+    --update while any scenario reports an error (the golden file is left as it is);
+    a test/**/*_test.js that "tests" does not list.
 """
 
 import json
@@ -33,18 +36,12 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-PROJECT = json.loads((ROOT / "project.json").read_text())
 JSC_CANDIDATES = [
     "/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc",
     "/System/Library/Frameworks/JavaScriptCore.framework/Helpers/jsc",
     "/usr/local/bin/jsc",
 ]
 MARK = "@@RESULT@@"
-PREFIX = PROJECT.get("console_prefix", PROJECT["name"])
-# Expected module-loader Console line per require mode
-EXPECT_LOADER = {"dot": PREFIX + ": modules loaded via ./sub/name",
-                 "bare": PREFIX + ": modules loaded via bare name"}
-ERROR_LINE = PREFIX + ": could not load module"
 
 
 def find_jsc():
@@ -55,16 +52,16 @@ def find_jsc():
     sys.exit("jsc (JavaScriptCore shell) not found; looked in: " + ", ".join(JSC_CANDIDATES))
 
 
-def default_preload():
+def default_preload(root):
     """Mock files every regression run loads first: test/mocks.js and, if present, test/fixtures.js."""
-    return [f for f in ("test/mocks.js", "test/fixtures.js") if (ROOT / f).exists()]
+    return [f for f in ("test/mocks.js", "test/fixtures.js") if (root / f).exists()]
 
 
-def run_mode(reg, mode):
+def run_mode(reg, mode, root):
     """Run the regression script under jsc for one require mode; return the parsed results dict."""
-    preload = reg.get("preload", default_preload())
-    cmd = [find_jsc(), *preload, reg["script"], "--", str(ROOT), mode]
-    p = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+    preload = reg.get("preload", default_preload(root))
+    cmd = [find_jsc(), *preload, reg["script"], "--", str(root), mode]
+    p = subprocess.run(cmd, cwd=root, capture_output=True, text=True)
     if p.returncode != 0 or MARK not in p.stdout:
         sys.exit("jsc failed (mode %s):\n%s\n%s" % (mode, p.stdout[-2000:], p.stderr[-2000:]))
     return json.loads(p.stdout.split(MARK, 1)[1])
@@ -104,44 +101,62 @@ def summarize(results):
         sum(v.get("blits", 0) for v in ok), max([v.get("colors", 0) for v in ok] or [0]), len(results) - len(ok))
 
 
-def run_unit(test):
+def run_unit(test, root):
     """Run one unit test; returns True if jsc exits 0 and prints the ok marker."""
     f = test["file"]
-    if not (ROOT / f).exists():
+    if not (root / f).exists():
         print("%s: FAILED (file not found)" % f)
         return False
-    cmd = [find_jsc(), *test.get("preload", []), f, "--", str(ROOT)]
-    p = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+    cmd = [find_jsc(), *test.get("preload", []), f, "--", str(root)]
+    p = subprocess.run(cmd, cwd=root, capture_output=True, text=True)
     ok = p.returncode == 0 and test["ok"] in p.stdout
     print("%s: %s" % (f, p.stdout.strip() if ok else "FAILED\n" + p.stdout[-1500:] + p.stderr[-1500:]))
     return ok
 
 
-def run_regression(reg, update):
+def unlisted_tests(tests, root):
+    """Print one FAILED line per test/**/*_test.js that project.json does not list; returns their number."""
+    listed = {Path(t["file"]).as_posix() for t in tests}
+    found = {f.relative_to(root).as_posix() for f in (root / "test").rglob("*_test.js")}
+    for f in sorted(found - listed):
+        print("%s: FAILED (not listed in project.json \"tests\", so it never runs)" % f)
+    return len(found - listed)
+
+
+def run_regression(reg, update, root, prefix):
     """Golden comparison for every mode + loader-failure check. Returns the number of problems."""
-    golden_path = ROOT / reg["golden"]
+    golden_path = root / reg["golden"]
+    # expected module-loader Console line per require mode
+    expect_loader = {"dot": prefix + ": modules loaded via ./sub/name", "bare": prefix + ": modules loaded via bare name"}
+    error_line = prefix + ": could not load module"
     modes = reg.get("modes", ["dot", "bare"])
-    run0 = run_mode(reg, modes[0])
+    run0 = run_mode(reg, modes[0], root)
     first = run0["results"]
     print("run (%s): %s" % (modes[0], summarize(first)))
     if update:
+        errors = ["%s: ERROR %s" % (name, v["error"]) for name, v in sorted(first.items()) if "error" in v]
+        if errors:
+            for line in errors:
+                print("   " + line)
+            print("golden NOT written: %d scenario(s) failed" % len(errors))
+            return len(errors)
         golden_path.parent.mkdir(parents=True, exist_ok=True)
         golden_path.write_text(json.dumps(first, indent=1, sort_keys=True) + "\n")
-        print("golden rewritten: %s" % golden_path.relative_to(ROOT))
+        print("golden rewritten: %s" % golden_path.relative_to(root))
         return 0
     if not golden_path.exists():
-        print("regression: no golden file %s; run `python3 tools/run_tests.py --update` on known-good code first (skipped)"
-              % golden_path.relative_to(ROOT))
-        return 0
+        print("regression: no golden file %s; run `python3 tools/run_tests.py --update` on known-good code first"
+              % golden_path.relative_to(root))
+        return 1
     golden = json.loads(golden_path.read_text())
     bad = 0
     for mode in modes:
-        run = run0 if mode == modes[0] else run_mode(reg, mode)
+        run = run0 if mode == modes[0] else run_mode(reg, mode, root)
         res = run["results"]
         d = diff(golden, res)
         print("mode %-4s: %d scenarios, %d differences; loader line: %s" % (mode, len(res), len(d), run.get("loader") or "(none)"))
-        if run.get("loader") and mode in EXPECT_LOADER and run["loader"] != [EXPECT_LOADER[mode]]:
-            print("   LOADER LINE MISMATCH, expected %s" % EXPECT_LOADER[mode])
+        if run.get("loader") and mode in expect_loader and run["loader"] != [expect_loader[mode]]:
+            print("   LOADER LINE MISMATCH, expected %s" % expect_loader[mode])
             bad += 1
         for line in d[:20]:
             print("   " + line)
@@ -149,10 +164,10 @@ def run_regression(reg, update):
     # loader failure: nothing resolves -> no exception, one error line per module, no success line
     n_mod = reg.get("loader_modules", 0)
     if n_mod:
-        lf = run_mode(reg, "none")["loaderFail"]
-        errs = [p for p in lf.get("posts", []) if p.startswith(ERROR_LINE)]
+        lf = run_mode(reg, "none", root)["loaderFail"]
+        errs = [p for p in lf.get("posts", []) if p.startswith(error_line)]
         ok = lf.get("error") is None and len(errs) == n_mod and not any("modules loaded via" in p for p in lf.get("posts", []))
-        print("mode none: loader failure handling %s (%d '%s' lines, error=%s)" % ("ok" if ok else "FAILED", len(errs), ERROR_LINE, lf.get("error")))
+        print("mode none: loader failure handling %s (%d '%s' lines, error=%s)" % ("ok" if ok else "FAILED", len(errs), error_line, lf.get("error")))
         if not ok:
             bad += 1
     else:
@@ -160,21 +175,22 @@ def run_regression(reg, update):
     return bad
 
 
-def main():
-    """Run unit tests, then the regression; print RESULT and return the exit code."""
-    update = "--update" in sys.argv[1:]
-    reg = PROJECT.get("regression")
-    bad = 0
+def main(argv=None, root=ROOT):
+    """Run unit tests, then the regression for the project at `root`; print RESULT and return the exit code."""
+    update = "--update" in (sys.argv[1:] if argv is None else argv)
+    project = json.loads((root / "project.json").read_text())
+    reg = project.get("regression")
+    bad = unlisted_tests(project.get("tests", []), root)
     if not update:
-        for test in PROJECT.get("tests", []):
-            if not run_unit(test):
+        for test in project.get("tests", []):
+            if not run_unit(test, root):
                 bad += 1
     if reg:
-        bad += run_regression(reg, update)
+        bad += run_regression(reg, update, root, project.get("console_prefix", project["name"]))
     elif update:
         print("no \"regression\" block in project.json; nothing to update")
     if update:
-        return 0
+        return 1 if bad else 0
     print("RESULT: %s" % ("OK, 0 diffs vs golden" if not bad else "FAILED, %d problem(s)" % bad))
     return 1 if bad else 0
 
