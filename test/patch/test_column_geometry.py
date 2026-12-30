@@ -15,14 +15,16 @@ TITLES = ["SMOOTH", "SPACE", "OUTPUT"]
 LABELS = ["Smooth", "Spread", "Focus", "Attack", "Release", "Space", "Width", "Max Cut", "Boost", "Mix", "Output"]
 # 7 pt Ableton Sans Bold capitals: the baseline is drawn 8.5 px below the box top (measured in Live)
 TITLE_BASELINE = 8.5
-# 7.5 pt text in a comment box needs 11 px to show its descenders
-LABEL_MIN_H = 11
+# 8.5 pt Ableton Sans Medium in a comment box: line top about 2 px down (see TEXT_TOP), baseline 0.94 x 8.5 = 8.0 px
+# below that, descenders another 0.17 x 8.5 = 1.45 px (font metrics): 11.4 px, so 12 whole pixels (computed)
+LABEL_MIN_H = 12
 # "10.00 ms" in Ableton Sans Medium 9 pt is 37.4 px wide (font metrics), and Live leaves about 3.5 px free on each
 # side of the value in a live.numbox (measured on the clipped "10.00 m")
 VALUE_MIN_W = 37.4 + 2 * 3.5
-# A comment box draws its first text pixels 6 px below its top (measured in Live): the numbox above may reach over its
-# first two rows
-TEXT_TOP = 2
+# The top rows of a comment box are empty. Line top about 2 px down (measured 7 pt heading baseline 8.5 px minus the
+# font ascent 0.94 x 7), so the highest glyph pixel is at least 3 px down (7 pt capitals 3.5, 8.5 pt ascenders 3.8,
+# computed): the numbox above may reach over the first three rows
+TEXT_TOP = 3
 # heading -> theme token; None = fixed violet #b9a2e6, the sidechain colour of the display
 HEADING_TOKENS = {"SMOOTH": "themecolor.live_value_arc", "SPACE": None, "OUTPUT": "themecolor.live_play"}
 VIOLET = [0xb9 / 255, 0xa2 / 255, 0xe6 / 255, 1.0]
