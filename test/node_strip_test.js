@@ -2,7 +2,7 @@
 // What: loads the entry file, feeds parameter echoes and mouse events and checks the set messages, the recorded
 //       drawing (bottom row of the six node cells: On square and node number as a centred pair, selection, dimming,
 //       no filter icon and no other text), repaint counts and the Info View texts. Positions are hand-computed from
-//       the layout rules (360 x 11 px: 6 cells, gap 2).
+//       the layout rules (360 x 12 px: 6 cells, gap 2).
 // Why:  the strip writes real Live parameters; a wrong hit area would change the sound.
 // Run:  jsc test/node_strip_test.js -- <project root>. Prints "NODE STRIP TEST OK".
 
@@ -17,7 +17,7 @@ var box = { message: function (m, v) { if (m === "annotation") info.push(v); } }
 // fresh(mode): reload node_strip.js with the given require mode and a clean recorder
 function fresh(mode) {
     TEST.reqMode = mode; TEST.cache = {}; TEST.reqLog = []; TEST.posts = []; TEST.out = []; info = [];
-    mgraphics.size = [360, 11]; mgraphics.cmds = [];
+    mgraphics.size = [360, 12]; mgraphics.cmds = [];
     load(ROOT + "node_strip.js");
 }
 function frame() { mgraphics.cmds = []; paint(); }
@@ -53,21 +53,33 @@ gen.split("\n").forEach(function (line) { if (line.indexOf("Param ") === 0) { va
 var wrong = Object.keys(params).filter(function (k) { return decl[k] !== params[k]; });
 check(Object.keys(params).length === 6 && wrong.length === 0, "On defaults differ from gen~: " + wrong.join(","));
 
-// drawing. Cells at 360 x 11: x = 0, 60, 121, 181, 241, 302; widths 58, 59, 58, 58, 59, 58; full height.
-// On square 9 x 9 at y 1 (cell 1: x 20, cell 2: x 81, cell 3: x 141), number 4 px right of it, baseline y 9.
+// drawing. Cells at 360 x 12: x = 0, 60, 121, 181, 241, 302; widths 58, 59, 58, 58, 59, 58; full height. Drawn 1 px
+// inside left and right, so the edges line up with the menu box above (cell 2: 61..118). A cell is the plain device
+// surface, the selected one the surface mixed 14 % towards white (c + 0.14 * (1 - c)); no frame, no accent.
+// On square 9 x 9 at y 2 (cell 1: x 20, cell 2: x 81, cell 3: x 141), number 4 px right of it, baseline y 10.
 // On hit area: square + 3 px left / right, full height (cell 2: x 78..93).
 var ACCENT = "1 0.655 0.2 1";
-echo("n2On", 1); selNode(2); frame();
+// isGrey(cmd, v): the colour in force at cmd is the opaque grey v
+function isGrey(cmd, v) {
+    var c = String(colorOf(cmd)).split(" ").map(Number);
+    return c.length === 4 && [0, 1, 2].every(function (i) { return Math.abs(c[i] - v) < 1e-9; }) && c[3] === 1;
+}
+var CELLS = ["rectangle 1 0 56 12", "rectangle 61 0 57 12", "rectangle 122 0 56 12", "rectangle 182 0 56 12", "rectangle 242 0 57 12", "rectangle 303 0 56 12"];
+// surface(s): the theme's device surface colour arrives
+function surface(s) { messagename = "live_surface_bg"; anything(s, s, s, 1); }
+echo("n2On", 1); selNode(2);
+[[0.2, 0.312], [0.75, 0.785]].forEach(function (t) {          // a dark and a light theme: surface, selected grey
+    surface(t[0]); frame();
+    check(isGrey(CELLS[1], t[1]), "selected cell, surface " + t[0] + ": " + colorOf(CELLS[1]));
+    [0, 2, 3, 4, 5].forEach(function (i) { check(isGrey(CELLS[i], t[0]), "cell " + (i + 1) + ", surface " + t[0] + ": " + colorOf(CELLS[i])); });
+});
 check(texts().join("") === "123456", "the only texts are the node numbers: " + texts().join("|"));
-check(cmds("move_to 33 9").length === 1 && cmds("move_to 94 9").length === 1, "numbers right of the squares: " + cmds("move_to").join("|"));
-check(colorOf("rectangle 20 1 9 9") === ACCENT && colorOf("rectangle 81 1 9 9") === ACCENT, "On squares filled in the accent colour");
-check(cmds("rectangle 141 1 9 9").length === 1 && colorOf("rectangle 141 1 9 9") !== ACCENT, "Off square not filled (node 3)");
-check(colorOf("rectangle 60 0 59 11") !== null && colorOf("rectangle 302 0 58 11") !== null, "cells use the full height, gap 2");
-check(colorOf("rectangle 60.5 0.5 58 10") === ACCENT, "selected cell: 1 px accent outline");
-check(colorOf("rectangle 0.5 0.5 57 10") !== null && colorOf("rectangle 0.5 0.5 57 10") !== ACCENT, "unselected cell: plain frame");
-check(cmds("set_source_rgba 1 0.655 0.2 0.25").length === 1, "one tinted background");
-check(cmds("set_line_width 2").length === 0, "no heavy frame");
-check(Number(String(colorOf("rectangle 121 0 58 11")).split(" ")[3]) < Number(String(colorOf("rectangle 0 0 58 11")).split(" ")[3]), "Off cell dimmer");
+check(cmds("move_to 33 10").length === 1 && cmds("move_to 94 10").length === 1, "numbers right of the squares: " + cmds("move_to").join("|"));
+check(colorOf("rectangle 20 2 9 9") === ACCENT && colorOf("rectangle 81 2 9 9") === ACCENT, "On squares filled in the accent colour");
+check(cmds("rectangle 141 2 9 9").length === 1 && colorOf("rectangle 141 2 9 9") !== ACCENT, "Off square not filled (node 3)");
+check(cmds("set_source_rgba 1 0.655 0.2 0.25").length === 0, "no accent tint");
+// the only strokes are the frames of the Off squares (nodes 3, 4, 5): no cell frame, no outline
+check(cmds("stroke").length === 3 && cmds("line_to").length === 0, "no cell frame or outline: " + cmds("stroke").length);
 check(cmds("curve_to").length === 0, "no filter icon (the menus above show the shape)");
 echo("n1On", 0); frame();
 check(colorOf("show_text 1").indexOf("0.541 0.541 0.541") === 0, "number of an Off node dimmed");
@@ -90,7 +102,7 @@ fresh("dot");
 check(click(110, 5) === "1 selNode 2", "beside the number selects: " + TEST.out.join("|"));
 check(click(62, 0) === "1 selNode 2", "left margin selects, never changes the type: " + TEST.out.join("|"));
 check(click(360 - 1, 10) === "1 selNode 6", "last cell corner: " + TEST.out.join("|"));
-check(click(59, 5) === "" && click(10, 11) === "", "gap and outside send nothing");
+check(click(59, 5) === "" && click(10, 12) === "", "gap and outside send nothing");
 check(click(85, 5) === "1 selNode 2|1 n2On 1", "square toggles on: " + TEST.out.join("|"));
 check(click(78, 0) === "1 selNode 2|1 n2On 0", "hit area corner toggles off: " + TEST.out.join("|"));
 check(click(92, 10) === "1 selNode 2|1 n2On 1", "other hit area corner: " + TEST.out.join("|"));
@@ -99,12 +111,18 @@ echo("n1On", 0); check(click(24, 5) === "1 selNode 1|1 n1On 1", "toggle follows 
 TEST.out = []; onclick(85, 5, 0); check(TEST.out.length === 0, "release is not a click");
 check(typeof ondblclick === "undefined", "no ondblclick handler (every press arrives in onclick once)");
 
+// hovering a cell beside the square: a faint 1 px frame in the fg colour, gone on leave
+fresh("dot"); onidle(110, 5); frame();
+check(colorOf("rectangle 61.5 0.5 56 11") === "0.878 0.878 0.878 0.3", "hovered cell: faint frame " + colorOf("rectangle 61.5 0.5 56 11"));
+onidleout(); frame();
+check(colorOf("rectangle 61.5 0.5 56 11") === null, "cell frame removed");
+
 // hover + Info View text
 fresh("dot"); n0 = TEST.nRedraw;
 onidle(85, 5); onidle(86, 6);
 check(info.length === 1 && info[0].indexOf("Node 2 On") === 0, "info On: " + info.join("|"));
 check(TEST.nRedraw === n0 + 1, "one redraw for one hovered element");
-frame(); check(colorOf("rectangle 80.5 0.5 10 10") !== null, "square highlighted");
+frame(); check(colorOf("rectangle 80.5 1.5 10 10") !== null, "square highlighted");
 onidle(110, 5);
 check(info.length === 2 && info[1].indexOf("Node 2:") === 0, "info per element: " + info.join("|"));
 check(String(info[1]).indexOf("Double-click the display to add a node") >= 0 && String(info[1]).indexOf("Alt-click a node there to switch it off") >= 0, "removed hints stay in the Info text: " + info[1]);
@@ -116,27 +134,23 @@ check(info.length === 2, "back on the same element: nothing resent: " + info.joi
 onidle(85, 5); n0 = TEST.nRedraw; onidleout(); onidleout();
 check(info.length === 3 && info[2].indexOf("Node 2 On") === 0, "text kept on leave: " + info.join("|"));
 check(TEST.nRedraw === n0 + 1, "one redraw on leave");
-frame(); check(colorOf("rectangle 80.5 0.5 10 10") === null, "highlight removed");
+frame(); check(colorOf("rectangle 80.5 1.5 10 10") === null, "highlight removed");
 onidle(85, 5);
 check(info.length === 3, "re-entering the same element: nothing resent: " + info.join("|"));
 
 // theme colours
 TEST.out = []; theme();
-check(TEST.out.join("|") === "0 live_control_selection|0 live_control_fg|0 live_control_fg_zombie|0 live_surface_bg|0 live_control_bg|0 live_contrast_frame", "tokens: " + TEST.out.join("|"));
+check(TEST.out.join("|") === "0 live_control_selection|0 live_control_fg|0 live_control_fg_zombie|0 live_surface_bg", "tokens: " + TEST.out.join("|"));
 messagename = "live_surface_bg"; anything(0.75, 0.75, 0.75, 1); messagename = "live_control_fg"; anything(0.05, 0.05, 0.05, 1); frame();
-check(colorOf("rectangle 0 0 360 11") === "0.75 0.75 0.75 1", "device background from the theme");
+check(colorOf("rectangle 0 0 360 12") === "0.75 0.75 0.75 1", "device background from the theme");
 check(colorOf("show_text 1") === "0.05 0.05 0.05 1", "light theme: dark text used");
 
 
-// a selNode outside 1..6 outlines the last / first cell
-fresh("dot"); selNode(9); frame();
-check(colorOf("rectangle 302.5 0.5 57 10") === ACCENT, "selNode 9 selects cell 6");
+// a selNode outside 1..6 selects the last / first cell
+fresh("dot"); surface(0.2); selNode(9); frame();
+check(isGrey(CELLS[5], 0.312) && isGrey(CELLS[0], 0.2), "selNode 9 selects cell 6");
 selNode(0); frame();
-check(colorOf("rectangle 0.5 0.5 57 10") === ACCENT, "selNode 0 selects cell 1");
+check(isGrey(CELLS[0], 0.312) && isGrey(CELLS[5], 0.2), "selNode 0 selects cell 1");
 
-// cell background and cell border each follow their own theme colour (cell 6: on, not selected)
-messagename = "live_control_bg"; anything(0.2, 0.3, 0.4, 1); messagename = "live_contrast_frame"; anything(0.6, 0.7, 0.8, 1); frame();
-check(colorOf("rectangle 302 0 58 11") === "0.2 0.3 0.4 1", "cell background: " + colorOf("rectangle 302 0 58 11"));
-check(colorOf("rectangle 302.5 0.5 57 10") === "0.6 0.7 0.8 1", "cell border: " + colorOf("rectangle 302.5 0.5 57 10"));
 if (fails.length) { print("NODE STRIP TEST FAILED (" + fails.length + "/" + nChecks + ")\n  " + fails.join("\n  ")); quit(1); }
 print("NODE STRIP TEST OK (" + nChecks + " checks)");
