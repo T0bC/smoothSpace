@@ -160,8 +160,9 @@
     function figLine(fig) {
         var s = make();
         var f = shell(fig, "Space compares with a falling line",
-            "Low notes are almost always much louder than high ones, so against a flat line mostly the bass would count. " +
-            "The line of the device falls 3 dB per octave. Shown: a bass note with a quiet tick at 3 kHz on the sidechain.", [FOCUS]);
+            "Lows are usually much louder than highs. Against a flat line, mostly the bass would count. " +
+            "So the line falls 3 dB per octave. On the sidechain here: a bass note and a quiet high tone at 3 kHz. " +
+            "Drag Space Focus up and only the strongest frequencies count.", [FOCUS]);
         var res = analyse(s.noise, s.bass);
         run(f, function (W, v) {
             var p = toParams([["spaceFocusAmt", v[0]]]), top = res.scRawMax + 8, H = 336, out = "", reach = [];
@@ -182,7 +183,7 @@
                     reach.push(last);
                 });
             show(f, W, H, out + axis(W, H - 4), "With the falling line, Space ducks by half or more up to " + hzText(reach[1]) +
-                ". With a flat line it would stop at " + hzText(reach[0]) + ". The shaded band under each line is what counts.", Math.round(reach[1]));
+                ". With a flat line it would stop at " + hzText(reach[0]) + ". Only what reaches into the shaded band ducks anything.", Math.round(reach[1]));
         });
     }
 
@@ -190,7 +191,8 @@
     function figRange(fig) {
         var s = make(), lo = 40, hi = F1;
         var f = shell(fig, "The range lines choose what counts",
-            "Drag the two lines, or focus one and use the arrow keys. The loudest peak between them sets the height of the falling line.", []);
+            "The loudest sidechain peak between the two lines sets the height of the falling line. " +
+            "Drag the left line past the bass and watch it drop. Or Tab to a line and use the arrow keys.", []);
         var later;
         var move = function (which, hz) {
             if (which === "lo") lo = Math.max(F0, Math.min(hz, hi / Math.pow(2, 1 / 6)));
@@ -238,7 +240,7 @@
                     x + "\" x2=\"" + x + "\" y1=\"20\" y2=\"214\"/><circle cx=\"" + x + "\" cy=\"32\" r=\"6\"/></g>";
             });
             show(f, W, H, out, "Range " + hzText(loHz) + " to " + hzText(hiHz) + ". The line passes 1 kHz at " + res.scMax.toFixed(1) +
-                " dB. A lower line lets quieter harmonics duck.", res.scMax.toFixed(2));
+                " dB. The lower it sits, the more quiet harmonics get to duck.", res.scMax.toFixed(2));
             if (focused) f.svg.querySelector("[data-line=" + focused + "]").focus({ preventScroll: true });
         });
     }
@@ -246,7 +248,7 @@
     // figWidth(fig): one sidechain peak and the area Space ducks around it.
     function figWidth(fig) {
         var s = make();
-        var f = shell(fig, "Space Width", "One peak on the sidechain. Space Width lets the duck reach up to a quarter octave to each side.",
+        var f = shell(fig, "Space Width", "Here the sidechain is a single tone. Turn up Space Width and watch the duck spread, up to a quarter octave to each side.",
             [{ label: "Space Width", min: 0, max: 100, step: 1, value: 0, unit: " %" }]);
         run(f, function (W, v) {
             var res = analyse(s.noise, s.tone, toParams([["spaceWidthAmt", v[0]]]));
@@ -280,14 +282,14 @@
     function figSmooth(fig) {
         var s = make();
         var f = shell(fig, "Smooth cuts what sticks out",
-            "Smooth compares the signal (grey) with a smoothed line (teal). What sticks out above it is turned down.", [
+            "Smooth draws a smoothed line (teal) through your sound (grey). Whatever pokes out above it gets turned down.", [
                 { label: "Spread", min: 0.25, max: 3, step: 0.05, value: 1, unit: " oct" },
                 { label: "Focus", min: 0, max: 100, step: 1, value: 50, unit: " %" }]);
         run(f, function (W, v) {
             var res = analyse(s.pad, null, toParams([["spreadOct", v[0]], ["focusAmt", v[1]]]));
             var H = 212;
-            show(f, W, H, smoothFigure(W, res, 20) + text(30, 12, "pad and comparison line") + axis(W, H - 4),
-                "Spread sets how wide the line is smoothed. Focus moves it from the average towards the peak tops. Largest cut: " +
+            show(f, W, H, smoothFigure(W, res, 20) + text(30, 12, "pad and smoothed line") + axis(W, H - 4),
+                "Small Spread catches only narrow peaks, large Spread broader bumps too. Focus moves the line from the average towards the peak tops. Largest cut: " +
                 peakCut(res).toFixed(1) + " dB.", peakCut(res).toFixed(2));
         });
     }
@@ -295,7 +297,7 @@
     // figNodes(fig): one bell node at 1.5 kHz makes Smooth act less or more around it.
     function figNodes(fig) {
         var s = make(), nodes = root.require("js/model/nodes.js");
-        var f = shell(fig, "Nodes", "A node changes how strongly Smooth acts around it: less below zero, more above.",
+        var f = shell(fig, "Nodes", "A node is like an EQ point for Smooth. Drag Node amount below zero to spare the area around 1.5 kHz, above zero to hit it harder.",
             [{ label: "Node amount", min: -100, max: 100, step: 1, value: 100, unit: " %" }]);
         run(f, function (W, v) {
             var params = toParams([["n2On", 1], ["n2Type", 1], ["n2Freq", 1500], ["n2Amt", v[0]]]);
@@ -307,7 +309,7 @@
             show(f, W, H, "<path class=\"grid\" d=\"M30 " + weight.at(1) + "H" + (W - 6) + "\"/>" + text(26, weight.at(1) + 4, "1x", "end") +
                 text(26, weight.at(2) + 4, "2x", "end") + text(26, weight.at(0) + 4, "0x", "end") + line(curve, weight, "smooth") +
                 "<circle class=\"smooth-fill\" cx=\"" + x + "\" cy=\"" + weight.at(1 + v[0] / 100) + "\" r=\"5\"/>" +
-                text(30, 12, "node weight") + smoothFigure(W, res, 70) + axis(W, H - 4),
+                text(30, 12, "how hard Smooth works") + smoothFigure(W, res, 70) + axis(W, H - 4),
                 "Cut at the node, 1.5 kHz: " + cut.toFixed(1) + " dB.", cut.toFixed(2));
         });
     }
