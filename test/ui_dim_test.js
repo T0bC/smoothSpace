@@ -33,7 +33,7 @@ var SPACE = ["lblSpAtk", "lblSpFocus", "lblSpRel", "lblSpWidth", "lblSpace", "sp
 var SPACE_BOXES = ["spaceAmt", "spaceAttackMs", "spaceReleaseMs", "spaceFocusAmt", "spaceWidthAmt"];
 var DIAL_LABELS = ["lblAmt", "lblFreq", "lblQ"];
 var ALL = GLOBALS.concat(["deltaOn", "lblSpace", "lblSpAtk", "lblSpRel", "lblSpFocus", "lblSpWidth"], DIAL_LABELS);
-for (var n = 1; n <= 6; n++) ALL = ALL.concat(["n" + n + "On", "n" + n + "Type", "n" + n + "Freq", "n" + n + "Amt", "n" + n + "Q"]);
+for (var n = 1; n <= 6; n++) ALL = ALL.concat(["n" + n + "Type", "n" + n + "Freq", "n" + n + "Amt", "n" + n + "Q"]);
 function nodeControls(n) { return ["n" + n + "Amt", "n" + n + "Freq", "n" + n + "Q", "n" + n + "Type"]; }
 function dimmedNames() {
     var d = dimRules(st);
@@ -58,7 +58,6 @@ deliver(0.5);
 eq(names(), ALL.slice().sort(), "all controls sent once colours are known");
 assert(tokenOf("n2Freq", "activedialcolor") === "live_value_arc_zombie", "off node dial uses the zombie arc");
 assert(tokenOf("n1Freq", "activedialcolor") === "live_value_arc", "on node dial uses the normal arc");
-assert(tokenOf("n2On", "activebgoncolor") === "live_control_selection", "the On switch of an off node stays normal");
 
 // Space controls follow the sidechain source: dimmed at 0, normal at 1, text and labels included
 assert(SPACE_BOXES.every(function (n) { return tokenOf(n, "activeslidercolor") === "live_surface_bg" && tokenOf(n, "textcolor") === "live_control_fg_off_zombie"; }), "no sidechain: all five Space boxes dimmed alike");
@@ -118,7 +117,7 @@ assert(sends()[0][5] === 0.25, "new colours used");
 function wrong(dim) {
     return sends().filter(function (o) {
         var t = TOKENS[o[6]], dimmed = /zombie/.test(t) || t === "live_surface_bg";
-        return o[4] !== "bgfillcolor" && dimmed !== dim;
+        return dimmed !== dim;
     }).map(function (o) { return o[3] + " " + o[4]; });
 }
 // resend(): every control again, as after a theme change
@@ -130,7 +129,7 @@ eq(wrong(false), [], "everything on: normal colours");
 device(0); resend();
 eq(wrong(true), [], "device off: dimmed colours");
 device(1);
-// node 6 has a switch like the others
+// node 6 dims like the others
 outs = []; param("n6On", 0);
 eq(names(), nodeControls(6), "n6 off: node 6 dims");
 param("n6On", 1);
