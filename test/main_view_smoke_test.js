@@ -2,7 +2,7 @@
 // What: loads main_view.js, checks the module loader, binds fake meta / display / view buffers, feeds parameter echoes and checks
 //       the recorded drawing: layers present / absent (Delta, sidechain), handle and range positions
 //       (hand-computed from the axes), chip / readout texts, repaint only on change, theme tokens, info icon,
-//       system clock set back.
+//       system clock set back, hidden view (no paint: no buffer reads, display FFT muted; probe redraw; resume).
 // Why:  quick check that the entry file draws what the display rules say, without the golden regression. The number of
 //       loaded modules asserted here is the "loader_modules" value in project.json.
 // Run:  jsc test/main_view_smoke_test.js -- <project root>   (tools/run_tests.py does this). Prints "MAIN VIEW TEST OK".
@@ -50,7 +50,7 @@ var lx = function (f) { return 8 + Math.log(f / 20) / Math.log(1000) * 344; };  
 });
 
 fresh("dot");
-check(outlets === 3, "3 outlets");
+check(outlets === 4, "4 outlets");
 // defaults before any echo = the Param defaults declared in the two gen~ files; a view parameter without one fails
 var gen = read(ROOT + "gen/fft_engine.genexpr") + "\n" + read(ROOT + "gen/io.genexpr"), decl = {}, re = /\b(\w+)\((-?[\d.]+)(?:, min=[^,)]*, max=[^)]*)?\)/g, m;
 gen.split("\n").forEach(function (line) { if (line.indexOf("Param ") === 0) { var code = line.split("//")[0]; while ((m = re.exec(code)) !== null) decl[m[1]] = Number(m[2]); } });
@@ -232,11 +232,86 @@ FX.setSpec({ peak: 30, cut: 7, level: -6 }); clock -= 60000; frame();   // quiet
 function notFinite() { return mgraphics.cmds.filter(function (c) { return /NaN|Infinity/.test(c); }); }
 check(hueLine().length >= 1 && violetStroke() && cmds("line_to ").length > 360, "clock back: spectrum drawn");
 check(!notFinite().length, "clock back: " + notFinite().length + " non-finite commands, first " + String(notFinite()[0]).substr(0, 80));
-for (var i = 0; i < 100; i++) bang();
+for (var i = 0; i < 100; i++) frame();
 var rb = TEST.nRedraw; bang(); bang();
 check(TEST.nRedraw === rb, "clock back: no endless repaint");
 frame(); check(hueLine().length >= 1 && !notFinite().length, "clock back: settled picture finite");
 clock += 60000;
+
+// ---------------- hidden view: Max keeps sending bang but never calls paint()
+// tick(): one poll as Max runs a visible view: paint() follows only a requested redraw. true = one was requested
+function tick() { var n = TEST.nRedraw; bang(); if (TEST.nRedraw === n) return false; paint(); return true; }
+// mutes(): the outlet 3 messages recorded so far
+function mutes() { return TEST.out.filter(function (s) { return s.indexOf("3 ") === 0; }).join("|"); }
+// peeksOf(fn): number of buffer reads made by fn
+function peeksOf(fn) { var n = TEST.nPeek; fn(); return TEST.nPeek - n; }
+// changing(k): new display data for poll k, then poll
+function changing(k) { FX.setSpec({ peak: 30, cut: k % 2 ? 3 : 7 }); bang(); }
+// shown(level): a freshly loaded, painted view with main input `level` dB and steady data, nothing outstanding
+function shown(level) {
+    fresh("dot"); bind(); FX.setMeta({ mainL: level, mainR: level }); FX.setSpec({ peak: 30 });
+    frame();
+    for (var k = 0; k < 200; k++) tick();
+    for (k = 0; k < 31 && !tick(); k++) {}    // stop right after a probe redraw was painted
+    TEST.out = [];
+}
+
+// visible, data changing: every poll reads, nothing is muted
+shown(-30);
+var silentPolls = 0;
+for (i = 0; i < 100; i++) if (!peeksOf(function () { changing(i); paint(); })) silentPolls++;
+check(silentPolls === 0 && mutes() === "", "visible: " + silentPolls + " polls without a read, mute: " + mutes());
+
+// hidden, data changing: muted after 8 unanswered polls, then no reads
+shown(-30);
+changing(1);                                   // asks for a redraw that is never painted
+var early = 0;
+for (i = 0; i < 7; i++) if (peeksOf(function () { changing(i); })) early++;
+check(early === 7 && mutes() === "", "hidden: 7 unanswered polls still read (" + early + "), mute: " + mutes());
+check(peeksOf(function () { changing(0); }) === 0 && mutes() === "3 mute 1", "hidden: the 8th unanswered poll mutes and reads nothing: " + mutes());
+var hiddenPeeks = peeksOf(function () { for (var k = 0; k < 300; k++) changing(k); });
+check(hiddenPeeks === 0 && mutes() === "3 mute 1", "hidden: " + hiddenPeeks + " reads, mute: " + mutes());
+
+// visible, unchanged data: only the probe redraw, once per 30 polls
+shown(-30);
+var asks = [];
+for (i = 1; i <= 300; i++) if (tick()) asks.push(i);
+check(asks.join() === "30,60,90,120,150,180,210,240,270,300", "unchanged data: probe redraws at polls " + asks.join());
+check(mutes() === "", "unchanged data, visible: mute " + mutes());
+
+// unchanged data, hidden: the probe redraw goes unanswered; it is repeated while hidden
+shown(-30);
+for (i = 1; i <= 37; i++) bang();
+check(mutes() === "", "silent and hidden: not before poll 38: " + mutes());
+bang();
+check(mutes() === "3 mute 1", "silent and hidden: muted at poll 38: " + mutes());
+var probes = TEST.nRedraw;
+for (i = 0; i < 300; i++) bang();
+check(TEST.nRedraw - probes === 10 && mutes() === "3 mute 1", "hidden: " + (TEST.nRedraw - probes) + " probe redraws in 300 polls");
+
+// shown again: Max paints at once, the next poll unmutes, reads and draws the new data
+shown(-30);
+onidle(lx(670), 60); frame();
+check(/dB  cut 0\.0 dB/.test(texts().join("|")), "before hiding: " + texts().join("|"));
+for (i = 0; i < 60; i++) bang();
+for (var b = 27; b <= 31; b++) TEST.store.d.d[1][b] = 5;
+check(peeksOf(function () { bang(); }) === 0, "hidden: new data is not read");
+TEST.out = []; paint();
+check(peeksOf(paint) === 0 && mutes() === "", "paint() sends nothing and reads nothing: " + mutes());
+var asksBefore = TEST.nRedraw, resumed = peeksOf(bang);
+check(mutes() === "3 mute 0" && resumed > 0 && TEST.nRedraw === asksBefore + 1, "resume: mute " + mutes() + ", reads " + resumed + ", redraws " + (TEST.nRedraw - asksBefore));
+mgraphics.cmds = []; paint();
+check(/dB  cut 5\.0 dB/.test(texts().join("|")), "resume: new data drawn: " + texts().join("|"));
+onidleout(); paint();
+for (i = 0; i < 100; i++) tick();
+check(mutes() === "3 mute 0", "resume: unmuted once: " + mutes());
+
+// long hidden, input level -30 -> -20 dB: the display gain is settled at once, target -12 - (-20) = 8 dB (was 18)
+shown(-30);
+for (i = 0; i < 60; i++) bang();
+FX.setMeta({ mainL: -20, mainR: -20 }); clock += 60000;
+paint(); bang(); mgraphics.cmds = []; paint();
+check(texts().indexOf("Auto +8 dB") >= 0, "resume: gain settled: " + texts().join("|"));
 
 // loader failure
 fresh("none");
