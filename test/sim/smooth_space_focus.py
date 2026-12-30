@@ -2,7 +2,7 @@
 
 Why: show a producer what Focus 100 % against 0 % ducks, using the same Python model as the studies (smooth_real).
 Run (from smoothSpace/): conda run -n m4l-dev python test/sim/smooth_space_focus.py
-Reads "smotheSpace_test Project/Samples/test_material/" (read only), writes test/sim/out/space_focus/
+Reads "smoothSpace_test Project/Samples/test_material/" (read only), writes test/sim/out/space_focus/
 (index.html, *.mp4 = AAC audio via afconvert, the source WAVs in wav/) and prints the numbers used on the page.
 """
 import subprocess
@@ -19,7 +19,7 @@ FS = 48000.0
 END = int(16 * FS)
 DF = FS / bc.N
 ROOT = Path(__file__).resolve().parents[2]
-MAT = ROOT.parent / 'smotheSpace_test Project' / 'Samples' / 'test_material'
+MAT = ROOT.parent / 'smoothSpace_test Project' / 'Samples' / 'test_material'
 OUT = Path(__file__).parent / 'out' / 'space_focus'
 MAX_CUT = 12.0
 FMIN, FMAX = 40.0, 10000.0
