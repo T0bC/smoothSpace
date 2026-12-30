@@ -11,8 +11,7 @@
         (many instances).
  AUTO GAIN  off = one display offset in dB used by all drawing. Auto mode: target clamp(-12 - peak, 0, 40), peak
         follower 1.5 s, offset smoothing 0.8 s; while the input is below -90 dB or its peak is
-        not finite, the offset holds. setOffset(db)
-        replaces the automatic value by a fixed one (null = automatic again).
+        not finite, the offset holds.
 */
 
 "use strict";
@@ -24,7 +23,7 @@ var SC_MIN = 1e-4;          // sidechain peak above this (-80 dB) = signal prese
 
 // create(): a new reader with zeroed arrays
 function create() {
-    var peakDb = 0, haveGain = false, drawnOff = null, manual = null;
+    var peakDb = 0, haveGain = false, drawnOff = null;
     var r = {
         valid: false, off: 0, sidechain: false,
         S: new Float64Array(BINS), sm: new Float64Array(BINS), sp: new Float64Array(BINS), duck: new Float64Array(BINS)
@@ -33,7 +32,6 @@ function create() {
 
     // updateGain(peak, dt): advance the automatic display offset
     function updateGain(peak, dt) {
-        if (manual !== null) { r.off = manual; return; }
         if (!(peak > 0) || !isFinite(peak)) return;
         var db = 20 * Math.log(peak) / Math.LN10;
         if (db < GATE_DB) return;
@@ -74,15 +72,6 @@ function create() {
         }
         return changed;
     };
-
-    // setOffset(db): fixed display offset in dB, null = automatic
-    r.setOffset = function (db) {
-        manual = db;
-        if (db !== null) r.off = db;
-        else haveGain = false;
-        drawnOff = null;
-    };
-    r.isAuto = function () { return manual === null; };
 
     return r;
 }
