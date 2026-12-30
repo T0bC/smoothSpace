@@ -1,6 +1,6 @@
 // fft_grid.genexpr  --  gen~ part: reference and Space envelope on the 1/12 octave grid, one grid point per sample
 //
-// WHAT   Starts at bin 1026 (all levels of the frame are known) and runs in the upper half of the spectrum:
+// WHAT   Starts at bin nBins + 1 = 1026 (all levels of the frame are known) and runs in the upper half of the spectrum:
 //        job 0 / 1  Gaussian kernel (sigma = Spread / 2 oct) and row sums over the radius where it is at least
 //                   1e-6 (the radius the means use), after a Spread change
 //        job 2      peak envelopes: main = largest level within +-max(1/6 oct, 60 Hz); sidechain (weighted levels, only
@@ -11,7 +11,7 @@
 //        job 5      reference = mean + Focus x (soft top - mean) - 1 dB
 // HOW IT IS USED  included by gen/fft_engine.genexpr after gen/lib/fft_bin.genexpr; results are used in the next frame.
 
-if (bin == 1026) {
+if (bin == nBins + 1) {
     gridJob = 2;
     if (spreadOct != spreadBuilt) {
         gridJob = 0;
@@ -22,7 +22,7 @@ if (bin == 1026) {
     envMax = -120;
     envTop = -120;
     envWidthOct = scOn ? spaceWidthOct : 0; // no sidechain envelope while Space is off
-} else if (bin > 1026 && gridJob < 6) {
+} else if (bin > nBins + 1 && gridJob < GRID_IDLE) {
     i = gridIdx;
     if (gridJob == 0) {
         dOct = i / 12 / (max(spreadOct, 0.001) * 0.5);
@@ -41,7 +41,7 @@ if (bin == 1026) {
         poke(kRow, acc, i);
     } else if (gridJob == 2) {
         gridHz = 20 * pow(2, i / 12);
-        binHz = fsHz / 2048;
+        binHz = fsHz / frameSize;
         halfW = max(gridHz * (pow(2, 1 / 6) - 1), 60);
         lo = clamp(ceil((gridHz - halfW) / binHz), 0, nBins - 1);
         hi = clamp(floor((gridHz + halfW) / binHz), lo, nBins - 1);
@@ -104,7 +104,7 @@ if (bin == 1026) {
     if (gridIdx >= nG) {
         gridIdx = 0;
         gridJob = gridJob + 1;
-        if (gridJob >= 6) {
+        if (gridJob >= GRID_IDLE) {
             ready = 1;
         }
     }
