@@ -2,7 +2,9 @@
 // What: loads main_view.js, checks the module loader, binds fake meta / display / view buffers, feeds parameter echoes and checks
 //       the recorded drawing: layers present / absent (Delta, sidechain), handle and range positions
 //       (hand-computed from the axes), chip / readout texts, repaint only on change, theme tokens, info icon,
-//       system clock set back, hidden view (no paint: no buffer reads, display FFT muted; probe redraw; resume).
+//       system clock set back, hidden view (no paint: no buffer reads, display FFT muted; probe redraw; resume),
+//       frequencies at the sample rate of the meta buffer (44.1 / 96 kHz, change while running, rate 0), width change
+//       while running, pointer outside the view.
 // Why:  quick check that the entry file draws what the display rules say, without the golden regression. The number of
 //       loaded modules asserted here is the "loader_modules" value in project.json.
 // Run:  jsc test/main_view_smoke_test.js -- <project root>   (tools/run_tests.py does this). Prints "MAIN VIEW TEST OK".
@@ -316,6 +318,96 @@ for (i = 0; i < 60; i++) bang();
 FX.setMeta({ mainL: -20, mainR: -20 }); clock += 60000;
 paint(); bang(); mgraphics.cmds = []; paint();
 check(texts().indexOf("Auto +8 dB") >= 0, "resume: gain settled: " + texts().join("|"));
+
+// ---------------- sample rate (meta frame 4) and width
+// run(): enough frames for the columns to settle
+function run() { for (var i = 0; i < 100; i++) frame(); }
+// path(end): the points of the last path before command number `end`
+function path(end) {
+    var pts = [];
+    for (var i = end - 1; i >= 0; i--) {
+        var c = mgraphics.cmds[i].split(" ");
+        if (c[0] === "move_to" || c[0] === "line_to") pts.push([Number(c[1]), Number(c[2])]);
+        else if (c[0] !== "close_path" || pts.length) break;
+    }
+    return pts.reverse();
+}
+// outline(): the input outline, the path under the hue gradient
+function outline() { return path(mgraphics.cmds.indexOf(hueLine()[0])); }
+// reference(): the white reference line
+function reference() { return path(mgraphics.cmds.indexOf("set_source_rgba 1 1 1 0.4")); }
+// highest(pts): x of the highest point (smallest y)
+function highest(pts) { var b = [NaN, Infinity]; pts.forEach(function (p) { if (p[1] < b[1]) b = p; }); return b[0]; }
+// areaPeak(violet): x of the deepest column of the Space area (violet) or the Smooth area (hues)
+function areaPeak(violet) {
+    var best = NaN, depth = 0;
+    mgraphics.cmds.forEach(function (c, i) {
+        if (mgraphics.cmds[i + 1] !== "fill" || c.indexOf("set_source ") !== 0 || (c.indexOf(",0.72549,0.635294,0.901961,") >= 0) !== violet) return;
+        var p = path(i), n = p.length / 2;          // top left to right, then bottom right to left
+        for (var k = 0; k < n; k++) { var d = p[p.length - 1 - k][1] - p[k][1]; if (d > depth) { depth = d; best = p[k][0]; } }
+    });
+    return best;
+}
+var bandF = function (i) { return 20 * Math.pow(1000, (i + 0.5) / 60); };     // centre of fixture band i
+// feed(sr, band): engine data at rate sr: resonance with Smooth cut at `band`, main input at -30 dB
+function feed(sr, band) {
+    FX.setMeta({ mainL: -30, mainR: -30, sr: sr });
+    FX.setSpec({ peak: band, cut: 7, sr: sr });
+}
+// feedSpace(sr, band): Space cut at `band` with a reference bell there
+function feedSpace(sr, band) {
+    FX.setMeta({ mainL: -30, mainR: -30, scL: -20, sr: sr });
+    FX.setSpec({ space: band, sr: sr });
+    for (var k = 1; k < 1025; k++) { var o = Math.log(k * sr / 2048 / bandF(band)) / Math.LN2 / 0.15; TEST.store.d.d[0][k] += 8 * Math.exp(-0.5 * o * o); }
+}
+// near(x, band, w, msg): x is within 2.5 px of the band centre at width w
+function near(x, band, w, msg) {
+    var want = 8 + Math.log(bandF(band) / 20) / Math.log(1000) * (w - 16);
+    check(Math.abs(x - want) <= 2.5, msg + ": x " + x + " != " + want);
+}
+// shows(band, w, msg): resonance and Smooth cut are drawn at `band`
+function shows(band, w, msg) {
+    run();
+    near(highest(outline().filter(function (p) { return Math.abs(p[0] - lx(bandF(band)) * w / 360) < 40; })), band, w, msg + ": resonance");
+    near(areaPeak(false), band, w, msg + ": Smooth cut");
+}
+// showsSpace(band, w, msg): Space cut and reference bell are drawn at `band`
+function showsSpace(band, w, msg) {
+    run();
+    near(areaPeak(true), band, w, msg + ": Space cut");
+    near(highest(reference().filter(function (p) { return Math.abs(p[0] - lx(bandF(band)) * w / 360) < 30; })), band, w, msg + ": reference line");
+}
+[44100, 96000].forEach(function (sr) {
+    fresh("dot"); bind(); feed(sr, 40); shows(40, 360, sr + " Hz");
+    feedSpace(sr, 40); showsSpace(40, 360, sr + " Hz");
+});
+// change while running, same width
+fresh("dot"); bind(); feed(48000, 40); shows(40, 360, "48 kHz");
+feed(96000, 40); shows(40, 360, "48 -> 96 kHz");
+feedSpace(96000, 35); showsSpace(35, 360, "96 kHz, Space");
+feedSpace(44100, 35); showsSpace(35, 360, "96 -> 44.1 kHz, Space");
+feed(96000, 40); shows(40, 360, "44.1 -> 96 kHz");
+// rate 0 = the engine has not written it: the last valid rate stays
+feed(96000, 30); TEST.store.m.d[0][4] = 0; shows(30, 360, "rate 0 after 96 kHz");
+// width change while running
+mgraphics.size = [540, 125]; shows(30, 540, "width 540");
+feedSpace(96000, 35); TEST.store.m.d[0][4] = 0; showsSpace(35, 540, "width 540, Space");
+mgraphics.size = [360, 125]; showsSpace(35, 360, "width back to 360");
+// rate 0 from the start: the default 48 kHz
+fresh("dot"); bind(); feed(48000, 40); TEST.store.m.d[0][4] = 0; shows(40, 360, "rate 0 from the start");
+
+// pointer dragged and hovering outside the view: the readout shows the cut of the edge column, paint() does not throw
+fresh("dot"); bind(); FX.setMeta({ mainL: -30, mainR: -30 }); FX.setSpec({}); TEST.store.d.d[1].fill(5); run();
+[[-40, 60], [400, 60], [100000, 60], [-100000, -50], [180, 500], [-1, -1], [360, 125]].forEach(function (p) {
+    [["onidle", onidle], ["ondrag", function (x, y) { ondrag(x, y, 1); }], ["release", function (x, y) { ondrag(x, y, 0); }]].forEach(function (h) {
+        var msg = h[0] + " at " + p.join(",");
+        try {
+            h[1](p[0], p[1]); frame();
+            check(texts().some(function (s) { return /cut 5\.0 dB$/.test(s); }), msg + ": readout: " + texts().join("|"));
+        } catch (e) { check(false, msg + " threw " + e); }
+    });
+});
+onidleout();
 
 // loader failure
 fresh("none");

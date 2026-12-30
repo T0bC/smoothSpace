@@ -2,6 +2,7 @@
 // What: the four display channels (reference, Smooth cut, Space cut, ducking; 1025 bins) are copied unchanged, the change flag
 //       reports only visible differences, the auto display gain follows clamp(-12 - peak, 0, 40) with 1.5 s / 0.8 s
 //       one-poles, the sidechain flag follows its peaks. A NaN or Inf input peak holds the gain.
+//       A signal on the right channel only (main or sidechain) counts like the same signal on the left.
 // Why:  the drawn cut must be the applied cut, and the view may repaint only when something changed.
 // Run:  jsc test/spectrum_reader_test.js -- <project root>. Prints "SPECTRUM READER TEST OK".
 var ROOT = String(arguments[0] || ".").replace(/\/?$/, "/");
@@ -52,6 +53,17 @@ g.setOffset(6); ok(g.update(disp(), meta(-40), 0.5) === true && g.off === 6 && !
 // the sidechain counts whenever it has signal
 var c = R.create(); c.update(disp(), meta(-20, -20), 0); ok(c.sidechain === true, "sidechain signal");
 ok(c.update(disp(), meta(-20), 0) === true && c.sidechain === false, "no SC signal");
+// one side only: frames 0 / 1 = main left / right, 2 / 3 = sidechain left / right
+[0, 1].forEach(function (side) {
+    var name = side ? "right" : "left", peaks = [0, 0, 0, 0, 48000];
+    peaks[side] = Math.pow(10, -30 / 20);
+    var s = R.create(); s.update(disp(), peaks, 0);
+    eq(s.off, 18, "main " + name + " only: gain from its peak", 1e-6); ok(s.sidechain === false, "main " + name + " only: no sidechain");
+    peaks = [0, 0, 0, 0, 48000]; peaks[2 + side] = 0.1;
+    s = R.create(); s.update(disp(), peaks, 0);
+    ok(s.sidechain === true, "sidechain " + name + " only: detected"); ok(s.off === 0, "sidechain " + name + " only: no main gain: " + s.off);
+    ok(s.update(disp(), [0, 0, 0, 0, 48000], 0.033) === true && s.sidechain === false, "sidechain " + name + " gone: redraw");
+});
 // short / missing buffers
 var e = R.create();
 ok(e.update([], meta(-20), 0) === false && e.update(null, meta(-20), 0) === false && e.update([[1], [1], [1], [1]], meta(-20), 0) === false && e.update(disp().slice(0, 3), meta(-20), 0) === false && !e.valid, "no data: nothing");

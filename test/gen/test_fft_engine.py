@@ -755,3 +755,219 @@ def test_the_grid_width_is_zero_while_space_is_off(space, width):
     e = Engine(spaceAmt=space, spaceWidthOct=0.1)
     e.frame(L, L, L)
     assert e.g.history("gridW") == width
+
+
+# ---- changes while the engine runs, limits and thresholds
+
+def tone_frame(sr=FS):
+    """One spectrum holding a sine on bin 43 over a faint noise floor."""
+    return spectra(tones(N, (43 * sr / N, 0.3), floor=1e-3, sr=sr))[0][-1]
+
+
+def coef_left(ms, sr=FS):
+    """Share of the distance to the target left after one hop with time constant ms."""
+    return np.exp(-512 / (sr * ms * 0.001))
+
+
+@pytest.mark.parametrize("name,ch", [("attackMs", 1), ("releaseMs", 1), ("spaceAttackMs", 2), ("spaceReleaseMs", 2)])
+def test_one_time_constant_changed_alone_applies_while_running(name, ch):
+    """After only this time Param changes, the cut moves by the new one-pole factor per hop."""
+    space, attack = name.startswith("space"), "ttack" in name
+    L = tone_frame()
+    quiet = 0 * L
+    fast = dict(attackMs=0.5, spaceAttackMs=0.5, releaseMs=10, spaceReleaseMs=10)
+    on = dict(smoothAmt=0, spaceAmt=1) if space else dict(smoothAmt=1, spaceAmt=0)
+    ref = Engine(**on, **fast)
+    for _ in range(4):
+        full = ref.frame(L, L, L)[2][ch][43]
+    assert full > 2.0
+    e = Engine(**{**on, **fast, name: 0.5 if not attack else 300})
+    sc = L if space else quiet
+    if not attack:                                        # reach the full cut, then take the cause away
+        for _ in range(4):
+            e.frame(L, L, sc)
+        e.set(**{name: 4000})
+        if space:
+            sc = quiet
+        else:
+            e.set(smoothAmt=0)
+    target = full if attack else 0.0
+    for _ in range(3):
+        prev = e.frame(L, L, sc)[2][ch][43]
+    e.set(**{name: 40})
+    for _ in range(3):
+        got = e.frame(L, L, sc)[2][ch][43]
+        assert got == pytest.approx(target + (prev - target) * coef_left(40), abs=1e-6)
+        assert abs(got - target) > 0.01
+        prev = got
+
+
+def test_time_constants_follow_a_sample_rate_change_while_running():
+    """A new rate in the meta buffer changes the per-hop factors of Smooth and Space."""
+    L = tone_frame()
+    e = Engine(smoothAmt=1, spaceAmt=0.25, maxCutDb=24, attackMs=0.5, spaceAttackMs=0.5, releaseMs=2000,
+               spaceReleaseMs=1000)
+    for _ in range(4):
+        e.frame(L, L, L)
+    e.set(smoothAmt=0)
+    for _ in range(3):
+        d = e.frame(L, L, 0 * L)[2]
+    e.g.data("metaBuf")[4] = 96000.0
+    for _ in range(3):
+        prev, d = d, e.frame(L, L, 0 * L)[2]
+        assert d[1][43] == pytest.approx(prev[1][43] * coef_left(2000, 96000), abs=1e-6)
+        assert d[2][43] == pytest.approx(prev[2][43] * coef_left(1000, 96000), abs=1e-6)
+        assert d[1][43] > 1.0 and d[2][43] > 1.0
+
+
+def test_reference_after_a_spread_change_is_that_of_a_fresh_engine():
+    """Nothing of the wider kernel is left when Spread becomes smaller."""
+    L = spectra(tones(N, (1000.0, 0.5), floor=1e-5))[0][-1]
+    old, fresh = Engine(spreadOct=3), Engine(spreadOct=0.25)
+    steady(old, L, L, 3)
+    old.set(spreadOct=0.25)
+    assert np.allclose(steady(old, L, L, 3)[0], steady(fresh, L, L, 3)[0], rtol=0, atol=1e-10)
+
+
+def test_reference_of_a_quiet_frame_does_not_depend_on_a_loud_one_before():
+    """100 dB level drop: the reference is that of an engine which never saw the loud part."""
+    loud = spectra(tones(N, (1000.0, 0.5), floor=1e-2))[0][-1]
+    quiet = loud * 1e-5
+    old, fresh = Engine(), Engine()
+    before = steady(old, loud, loud, 3)[0]
+    got, want = steady(old, quiet, quiet, 3)[0], steady(fresh, quiet, quiet, 3)[0]
+    assert np.abs(before - got).max() > 80.0
+    assert np.allclose(got, want, rtol=0, atol=1e-6)
+
+
+def six_nodes(on):
+    """Six nodes whose Freq, Amount and Width all differ; neighbours differ in Type."""
+    rows = zip(on, (0, 1, 2, 0, 1, 2), (90.0, 250.0, 700.0, 2000.0, 5000.0, 12000.0),
+               (0.11, 0.23, -0.35, 0.47, -0.19, 0.29), (0.4, 0.7, 1.1, 1.6, 2.3, 3.1))
+    return {f"n{i}{key}": v for i, row in enumerate(rows, 1) for key, v in zip(("On", "Type", "Freq", "Amt", "Width"), row)}
+
+
+def formula_weights(p, sr=FS):
+    """Weight per bin from the node Params by the study model's node formula."""
+    nodes = [sd.Node(bool(p[f"n{i}On"]), ("low", "bell", "high")[int(p[f"n{i}Type"])], p[f"n{i}Freq"], p[f"n{i}Amt"],
+                     p[f"n{i}Width"]) for i in range(1, 7)]
+    return sd.node_weights(nodes, np.maximum(np.arange(BINS) * sr / N, 1e-3))
+
+
+def weights_after_a_frame(e):
+    """Run one silent frame and copy the node weight table."""
+    z = np.zeros(N, complex)
+    e.frame(z, z, z)
+    return np.array(e.g.data("wnode"))
+
+
+@pytest.mark.parametrize("on", [(1, 1, 1, 1, 1, 1), (1, 0, 1, 0, 1, 0)], ids=["all_on", "every_other"])
+def test_each_of_the_thirty_node_values_reaches_its_own_node(on):
+    """Six distinct nodes give the weight table of the formula, with all on and with every other one off."""
+    p = six_nodes(on)
+    want = formula_weights(p)
+    assert want.min() > 0.0 and want.max() < 2.0          # no clamp hides a value
+    assert np.max(np.abs(weights_after_a_frame(Engine(**p)) - want)) < 1e-12
+
+
+def test_every_node_param_changed_alone_rebuilds_the_weights():
+    """Each of the 30 node Params, changed by itself while running, shows in the next table."""
+    p = six_nodes((1,) * 6)
+    e = Engine(**p)
+    old = weights_after_a_frame(e)
+    new = dict(On=lambda v: 0, Type=lambda v: (v + 1) % 3, Freq=lambda v: v * 1.3, Amt=lambda v: v + 0.1,
+               Width=lambda v: v * 1.2)
+    for i in range(1, 7):
+        for key in ("Type", "Freq", "Amt", "Width", "On"):
+            name = f"n{i}{key}"
+            p[name] = new[key](p[name])
+            e.set(**{name: p[name]})
+            got, want = weights_after_a_frame(e), formula_weights(p)
+            assert np.abs(want - old).max() > 1e-3, name
+            assert np.max(np.abs(got - want)) < 1e-12, name
+            old = want
+
+
+def test_tables_are_built_only_after_a_change():
+    """A value written into a table by hand survives frames without a change and is replaced after one."""
+    e = Engine()
+    weights_after_a_frame(e)
+    names = ("wnode", "gridPos", "scTilt")
+    built = [e.g.data(n)[300] for n in names]
+    for change in (lambda: e.set(n1Amt=0.0, n3Freq=900.0), lambda: e.g.data("metaBuf").__setitem__(4, 48001.0)):
+        for n in names:
+            e.g.data(n)[300] = 7.25
+        weights_after_a_frame(e)
+        weights_after_a_frame(e)
+        assert [e.g.data(n)[300] for n in names] == [7.25] * 3
+        change()
+        weights_after_a_frame(e)
+        assert [e.g.data(n)[300] for n in names] == pytest.approx(built, abs=1e-3)
+
+
+@pytest.mark.parametrize("sign,limit,before,after", [(1, "maxCutDb", 24.0, 2.0), (-1, "maxBoostDb", 12.0, 1.0)])
+def test_a_lowered_limit_holds_in_the_next_frame(sign, limit, before, after):
+    """A held cut or boost above the new limit is applied and displayed at the limit at once."""
+    L = tone_frame()
+    e = Engine(smoothAmt=sign, attackMs=0.5, releaseMs=5000, **{limit: before})
+    d = steady(e, L, L, 4)
+    assert sign * d[1][43] > after + 1.0
+    e.set(**{limit: after})
+    outL, _, d = e.frame(L, L, 0 * L)
+    assert np.max(sign * d[1]) == pytest.approx(after) and sign * d[1][43] == pytest.approx(after)
+    assert np.all(d[2] == 0.0)
+    assert abs(outL[43] / L[43]) == pytest.approx(10 ** (-sign * after / 20))
+
+
+@pytest.mark.parametrize("sign,limit,low,high", [(1, "maxCutDb", 2.0, 24.0), (-1, "maxBoostDb", 1.0, 12.0)])
+def test_the_smooth_state_does_not_run_past_the_limit(sign, limit, low, high):
+    """After the limit is raised the cut attacks from the old limit, not from an unlimited hidden value."""
+    L = tone_frame()
+    full = sign * steady(Engine(smoothAmt=sign, attackMs=0.5, **{limit: high}), L, L, 4)[1][43]
+    e = Engine(smoothAmt=sign, attackMs=0.5, **{limit: low})
+    steady(e, L, L, 4)
+    e.set(attackMs=500, **{limit: high})
+    got = sign * e.frame(L, L, 0 * L)[2][1][43]
+    assert full > low + 1.0
+    assert got == pytest.approx(low + (full - low) * (1 - coef_left(500)), abs=1e-6)
+
+
+def flat_frame(db):
+    """Every bin at the same detail level, dB re a full-scale sine."""
+    return np.full(N, np.sqrt(163840.0 * 10 ** (db / 10)), complex)
+
+
+@pytest.mark.parametrize("db,cut", [(-109.9, sd.knee(1.0, 1.5)), (-110.1, 0.0)])
+def test_nothing_is_cut_under_minus_110_db(db, cut):
+    """A flat spectrum lies 1 dB over its reference; just under -110 dB the knee is not applied."""
+    L = flat_frame(db)
+    d = steady(Engine(smoothAmt=1, attackMs=0.5, **NO_NODES), L, L, 4)
+    assert np.allclose(d[0][1:854], db - 1.0, atol=1e-6)
+    assert np.allclose(d[1][1:854], cut, atol=1e-6)
+
+
+@pytest.mark.parametrize("lo,hi", [(40, 48), (48, 40)])
+def test_bins_exactly_on_the_range_lines_are_processed(lo, hi):
+    """Range lines on bin frequencies include those bins and no neighbour, in either order."""
+    L = flat_frame(-20)
+    d = steady(Engine(smoothAmt=1, rangeLoHz=lo * DF, rangeHiHz=hi * DF, **NO_NODES), L, L, 3)
+    assert np.flatnonzero(d[1]).tolist() == list(range(40, 49))
+
+
+def test_a_sample_rate_of_zero_counts_as_48000():
+    """An unwritten meta buffer behaves like one holding 48000."""
+    L = tone_frame()
+    unset, ref = Engine(smoothAmt=1, spaceAmt=1), Engine(48000, smoothAmt=1, spaceAmt=1)
+    unset.g.data("metaBuf")[4] = 0.0
+    got, want = steady(unset, L, L, 3), steady(ref, L, L, 3)
+    for _ in range(3):
+        a, b = unset.frame(L, L, L), ref.frame(L, L, L)
+        assert np.array_equal(a[0], b[0]) and np.array_equal(a[2], b[2])
+    assert np.array_equal(got, want) and b[2][1][43] > 1.0 and b[2][2][43] > 1.0
+
+
+def test_space_stays_a_threshold_when_full_is_set_beyond_none():
+    """With spaceHiDb above spaceLoDb the two thresholds meet 0.1 dB apart: full above, nothing below."""
+    levels = [(k, -6 - d - 3 * np.log2(k / 100)) for k, d in ((100, 0), (200, 6), (300, 18))]
+    got = steady_space(lambda n: on_bins(n, *levels), 0.0, spaceLoDb=12, spaceHiDb=24)
+    assert got[100] == pytest.approx(12.0) and got[200] == pytest.approx(12.0) and got[300] == 0.0

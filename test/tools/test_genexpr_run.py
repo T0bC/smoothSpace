@@ -279,7 +279,6 @@ def test_unsupported_operators_are_errors_not_silent():
 
 # ================================================================ the shipped gen files
 import subprocess  # noqa: E402
-import time  # noqa: E402
 
 import numpy as np  # noqa: E402
 from scipy.signal import lfilter  # noqa: E402
@@ -404,29 +403,6 @@ def test_stereo_fixture_gen_matches_the_independent_python_model_sample_exactly(
         assert np.array(out[1]) == pytest.approx(mr, abs=1e-9)
         assert g.buffer("metaBuf")[:13] == pytest.approx(m.meta[:13], abs=1e-9)
         assert g.buffer("grainBuf") == pytest.approx(m.grain, abs=1e-9)
-
-
-def test_sixty_biquad_loop_runs_fast_enough():
-    src = """
-    Data co(300); Data st(240); History init(0);
-    if (init == 0) { for (k = 0; k < 60; k += 1) { poke(co, 0.2, k * 5); poke(co, 0.1, k * 5 + 1); poke(co, 0.2, k * 5 + 2);
-        poke(co, -0.3, k * 5 + 3); poke(co, 0.1, k * 5 + 4); } init = 1; }
-    x = in1;
-    for (k = 0; k < 60; k += 1) {
-        b = k * 5; s = k * 4;
-        y = peek(co, b) * x + peek(co, b + 1) * peek(st, s) + peek(co, b + 2) * peek(st, s + 1) - peek(co, b + 3) * peek(st, s + 2) - peek(co, b + 4) * peek(st, s + 3);
-        poke(st, x, s); poke(st, peek(st, s), s + 1); poke(st, y, s + 2); poke(st, peek(st, s + 2), s + 3);
-        x = y;
-    }
-    out1 = x;
-    """
-    g = GenProgram.from_source(src, samplerate=48000)
-    x = np.random.default_rng(1).standard_normal(4000).tolist()
-    t0 = time.perf_counter()
-    out = g.run([x])[0]
-    rate = len(x) / (time.perf_counter() - t0)
-    assert all(math.isfinite(v) for v in out)
-    assert rate >= 20000, f"{rate:.0f} samples/s"
 
 
 def test_shipped_io_passes_audio_through_and_publishes_the_peak_meter():

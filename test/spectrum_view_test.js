@@ -1,7 +1,8 @@
 // spectrum_view_test.js - js/view/spectrum_view.js (column spectrum, cut areas, output / Delta outline, sidechain)
 // What: view choice, output and Delta level formulas against hand-computed dB values, column geometry (lower edge of a
 //       cut and upper edge of a boost = output level, sidechain hanging from the top within 45 % of the height), the ducking
-//       curve of the Space reduction (own dB scale, gaps between peaks, draw order), layers present / absent per view and the width of a narrow per-bin notch.
+//       curve of the Space reduction (own dB scale, gaps between peaks, draw order), layers present / absent per view and the width of a narrow per-bin notch,
+//       cut and reference positions at 44.1 / 48 / 96 kHz (also after a change of rate), the cut readout beside the view.
 // Why:  the areas between the input outline and their far edge must show exactly what the audio path removes or adds.
 // Run:  jsc test/spectrum_view_test.js -- <project root>. Prints "SPECTRUM VIEW TEST OK".
 var ROOT = String(arguments[0] || ".").replace(/\/?$/, "/");
@@ -191,6 +192,43 @@ for (var j = dLine - 1; j > dFill + 1; j--) {
 var lo = layout.xOfHz(29 * SR / 2048, W), hi = layout.xOfHz(91 * SR / 2048, W);
 ok(pts.length > 20 && pts.every(function (p) { return p[1] > 62.5 + 0.1 && p[0] > lo && p[0] < hi; }),
     "duck outline only where reduced: " + pts.length + " points, x " + lo + ".." + hi);
+
+// bell(sr, hz, height): per-bin table (bin k = k x sr / 2048) with a bell about a third of an octave wide at hz
+function bell(sr, hz, height) {
+    var t = new Float64Array(1025);
+    for (var k = 1; k < 1025; k++) { var o = Math.log2(k * sr / 2048 / hz) / 0.15; t[k] = height * Math.exp(-0.5 * o * o); }
+    return t;
+}
+// deepest(a, b, x0, x1): column with the largest b - a
+function deepest(a, b) { var p = 8; for (var x = 9; x <= 352; x++) if (b[x] - a[x] > b[p] - a[p]) p = x; return p; }
+// one view through several rates at one width: Smooth cut, Space cut, ducking curve, boost and reference at 3 kHz
+var vr = V.create(layout), flatFft = fftOf(-30, -39), want = layout.xOfHz(3000, W);
+[48000, 44100, 96000, 48000].forEach(function (sr) {
+    // at(x, what): the column is within 1.5 px of 3 kHz
+    function near(x, what) { ok(Math.abs(x - want) <= 1.5, sr + " Hz: " + what + " at column " + x + " != " + want); }
+    var r = reader({}); r.sm = bell(sr, 3000, 6);
+    var l = vr.layers(W, H, r, flatFft, sr, "normal", 0);
+    near(deepest(l.yLine, l.ySmooth), "Smooth cut");
+    eq(vr.cutAt(Math.round(want)), 6, sr + " Hz: cut readout at 3 kHz", 0.3);
+    r = reader({}); r.sp = bell(sr, 3000, 6); r.duck = bell(sr, 3000, 6);
+    l = vr.layers(W, H, r, flatFft, sr, "normal", 0);
+    near(deepest(l.ySmooth, l.yOut), "Space cut");
+    near(deepest(new Float64Array(W), l.yDuck), "ducking curve");
+    r = reader({}); r.sm = bell(sr, 3000, -6);
+    l = vr.layers(W, H, r, flatFft, sr, "normal", 0);
+    near(deepest(l.yBoost, l.yLine), "boost");
+    r = reader({}); var rise = bell(sr, 3000, 12); for (var k = 0; k < 1025; k++) r.S[k] = -40 + rise[k];
+    l = vr.layers(W, H, r, flatFft, sr, "normal", 0);
+    near(deepest(l.yWhite, new Float64Array(W)), "reference line");
+});
+// cut readout beside the view: the value of the first / last column
+var vc = V.create(layout);
+eq(vc.cutAt(-20), 0, "readout before the first layers()");
+var re = reader({});
+for (var k = 0; k < 1025; k++) re.sm[k] = k * SR / 2048 < 1000 ? 4 : 7;
+vc.layers(W, H, re, fftOf(-30, -39), SR, "normal", 0);
+[-1, -0.6, -50, -100000].forEach(function (x) { eq(vc.cutAt(x), 4, "readout left of the view at " + x); });
+[W, W - 0.4, W + 50, 100000].forEach(function (x) { eq(vc.cutAt(x), 7, "readout right of the view at " + x); });
 
 if (fails.length) { print("SPECTRUM VIEW TEST FAILED: " + fails.join("; ")); quit(1); }
 print("SPECTRUM VIEW TEST OK");

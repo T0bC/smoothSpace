@@ -29,7 +29,8 @@
     { "file": "test/about_link_test.js",      "ok": "ABOUT LINK TEST OK" },
     { "file": "test/fft_columns_test.js",     "ok": "FFT COLUMNS TEST OK" },
     { "file": "test/spectrum_view_test.js",   "ok": "SPECTRUM VIEW TEST OK" },
-    { "file": "test/overlay_test.js",         "ok": "OVERLAY TEST OK" }
+    { "file": "test/overlay_test.js",         "ok": "OVERLAY TEST OK" },
+    { "file": "test/update_check_test.js",    "ok": "UPDATE CHECK TEST OK" }
   ],
   "regression": { "script": "test/regression.js", "golden": "test/golden/regression.json",
                   "modes": ["dot", "bare"], "loader_modules": 12 }

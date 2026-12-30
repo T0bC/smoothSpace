@@ -4,6 +4,8 @@
 //       full-scale sine = 0 dB), worked out here from those formulas: tones, two close tones, noise. Per-bin dB tables of
 //       the engine (reference, cuts) onto columns. Time behaviour: one-pole in dB, rise 20 ms, fall 200 ms. A NaN or Inf
 //       bin, or a non-finite column, never stays.
+//       Column tables at other sample rates, after a change of rate, bin count or width, above Nyquist and without
+//       a valid rate or width.
 // Why:  the outline must stand above the reference line exactly where the engine cuts, and narrow cuts stay narrow.
 // Run:  jsc test/fft_columns_test.js -- <project root>. Prints "FFT COLUMNS TEST OK".
 var ROOT = String(arguments[0] || ".").replace(/\/?$/, "/");
@@ -208,4 +210,59 @@ var BAD = 1000, xBad = colOf(BAD * DF);
     same(u.main, want, bad + " column: main recovers"); same(u.sc, want, bad + " column: sc recovers");
     ok(u.update(flat, flat, SR, W, 0.033) === false, bad + " column: no endless repaint");
 });
-if (fails.length) print(fails.slice(0, 25).join("\n")); else print("FFT COLUMNS TEST OK");
+// spikeAt(n, hz, sr): n magnitudes, one full bin at the bin nearest to hz (bin k = k x sr / (2 n))
+function spikeAt(n, hz, sr) { var a = new Array(n).fill(0); a[Math.round(hz * 2 * n / sr)] = n / 2; return a; }
+// isAt(cols, hz, w, msg): the highest column is within one pixel of the x of hz
+function isAt(cols, hz, w, msg) { var p = peakColumn(cols); ok(Math.abs(p - layout.xOfHz(hz, w)) <= 1, msg + ": column " + p + " != " + layout.xOfHz(hz, w)); }
+// tableAt(sr, hz): per-bin dB table of the engine (bin k = k x sr / 2048) with a bell a third of an octave wide at hz
+function tableAt(sr, hz) {
+    var t = new Float64Array(1025);
+    for (var k = 1; k < 1025; k++) { var o = Math.log2(k * sr / 2048 / hz) / 0.15; t[k] = 9 * Math.exp(-0.5 * o * o); }
+    return t;
+}
+// one converter through several rates at one width: spectrum and engine tables follow each
+var sw = F.create(layout), so = new Float64Array(W), s2 = new Float64Array(W), s3 = new Float64Array(W);
+[48000, 44100, 96000, 48000].forEach(function (sr) {
+    var sp = spikeAt(BINS, 3000, sr);
+    sw.update(sp, sp, sr, W, LONG);
+    isAt(sw.main, 3000, W, sr + " Hz: main"); isAt(sw.sc, 3000, W, sr + " Hz: sidechain");
+    var tab = tableAt(sr, 3000);
+    sw.dispToColumns(tab, sr / 2048, so, W, true); isAt(so, 3000, W, sr + " Hz: cut table");
+    sw.dispToColumns(tab, sr / 2048, so, W, false); isAt(so, 3000, W, sr + " Hz: reference table");
+    sw.pairToColumns(tab, new Float64Array(1025), sr / 2048, s2, s3, W); isAt(s2, 3000, W, sr + " Hz: table pair");
+});
+// another bin count, then another width, on the same converter
+var bc = F.create(layout);
+[[4096, 360], [2048, 360], [8192, 360], [8192, 500], [4096, 250]].forEach(function (t) {
+    var sp = spikeAt(t[0], 3000, SR), msg = t[0] + " bins, width " + t[1];
+    bc.update(sp, sp, SR, t[1], LONG);
+    ok(bc.main.length === t[1] && bc.sc.length === t[1], msg + ": one value per column");
+    isAt(bc.main, 3000, t[1], msg + ": main"); isAt(bc.sc, 3000, t[1], msg + ": sidechain");
+    var co = new Float64Array(t[1]); bc.dispToColumns(tableAt(SR, 3000), SR / 2048, co, t[1], true); isAt(co, 3000, t[1], msg + ": cut table");
+});
+// no valid sample rate or width: nothing happens, the last columns stay
+var gu = steady(mags([[171 * DF, 0.5]]), ZERO), was = Array.prototype.slice.call(gu.main), arr = gu.main;
+[[0, W], [-48000, W], [NaN, W], [undefined, W], [SR, 0], [SR, -5], [SR, NaN], [SR, undefined]].forEach(function (t) {
+    ok(gu.update(ZERO, ZERO, t[0], t[1], LONG) === false, "rate " + t[0] + ", width " + t[1] + ": no change reported");
+    ok(gu.main === arr && was.every(function (v, i) { return arr[i] === v; }), "rate " + t[0] + ", width " + t[1] + ": columns kept");
+});
+ok(F.create(layout).update(null, null, SR, W, LONG) === false && F.create(layout).update([], null, SR, W, LONG) === false, "no magnitudes: no change");
+// 32 kHz: the display reaches 20 kHz, the bins end at 16 kHz (engine tables) / just below (spectrum)
+var top = new Array(BINS).fill(0); top[BINS - 1] = BINS / 2;
+var TOPDB = 10 * Math.log10(2048 * 2048 / (1.5 * 2048 * 2048));      // one bin of magnitude N / 4
+[360, 4000].forEach(function (w) {
+    var u = F.create(layout); u.update(top, null, 32000, w, LONG);
+    var first = Math.ceil(layout.xOfHz(16000, w)) + 1, bad = 0, x;
+    for (x = first; x < w; x++) if (!(Math.abs(u.main[x] - TOPDB) <= 1e-6)) bad++;
+    ok(bad === 0, "32 kHz, width " + w + ": columns above Nyquist not at the last bin: " + bad);
+    // engine table: a column with no bin in it shows no cut (strongest), a curve stays at its last value
+    var tab = new Float64Array(1025).fill(6), out = new Float64Array(w);
+    [[true, 0], [false, 6]].forEach(function (t) {
+        u.dispToColumns(tab, 32000 / 2048, out, w, t[0]);
+        var wrong = 0;
+        for (x = first; x < w; x++) if (!(Math.abs(out[x] - t[1]) <= 1e-6)) wrong++;
+        ok(wrong === 0, "32 kHz table, width " + w + ", strongest " + t[0] + ": columns above Nyquist wrong: " + wrong);
+    });
+});
+if (fails.length) { print("FFT COLUMNS TEST FAILED:\n" + fails.slice(0, 25).join("\n")); quit(1); }
+print("FFT COLUMNS TEST OK");
