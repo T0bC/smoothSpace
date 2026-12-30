@@ -6,6 +6,9 @@
         nearest), the info icon, a range line (within 4 px), the gain chip or the empty display, in that order. press /
         drag / dblclick / key return the changes as a list of [name, value] in gen~ units (n<k>Freq, n<k>Amt, n<k>Width,
         n<k>On, rangeLoHz, rangeHiHz, selNode); they never change the parameter object p passed in.
+ RANGE  Where both lines are within reach, the one that can still move wins, else the nearer one; lines at the same
+        place are told apart by the side of the pointer. A drag keeps the lines 1/6 octave apart; lines that are
+        closer or crossed move from where they are and can only get less so.
  WHY    The editing rules are testable without Max; the entry file only forwards events and sends the list on.
  opt    { icon: function(x, y), chip: function(x, y) } tell hit() where the overlays are (both optional).
 */
@@ -14,6 +17,8 @@
 
 var HANDLE_R = 9, LINE_PX = 4;
 var GAP = Math.pow(2, 1 / 6);                 // smallest band between Range Low and Range High
+var HZ_EPS = 0.005;                           // frequency differences below this are float noise
+var SAME_PX = 0.5;                            // range lines closer than this are at the same place
 var TYPE_NAMES = ["low shelf", "bell", "high shelf"];
 // Max key codes (ASCII values of the key object): arrows 28..31, Backspace 8, Delete 127
 var KEYS = { 28: "left", 29: "right", 30: "up", 31: "down", 8: "delete", 127: "delete" };
@@ -55,6 +60,20 @@ function create(layout) {
     // dist(x, y, q): distance of the pointer from point q
     function dist(x, y, q) { return Math.sqrt((x - q.x) * (x - q.x) + (y - q.y) * (y - q.y)); }
 
+    // rangeAt(x, W, p): "lo" / "hi" for the range line under the pointer, or null (see RANGE above)
+    function rangeAt(x, W, p) {
+        var lo = p.rangeLoHz, hi = p.rangeHiHz, xl = layout.rangeX(lo, W), xh = layout.rangeX(hi, W);
+        var dl = Math.abs(x - xl), dh = Math.abs(x - xh);
+        if (Math.min(dl, dh) > LINE_PX) return null;
+        if (Math.max(dl, dh) <= LINE_PX) {
+            var loMoves = lo > layout.F_MIN + HZ_EPS || hi / GAP > layout.F_MIN + HZ_EPS;
+            var hiMoves = hi < layout.F_MAX - HZ_EPS || lo * GAP < layout.F_MAX - HZ_EPS;
+            if (loMoves !== hiMoves) return loMoves ? "lo" : "hi";
+        }
+        if (Math.abs(xl - xh) < SAME_PX) return x > xl ? "hi" : "lo";
+        return dl <= dh ? "lo" : "hi";
+    }
+
     // hit(x, y, W, H, p, sel, opt): the element under the pointer
     function hit(x, y, W, H, p, sel, opt) {
         opt = opt || {};
@@ -68,8 +87,8 @@ function create(layout) {
         }
         if (best) return { kind: "handle", node: best };
         if (opt.icon && opt.icon(x, y)) return { kind: "icon" };
-        var dl = Math.abs(x - layout.rangeX(p.rangeLoHz, W)), dh = Math.abs(x - layout.rangeX(p.rangeHiHz, W));
-        if (Math.min(dl, dh) <= LINE_PX) return { kind: "range", which: dl <= dh ? "lo" : "hi" };
+        var which = rangeAt(x, W, p);
+        if (which) return { kind: "range", which: which };
         if (opt.chip && opt.chip(x, y)) return { kind: "chip" };
         return { kind: "empty" };
     }
@@ -107,7 +126,9 @@ function create(layout) {
         } else {
             var lo = state.which === "lo";
             var v = x === state.x ? state.start : clampHz(layout.hzOfX(x + state.dx, W));
-            if (x !== state.x) v = lo ? Math.max(layout.F_MIN, Math.min(v, p.rangeHiHz / GAP)) : Math.min(layout.F_MAX, Math.max(v, p.rangeLoHz * GAP));
+            // ratchet: the value last sent is allowed too, so lines that start closer than GAP do not jump
+            if (x !== state.x) v = lo ? Math.max(layout.F_MIN, Math.min(v, Math.max(p.rangeHiHz / GAP, state.sent)))
+                                      : Math.min(layout.F_MAX, Math.max(v, Math.min(p.rangeLoHz * GAP, state.sent)));
             if (Math.abs(v - state.sent) > 0.005) { state.sent = v; out.push([lo ? "rangeLoHz" : "rangeHiHz", v]); }
         }
         return out;
