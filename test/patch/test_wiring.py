@@ -94,14 +94,20 @@ def test_selected_node_drives_the_dials():
     assert reaches(box("live.thisdevice"), 0, sel)
 
 
-def test_latency_report_without_readout():
+def test_latency_report_reads_the_signal_vector_without_readout():
     load()
     latency = box("js latency.js")
     assert BOXES[latency]["numoutlets"] == 0 and dests(latency, 0) == []
-    assert into(latency) == ["meta ---meta"]
+    assert sorted(into(latency)) == ["meta ---meta", "prepend vector", "ready"]
     assert reaches(box("loadbang"), 0, latency)
+    state, prepend = box("dspstate~"), box("prepend vector")
+    assert [(s, d) for s, d in LINES if d[0] == prepend] == [((state, 2), (prepend, 0))]  # outlet 2 = signal vector
+    assert reaches(box("live.thisdevice"), 0, state)
+    ready = box("ready")                                       # Live accepts the latency attribute only from here on
+    assert [(s, d) for s, d in LINES if d[0] == ready] == [((box("t b b"), 0), (ready, 0))]
+    assert reaches(box("live.thisdevice"), 0, ready) and not reaches(box("loadbang"), 0, ready)
     assert [b for b in BOXES.values() if b.get("varname") == "latencyText"] == []
-    assert [b for b in BOXES.values() if b.get("text") in ("dspstate~", "prepend samplerate")] == []
+    assert [b for b in BOXES.values() if b.get("text") == "prepend samplerate"] == []
 
 
 def test_sidechain_state_and_selection_reach_ui_dim():
