@@ -98,6 +98,51 @@ check(str(e.dblclick(lx(100), 80, W, H, p, 1, OPT, false)) === "rangeLoHz 20", "
 check(str(e.dblclick(lx(5000), 80, W, H, p, 1, OPT, false)) === "rangeHiHz 20000", "double-click resets High");
 check(str(e.dblclick(lx(20), 80, W, H, params({}), 1, OPT, false)) === "", "reset of a line already there sends nothing");
 
+// ---- range lines at the same place or crossed
+var GAP = Math.pow(2, 1 / 6);
+// grab(over, x, sel): press at column x on a fresh editor; returns { e, p }
+function grab(over, x) { var g = { e: edit.create(layout), p: params(over) }; g.e.press(x, 80, W, H, g.p, 1, OPT, false); return g; }
+// to(g, x): drag to column x, apply the messages to the parameters, return them
+function to(g, x) { var m = g.e.drag(x, 80, W, H, g.p); m.forEach(function (v) { g.p[v[0]] = v[1]; }); return m; }
+function one(m, name, v, msg) { check(m.length === 1 && m[0][0] === name && near(m[0][1], v, 0.02), msg + ": " + str(m)); }
+var at20 = { rangeLoHz: 20, rangeHiHz: 20 };
+[-2, 0, 2].forEach(function (d) {
+    var h20 = edit.create(layout).hit(lx(20) + d, 80, W, H, params(at20), 1, OPT);
+    check(h20.which === "hi", "both at 20 Hz, pointer " + d + " px: High, " + JSON.stringify(h20));
+});
+var g = grab(at20, lx(20));
+one(to(g, lx(21)), "rangeHiHz", 21, "equal at 20 Hz: High moves without a jump");
+check(str(to(g, lx(20.4))) === "", "High cannot go back towards the crossed side");
+one(to(g, lx(100)), "rangeHiHz", 100, "High on up");
+one(to(g, lx(21)), "rangeHiHz", 20 * GAP, "once apart, High stops 1/6 oct over Low");
+one(to(g, lx(20)), "rangeHiHz", 20, "pointer back on the press column: the start value again");
+g = grab({ rangeLoHz: 20000, rangeHiHz: 20000 }, lx(20000) + 2);
+one(to(g, lx(19000) + 2), "rangeLoHz", 19000, "equal at 20 kHz: Low moves without a jump");
+var mid = { rangeLoHz: 1000, rangeHiHz: 1000 };
+g = grab(mid, lx(1000) - 2);
+one(to(g, lx(900) - 2), "rangeLoHz", 900, "equal in the middle, left side: Low");
+g = grab(mid, lx(1000) + 2);
+one(to(g, lx(1100) + 2), "rangeHiHz", 1100, "equal in the middle, right side: High");
+var dflt = { rangeLoHz: 20, rangeHiHz: 22.45 }, between = (lx(20) + lx(22.45)) / 2;
+check(lx(22.45) - lx(20) < 8 && edit.create(layout).hit(between - 1, 80, W, H, params(dflt), 1, OPT).which === "hi",
+    "Low at its limit, High 1/6 oct above: the movable High wins though Low is nearer");
+check(edit.create(layout).hit(lx(22.45) - 0.5, 80, W, H, params({ rangeLoHz: 19990 / GAP, rangeHiHz: 20000 }), 1, OPT).kind === "empty", "far from both lines");
+check(edit.create(layout).hit((lx(17818) + lx(20000)) / 2 + 1, 80, W, H, params({ rangeLoHz: 17818, rangeHiHz: 20000 }), 1, OPT).which === "lo",
+    "High at its limit, Low 1/6 oct below: the movable Low wins though High is nearer");
+var crossed = { rangeLoHz: 8000, rangeHiHz: 200 };
+g = grab(crossed, lx(8000));
+one(to(g, lx(7000)), "rangeLoHz", 7000, "crossed Low moves down from where it is");
+check(str(to(g, lx(7500))) === "", "crossed Low cannot cross further");
+one(to(g, lx(500)), "rangeLoHz", 500, "crossed Low on down");
+one(to(g, lx(100)), "rangeLoHz", 100, "crossed Low past 178 Hz in one gesture");
+g = grab(crossed, lx(8000));
+one(to(g, lx(100)), "rangeLoHz", 100, "crossed Low dragged straight below High");
+g = grab(crossed, lx(200));
+one(to(g, lx(300)), "rangeHiHz", 300, "crossed High moves up from where it is");
+check(str(to(g, lx(250))) === "", "crossed High cannot cross further");
+one(to(g, lx(12000)), "rangeHiHz", 12000, "crossed High on up");
+check(str(edit.create(layout).dblclick(lx(20), 80, W, H, params(at20), 1, OPT, false)) === "rangeHiHz 20000", "both at 20 Hz: double-click resets High");
+
 // ---- empty display
 e = edit.create(layout); p = params({ n1On: 1, n1Freq: 60, n2Type: 2 });
 check(str(e.press(lx(1000), ay(0.4), W, H, p, 1, OPT, false)) === "" && !e.dragging(), "single click on empty: nothing");
