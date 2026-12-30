@@ -1,0 +1,11 @@
+// meta.genexpr  --  gen~ part: frame numbers of metaBuf (---meta), shared by the gen~ that write and read it
+//
+// WHAT   One name per frame: peak levels of the main and sidechain inputs, and the audio sample rate.
+// HOW IT IS USED  included after the declarations by gen/io.genexpr (writes all frames) and gen/fft_engine.genexpr (reads
+//        the sample rate), with the line   // @include gen/lib/meta.genexpr
+
+META_MAIN_L = 0;           // main peak, left
+META_MAIN_R = 1;           // main peak, right
+META_SC_L = 2;             // sidechain peak, left
+META_SC_R = 3;             // sidechain peak, right
+META_SAMPLE_RATE = 4;      // audio sample rate, Hz
