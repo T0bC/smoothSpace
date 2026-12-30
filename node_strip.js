@@ -58,12 +58,11 @@ var hover = null;               // hit() result under the pointer, or null
 var infoText = "";              // Info View text last sent
 
 // Theme tokens asked from live.colors, their role and fallback
-var TOKENS = ["live_control_selection", "live_control_fg", "live_control_fg_zombie",
-    "live_surface_bg", "live_control_bg", "live_contrast_frame"];
-var ROLES = ["accent", "fg", "dim", "bg", "cell", "frame"];
+var TOKENS = ["live_control_selection", "live_control_fg", "live_control_fg_zombie", "live_surface_bg"];
+var ROLES = ["accent", "fg", "dim", "bg"];
 var colors = {
     accent: [1, 0.655, 0.2, 1], fg: [0.878, 0.878, 0.878, 1], dim: [0.541, 0.541, 0.541, 1],
-    bg: [0.173, 0.173, 0.173, 1], cell: [0.141, 0.141, 0.141, 1], frame: [0.102, 0.102, 0.102, 1]
+    bg: [0.173, 0.173, 0.173, 1]
 };
 
 // theme(): ask live.colors for the theme tokens (the replies arrive in anything())
