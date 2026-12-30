@@ -105,7 +105,7 @@ def test_no_analysis_left():
     text = (ROOT / "gen" / "io.genexpr").read_text()
     assert re.findall(r"^Param (\w+)", text, re.M) == ["outGainDb"]
     assert re.findall(r"^Buffer (\w+)", text, re.M) == ["metaBuf"]
-    assert re.findall(r"^// @include (\S+)", text, re.M) == ["gen/lib/clean.genexpr", "gen/lib/out.genexpr"]
+    assert re.findall(r"^// @include (\S+)", text, re.M) == ["gen/lib/clean.genexpr", "gen/lib/meta.genexpr", "gen/lib/out.genexpr"]
     assert "out1 = clean(in5) * outGSm;" in expand_genexpr("gen/io.genexpr")
 
 

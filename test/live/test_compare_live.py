@@ -79,12 +79,26 @@ def resonance_on_noise(n):
     return noise + 0.25 * np.sin(2 * np.pi * 1000.0 * np.arange(n) / FS)
 
 
+def nyquist_part(x, n_fft=2048, hop=512):
+    """What the STFT round trip of x (periodic Hann in and out, sum of squares 1.5) carries in the Nyquist bin."""
+    w = 0.5 - 0.5 * np.cos(2 * np.pi * np.arange(n_fft) / n_fft)
+    alt = (-1.0) ** np.arange(n_fft)
+    xp = np.concatenate([np.zeros(n_fft - hop), x, np.zeros(n_fft)])
+    acc = np.zeros_like(xp)
+    for a in range(0, len(xp) - n_fft + 1, hop):
+        acc[a:a + n_fft] += np.sum(xp[a:a + n_fft] * w * alt) / n_fft * alt * w
+    return acc[n_fft - hop:n_fft - hop + len(x)] / 1.5
+
+
 def test_with_smooth_zero_the_prediction_is_the_input_latency_compensated():
-    """Nothing is cut (the sidechain is silent), so wet is the input sample for sample with no shift and delta is silent."""
+    """Nothing is cut (the sidechain is silent): wet is the input with no shift, less its Nyquist bin (which the engine
+    outputs as zero), and delta is silent."""
     x = resonance_on_noise(6000)
     wet, delta = sp.process(x, FS, smoothAmt=0)
     assert wet.shape == delta.shape == x.shape
-    assert np.abs(wet - x).max() < 1e-12 and np.abs(delta).max() < 1e-12
+    nyq = nyquist_part(x)
+    assert np.abs(nyq).max() > 1e-6
+    assert np.abs(wet - (x - nyq)).max() < 1e-12 and np.abs(delta).max() < 1e-12
 
 
 def test_prediction_matches_the_numpy_study_model():

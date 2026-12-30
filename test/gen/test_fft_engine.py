@@ -36,6 +36,13 @@ def bins_of(hz, sr=FS):
     return int(round(hz * N / sr))
 
 
+def no_nyquist(x):
+    """Spectra (.., N) as the engine passes them at unity gain: the Nyquist bin is output as zero."""
+    y = np.array(x)
+    y[..., N // 2] = 0
+    return y
+
+
 NEUTRAL = dict(smoothAmt=0, spaceAmt=0)
 NO_NODES = dict(n1On=0, n6On=0)          # the two default shelves (the model has no nodes)
 
@@ -43,7 +50,7 @@ NO_NODES = dict(n1On=0, n6On=0)          # the two default shelves (the model ha
 @pytest.mark.parametrize("params", [NEUTRAL, dict(smoothAmt=1, spaceAmt=1, mixAmt=0)])
 def test_neutral_settings_pass_frames_bit_exact(params):
     r = run(resonance(3072), sc=pad(3072), **params)
-    assert np.array_equal(r["outL"], r["inL"]) and np.array_equal(r["outR"], r["inR"])
+    assert np.array_equal(r["outL"], no_nyquist(r["inL"])) and np.array_equal(r["outR"], no_nyquist(r["inR"]))
     assert np.abs(r["inL"]).max() > 1.0
 
 
@@ -245,8 +252,8 @@ def test_delta_outputs_what_is_removed():
     x, s = resonance(4096), tones(4096, (400.0, 0.3))
     a = run(x, sc=s, smoothAmt=1, spaceAmt=1)
     d = run(x, sc=s, smoothAmt=1, spaceAmt=1, deltaOn=1)
-    assert np.allclose(d["outL"], a["inL"] - a["outL"], atol=1e-9)
-    assert np.allclose(d["outR"], a["inR"] - a["outR"], atol=1e-9)
+    assert np.allclose(d["outL"], no_nyquist(a["inL"] - a["outL"]), atol=1e-9)
+    assert np.allclose(d["outR"], no_nyquist(a["inR"] - a["outR"]), atol=1e-9)
     assert np.abs(d["outL"]).max() > 1.0
 
 
@@ -277,7 +284,7 @@ def test_release_ends_in_exact_unity():
     e.set(smoothAmt=0)
     for _ in range(14):
         a, b, d = e.frame(L, R, 0 * L)
-    assert np.all(d[1] == 0.0) and np.array_equal(a, L) and np.array_equal(b, R)
+    assert np.all(d[1] == 0.0) and np.array_equal(a, no_nyquist(L)) and np.array_equal(b, no_nyquist(R))
 
 
 def steady(e, L, R, n=12):
@@ -342,7 +349,7 @@ def test_range_limits_cuts_to_the_bin_frequencies(sr):
     out = (f < 800) | (f > 5000)
     total = r["rs"][-1] + r["rp"][-1]
     assert np.all(total[out] == 0.0) and total[~out].max() > 3.0
-    assert np.array_equal(r["outL"][-1, :BINS][out], r["inL"][-1, :BINS][out])
+    assert np.array_equal(r["outL"][-1, :BINS][out], no_nyquist(r["inL"][-1])[:BINS][out])
 
 
 @pytest.mark.parametrize("sr", [44100, 96000])
@@ -565,7 +572,7 @@ def test_moving_range_low_past_the_loud_sine_fades_the_ducking_in_with_attack():
 def test_a_range_narrower_than_one_bin_ducks_nothing():
     x, s = noise_main(4096), tones(4096, LOUD_LOW, (990.0, 0.5), floor=1e-3)
     r = run(x, sc=s, smoothAmt=0, spaceAmt=1, rangeLoHz=990, rangeHiHz=1000)
-    assert np.array_equal(r["outL"], r["inL"]) and np.array_equal(r["outR"], r["inR"])
+    assert np.array_equal(r["outL"], no_nyquist(r["inL"])) and np.array_equal(r["outR"], no_nyquist(r["inR"]))
     assert all(np.all(np.isfinite(r[key])) for key in ("rp", "rd", "S"))
     e = Engine(smoothAmt=0, spaceAmt=1, rangeLoHz=990, rangeHiHz=1000)
     L, Sc = spectra(x)[0][4], spectra(s)[0][4]
@@ -992,3 +999,49 @@ def test_space_stays_a_threshold_when_full_is_set_beyond_none():
     levels = [(k, -6 - d - 3 * np.log2(k / 100)) for k, d in ((100, 0), (200, 6), (300, 18))]
     got = steady_space(lambda n: on_bins(n, *levels), 0.0, spaceNoneAtDb=12, spaceFullAtDb=24)
     assert got[100] == pytest.approx(12.0) and got[200] == pytest.approx(12.0) and got[300] == 0.0
+
+
+@pytest.mark.parametrize("state,target,rising,want", [
+    (2.0, 10.0, 1, 4.0),           # rising: a quarter of the way (attack coefficient 0.25)
+    (10.0, 2.0, 0, 9.0),           # falling: an eighth of the way (release coefficient 0.125)
+    (-6.0, 2.0, 0, -5.0),          # the caller's choice counts, not the direction of the values
+    (5.0, 5.0001, 1, 5.000025),    # 75e-6 dB left after the step: lands on the target
+    (5.0, 5.001, 1, 5.00025),      # 750e-6 dB left: keeps following
+])
+def test_follow_step_is_one_attack_or_release_step_with_a_snap(state, target, rising, want):
+    got = Engine().g.call("followStep", state, target, rising, 0.25, 0.125)
+    assert got == pytest.approx(target if abs(target - want) < 1e-4 else want, abs=1e-12)
+
+
+@pytest.mark.parametrize("left,centre,right,want", [
+    (163840.0, 163840.0, 163840.0, 0.0),       # full-scale power in all three bins
+    (0.0, 163840.0, 0.0, -3.010299956639812),  # weights 1/4 1/2 1/4: half
+    (163840.0, 0.0, 0.0, -6.020599913279624),   # a quarter
+    (0.0, 0.0, 16384.0, -16.020599913279625),  # a quarter of a tenth
+    (0.0, 0.0, 0.0, -120.0),                   # floor 1e-12
+])
+def test_detail_level_is_the_1_2_1_mean_in_db(left, centre, right, want):
+    got = Engine().g.call("detailDb", left, centre, right, 163840.0)
+    assert got == pytest.approx(want, abs=1e-9)
+
+
+@pytest.mark.parametrize("delta", [0, 1])
+@pytest.mark.parametrize("sr,smooth", [(48000, 0), (32000, 1)])     # 32 kHz: bins up to Nyquist lie inside the range
+def test_the_nyquist_bin_is_output_as_zero(sr, smooth, delta):
+    """pfft~ (full spectrum) folds the real part of bin 1024 onto bin 0, so half the sample rate would come back as
+    very low frequencies. Every other bin keeps its gain."""
+    rng = np.random.default_rng(7)
+    L, R, Sc = (100 * (rng.standard_normal(N) + 1j * rng.standard_normal(N)) for _ in range(3))
+    L[1024] = R[1024] = 40000 + 30000j                                # a peak at Nyquist, which Smooth cuts
+    e = Engine(sr, smoothAmt=smooth, spaceAmt=0, deltaOn=delta)
+    for _ in range(6):
+        outL, outR, disp = e.frame(L, R, Sc)
+    assert np.abs([L[1024].real, L[1024].imag, R[1024].real, R[1024].imag]).min() > 1.0
+    assert [outL[1024].real, outL[1024].imag, outR[1024].real, outR[1024].imag] == [0.0, 0.0, 0.0, 0.0]
+    for k, table_bin in ((1023, 1023), (1025, 1023), (0, 0), (512, 512)):
+        gain = 10 ** (-(disp[1][table_bin] + disp[2][table_bin]) / 20)
+        mul = 1 - gain if delta else gain
+        assert outL[k] == pytest.approx(L[k] * mul, rel=1e-12, abs=1e-9), k
+        assert outR[k] == pytest.approx(R[k] * mul, rel=1e-12, abs=1e-9), k
+    if smooth:
+        assert disp[1][1023] > 3.0 and disp[1][1024] > 3.0                                   # the gains checked above are not all 1

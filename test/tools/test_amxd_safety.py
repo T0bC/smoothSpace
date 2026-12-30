@@ -14,7 +14,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 
-from amxd import build_amxd, iter_boxes, read_amxd  # noqa: E402
+from amxd import build_amxd, collect_params, iter_boxes, read_amxd  # noqa: E402
 
 DEVICE = "smoothSpace.amxd"
 ENGINE = "smooth_engine_fft~.maxpat"
@@ -390,6 +390,77 @@ def test_lock_params_writes_the_released_table(proj):
     ok(proj, "lock-params")
     frozen = json.loads((proj / "src" / "patch" / "released_params.json").read_text())["params"]
     assert "Smooth" in frozen and device(proj)["patcher"]
+
+
+PATTR = "probe_pattr"                                    # id, varname and longname of an added pattr box
+
+
+def pattr_box(mode):
+    """A pattr box as Max saves it: "parameter" (stored-only Live parameter), "off" (parameter mode switched off
+    again, attributes left over) or "plain" (never a parameter)."""
+    box = {"id": "obj-9001", "maxclass": "newobj", "numinlets": 1, "numoutlets": 3, "outlettype": ["", "", ""],
+           "patching_rect": [3000.0, 900.0, 120.0, 23.0], "text": "pattr " + PATTR, "varname": PATTR}
+    if mode != "plain":
+        box["saved_attribute_attributes"] = {"valueof": {"parameter_invisible": 1, "parameter_longname": PATTR,
+                                                        "parameter_shortname": PATTR, "parameter_type": 3}}
+        box["saved_object_attributes"] = {"parameter_enable": int(mode == "parameter"), "parameter_mappable": 0}
+    return box
+
+
+def put_pattr(root, box):
+    """Make `box` (None = none) the only added pattr of the copy's source, in the first section."""
+    manifest = json.loads((root / "src/patch/sections.json").read_text())
+    section = next(name for name in manifest if not name.startswith("_"))
+    path = next((root / "src/patch/sections").glob(f"[0-9][0-9]_{section}.json"))
+    data = json.loads(path.read_text())
+    data["boxes"] = [w for w in data["boxes"] if w["box"]["id"] != "obj-9001"]
+    manifest[section] = [i for i in manifest[section] if i != "obj-9001"]
+    if box:
+        data["boxes"].append({"box": box})
+        manifest[section].append(box["id"])
+    path.write_text(json.dumps(data))
+    (root / "src/patch/sections.json").write_text(json.dumps(manifest))
+
+
+def one_box_patch(box):
+    """The smallest patch that holds `box`."""
+    return {"patcher": {"boxes": [{"box": box}], "lines": []}}
+
+
+def locked_names(root):
+    """Names in the released table after running lock-params."""
+    ok(root, "lock-params")
+    return set(json.loads((root / RELEASED).read_text())["params"])
+
+
+@pytest.mark.parametrize("change", ["renamed", "removed", "switched off"])
+def test_a_locked_pattr_parameter_must_stay(proj, change):
+    assert collect_params(one_box_patch(pattr_box("parameter"))) == {PATTR: None}
+    put_pattr(proj, pattr_box("parameter"))
+    assert PATTR in locked_names(proj)
+    ok(proj, "lint")
+    box = pattr_box("off" if change == "switched off" else "parameter")
+    if change == "renamed":
+        box["saved_attribute_attributes"]["valueof"]["parameter_longname"] = PATTR + "_new"
+    put_pattr(proj, None if change == "removed" else box)
+    assert f"released parameter '{PATTR}' is gone" in refused(proj, "lint")
+
+
+@pytest.mark.parametrize("mode", ["plain", "off"])
+def test_a_pattr_that_is_no_parameter_is_not_locked(proj, mode):
+    assert collect_params(one_box_patch(pattr_box(mode))) == {}
+    without = locked_names(proj)
+    put_pattr(proj, pattr_box(mode))
+    assert locked_names(proj) == without
+    put_pattr(proj, None)
+    ok(proj, "lint")
+
+
+def test_a_pattr_parameter_added_after_the_release_passes_lint(proj):
+    assert collect_params(one_box_patch(pattr_box("parameter"))) == {PATTR: None}
+    locked_names(proj)
+    put_pattr(proj, pattr_box("parameter"))
+    ok(proj, "lint")
 
 
 def set_version(root, version):

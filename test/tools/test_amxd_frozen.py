@@ -13,7 +13,7 @@ RELEASE = "release.amxd"
 MODULES = ["js/view/strip_view.js", "js/model/spectrum_reader.js", "js/view/info_view.js", "js/view/curve_view.js",
            "js/view/edit.js", "js/view/text_view.js", "js/view/grid_view.js", "js/view/layout.js",
            "js/view/spectrum_view.js", "js/model/fft_columns.js", "js/model/nodes.js", "js/core/prims.js",
-           "js/core/axes.js"]
+           "js/core/axes.js", "js/view/theme.js"]
 SC_SECTION = "src/patch/sections/05_sidechain_routing.json"
 
 
