@@ -1,23 +1,22 @@
 /*
  curve_view.js  --  range dimming, node weight curve, range lines and handles
 
- WHAT   create(layout, nodes, prims) -> { drawDim(g, W, H, p), draw(g, W, H, p, sel, colors, hl) }. drawDim darkens the
+ WHAT   create(layout, nodes, prims, canvas) -> { drawDim(g, W, H, p), draw(g, W, H, p, sel, colors, hl) }. drawDim darkens the
         area outside the band between Range Low and Range High, whichever is lower (below the curve). draw: guide line of the selected node, weight fill and
         curve (141 points, rebuilt only when a node parameter or the width changes), the two range lines with their
         value labels (kept clear of the info icon at the top right; hl = "lo" / "hi": that line white 1.5 px) and the numbered handles of the On nodes, the selected one last.
  WHY    Weight curve and handles stay bright on top of the dimmed spectrum; handles lie above the range lines.
-        Curve and handles use the theme colours passed in.
+        Curve and handles use the theme colours passed in;
+        canvas = grey level 0..1 of the canvas (label boxes, handle fill).
 */
 
 "use strict";
 
 var N = 140;                                   // curve segments
-var BG = 0.118;                                // canvas grey (number on a filled handle)
-
 var ICON_SPACE = 16;       // range labels end this far left of the right edge: the info icon sits in the top right corner
 
-// create(layout, nodes, prims): curve drawing with a cached weight curve
-function create(layout, nodes, prims) {
+// create(layout, nodes, prims, canvas): curve drawing with a cached weight curve
+function create(layout, nodes, prims, canvas) {
     var cx = new Float64Array(N + 1), cw = new Float64Array(N + 1), cacheKey = "";
 
     // setColor(g, c, a): source colour c with alpha a
@@ -67,7 +66,7 @@ function create(layout, nodes, prims) {
         g.select_font_face("Ableton Sans Medium Regular");
         g.set_font_size(7);
         var tw = g.text_measure(txt)[0] + 6, lx = Math.min(isLow ? x + 2 : x - 2 - tw, W - ICON_SPACE - tw);
-        g.set_source_rgba(BG, BG, BG, 0.92);
+        g.set_source_rgba(canvas, canvas, canvas, 0.92);
         g.rectangle(lx, 1, tw, 9);
         g.fill();
         setColor(g, colors.fg, 0.9);
@@ -79,7 +78,7 @@ function create(layout, nodes, prims) {
     function handle(g, W, H, node, num, selected, colors) {
         var pos = layout.handlePos(node, W, H), a = colors.accent, s = String(num);
         g.arc(pos.x, pos.y, 6, 0, 2 * Math.PI);
-        if (selected) setColor(g, a, 1); else g.set_source_rgba(BG, BG, BG, 0.9);
+        if (selected) setColor(g, a, 1); else g.set_source_rgba(canvas, canvas, canvas, 0.9);
         g.fill();
         g.arc(pos.x, pos.y, 6, 0, 2 * Math.PI);
         setColor(g, a, 1);
@@ -88,7 +87,7 @@ function create(layout, nodes, prims) {
         g.set_line_width(1);
         g.select_font_face("Ableton Sans Bold Regular");
         g.set_font_size(7.5);
-        if (selected) g.set_source_rgba(BG, BG, BG, 1);
+        if (selected) g.set_source_rgba(canvas, canvas, canvas, 1);
         else g.set_source_rgba(a[0] + (1 - a[0]) * 0.45, a[1] + (1 - a[1]) * 0.45, a[2] + (1 - a[2]) * 0.45, 1);
         g.move_to(pos.x - g.text_measure(s)[0] / 2, pos.y + 2.7);
         g.show_text(s);
