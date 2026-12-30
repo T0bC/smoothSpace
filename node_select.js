@@ -14,6 +14,7 @@ autowatch = 0;
 inlets = 1;
 outlets = 1;
 
+var NODE_COUNT = 6;      // EQ nodes, numbered from 1
 var KNOBS = ["Freq", "Amt", "Q"];
 var SLOT_X = 4, SLOT_Y = [15, 68, 121], SLOT_W = 50, SLOT_H = 39;   // MUST match the rects of node 1 in the patch
 var PARK_X = 2000;       // off the device: a hidden box alone can keep its hit area
@@ -36,7 +37,7 @@ function place(n, show) {
 // Sends the nodes whose state differs from the last send; the ones to hide first.
 function update() {
     for (var show = 0; show <= 1; show++) {
-        for (var n = 1; n <= 6; n++) {
+        for (var n = 1; n <= NODE_COUNT; n++) {
             var want = n === selected ? 1 : 0;
             if (want === show && sent[n] !== want) place(n, want);
         }
@@ -45,7 +46,7 @@ function update() {
 
 // selNode(n): the selected node changed.
 function selNode(n) {
-    selected = Math.max(1, Math.min(6, Math.round(Number(n))));
+    selected = Math.max(1, Math.min(NODE_COUNT, Math.round(Number(n))));
     update();
 }
 
