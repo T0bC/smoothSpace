@@ -29,7 +29,8 @@ def test_pfft_takes_main_and_sidechain_left_and_right_undelayed():
     view, plugin = box(VIEW), box("plugin~ 1 2 3 4")
     assert (BOXES[view]["numinlets"], BOXES[view]["numoutlets"]) == (4, 0)
     for k in range(4):
-        assert sources(view, k) == [(plugin, k)], k
+        assert [s for s in sources(view, k) if s[0] == plugin] == [(plugin, k)], k
+        assert [s for s in sources(view, k) if s[0] != plugin] == ([(box(var="mainView"), 3)] if k == 0 else []), k
 
 
 def test_no_mid_taps_in_front_of_either_pfft():
@@ -39,6 +40,14 @@ def test_no_mid_taps_in_front_of_either_pfft():
     feeding = {BOXES[s[0]]["text"] for s, d in LINES if d[0] in pffts and BOXES[s[0]].get("outlettype", [""])[0] == "signal"}
     assert feeding == {"plugin~ 1 2 3 4"}
     assert not [b for b in BOXES.values() if b.get("text") in ("+~", "*~ 0.5")]
+
+
+def test_main_view_outlet_3_mutes_only_the_view_pfft():
+    load()
+    view, main = box(VIEW), box(var="mainView")
+    assert dests(main, 3) == [(view, 0)]
+    non_signal = [(s, d) for s, d in LINES if d[0] == view and BOXES[s[0]].get("outlettype", [""] * 9)[s[1]] != "signal"]
+    assert non_signal == [((main, 3), (view, 0))]
 
 
 def test_view_pfft_has_no_outputs_and_audio_path_is_unchanged():
