@@ -11,6 +11,7 @@
   },
   "network_files": { "launchbrowser": ["about_link.js"], "http": ["update_check.js"] },
   "instances": {},
+  "runtime_menus": ["SC From", "SC Tap"],
   "genpatchers": ["smothe_engine_fft~.maxpat", "smothe_view_fft~.maxpat"],
   "tests": [
     { "file": "test/main_view_smoke_test.js", "ok": "MAIN VIEW TEST OK" },

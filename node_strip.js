@@ -17,7 +17,7 @@
 
 "use strict";
 
-autowatch = 1;                  // re-load this file automatically when it is saved
+autowatch = 0;                  // no reload on file change: a reloaded script would hold default values
 inlets = 1;
 outlets = 2;
 

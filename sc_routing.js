@@ -8,7 +8,8 @@
 //       file never reads or writes them. Only audio_inputs[1] (sidechain pair 3/4 of
 //       `plugin~ 1 2 3 4`) is used.
 // Messages in: bang (from live.thisdevice: Live API ready -> init), type <menu index>,
-//       channel <menu index>.
+//       channel <menu index>, clear (empty both menus until the next bang, so that freezing saves no
+//       track names; the routing stays).
 // Outlets: 0 -> From live.menu, 1 -> Tap live.menu (`_parameter_range <name> ...` then `set <index>`),
 //       2 -> `scOn 0|1` (a sidechain source is chosen; sent at load and on every routing refresh).
 //       Trailing "-" items (empty list / current routing not listed) are placeholders: picking one is ignored.
@@ -347,6 +348,16 @@ function pick(out, prop, idx) {
     if (!scIo || !item) return;
     setRouting(scIo, prop, item.identifier);
     refresh();
+}
+
+// clear(): back to the menus of the patch source (two "-" items), so a freeze saves no track names.
+// Observers and the pending refresh go first; nothing fills the menus again until the next bang.
+function clear() {
+    ready = false;
+    stopObservers();
+    cancelRefresh();
+    fillMenu(0, [], null);
+    fillMenu(1, [], null);
 }
 
 // bang(): live.thisdevice fired, the Live API is ready.
