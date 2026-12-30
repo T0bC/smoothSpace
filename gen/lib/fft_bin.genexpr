@@ -10,7 +10,8 @@
 //           the compared weighted sidechain level's distance under that weighted maximum (none at spaceLoDb, full at
 //           spaceHiDb) x gate on the unweighted maximum (-70..-40 dB). lvSc[j] is read ahead of the write position: previous frame.
 //        3. for bin k: Smooth target widened to the largest of bins k-1..k+1, attack / release per hop for both paths,
-//           total = clamp(sum, -Max Boost, Max Cut) x Mix, 0 outside Range; Space reduction present in the
+//           total = clamp(sum, -Max Boost, Max Cut) x Mix, 0 outside Range (the band between Range Low and Range High,
+//           whichever of the two is lower); Space reduction present in the
 //           total = the Space cut, not above the total before Mix and not below 0, x Mix; gain into gTab, values into dispBuf
 // HOW IT IS USED  included by gen/fft_engine.genexpr after its frame-start block.
 //        Needs in the including file: the cleaned inputs lRe, lIm, rRe, rIm, scLRe, scLIm, scRRe, scRIm.
@@ -111,7 +112,7 @@ if (k < nBins) {
     pubS = 0;
     pubD = 0;
     hzK = k * fsHz / 2048;
-    if (hzK >= rangeLoHz && hzK <= rangeHiHz) {
+    if (hzK >= min(rangeLoHz, rangeHiHz) && hzK <= max(rangeLoHz, rangeHiHz)) {
         sm = fixnan(peek(rsSt, k));    // a NaN in the state is dropped, not kept for ever
         sm += ((abs(wide) > abs(sm)) ? aaCo : arCo) * (wide - sm);
         if (abs(wide - sm) < 0.0001) {
