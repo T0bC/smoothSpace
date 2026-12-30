@@ -3,20 +3,19 @@
 // WHAT   out1 / out2 = the pfft~ audio (in5 / in6) times the output gain. Peak-hold levels of the main and sidechain inputs
 //        and the audio sample rate are written into metaBuf every 256 samples:
 //          frame 0 main peak L   frame 1 main peak R   frame 2 sidechain peak L   frame 3 sidechain peak R   frame 4 sample rate
-//        (frame 8 = reported latency, written by latency.js). A peak is held until a higher one arrives, then decays
-//        exponentially (meterDecayMs = time constant).
+//        A peak is held until a higher one arrives, then decays
+//        exponentially (time constant 300 ms).
 // WHY    The spectral work runs in smothe_engine_fft~.maxpat (gen/fft_engine.genexpr). The sample rate inside pfft~ is not the
 //        audio rate, so that gen~ reads it from metaBuf frame 4.
 // INPUTS  in1, in2 main left / right; in3, in4 sidechain left / right (both only measured); in5, in6 pfft~ audio left / right.
 //        All are read through clean() (gen/lib/clean.genexpr): a NaN, Inf or absurdly large sample counts as 0.
 // OUTPUTS out1, out2 main audio left / right (-> plugout~). The main audio is delayed by the pfft~ only (latency.js).
 // BUFFERS metaBuf, bound by the message "metaBuf ---meta" to inlet 1.
-// PARAMS  outGainDb; meterDecayMs.
+// PARAMS  outGainDb.
 
 // functions (before every declaration and statement)
 // @include gen/lib/clean.genexpr
 
-Param meterDecayMs(300);   // peak decay time constant in ms
 Param outGainDb(0, min=-24, max=24);   // output gain in dB
 Buffer metaBuf;
 
@@ -27,17 +26,15 @@ History outGCo(0);         // per-sample coefficient of the gain smoothing
 History outGSr(-1);        // sample rate the coefficient was computed for (-1 = none yet)
 History mDecay(0.999);     // per-sample decay factor of the held peaks
 History mSrLast(-1);       // sample rate the decay factor was computed for (-1 = none yet)
-History mDecLast(-1);      // meterDecayMs the decay factor was computed for
 History pkL(0);            // held peaks (linear): main L / R, sidechain L / R
 History pkR(0);
 History pkSL(0);
 History pkSR(0);
 History mCnt(0);           // samples since the last buffer write
 
-if (samplerate != mSrLast || meterDecayMs != mDecLast) {
-    mDecay = exp(-1 / (max(meterDecayMs, 1) * 0.001 * samplerate));
+if (samplerate != mSrLast) {
+    mDecay = exp(-1 / (300 * 0.001 * samplerate));   // peak decay time constant 300 ms
     mSrLast = samplerate;
-    mDecLast = meterDecayMs;
 }
 
 // @include gen/lib/out.genexpr
