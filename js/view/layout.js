@@ -18,9 +18,6 @@ function xOfHz(f, W) { return PAD + Math.log(f / F_MIN) / Math.log(F_MAX / F_MIN
 // hzOfX(x, W): inverse of xOfHz
 function hzOfX(x, W) { return F_MIN * Math.pow(F_MAX / F_MIN, (x - PAD) / (W - 2 * PAD)); }
 
-// pxPerDb(H): vertical scale of levels and cut depths
-function pxPerDb(H) { return (H - 22) / 66; }
-
 // yOfDb(db, H, off): y pixel of a level, off = display offset in dB
 function yOfDb(db, H, off) { return 6 + (H - 22) * (-(db + off) - 4) / 66; }
 
@@ -68,8 +65,8 @@ function fmtShort(f) {
 
 if (typeof module !== "undefined") {
     module.exports = {
-        F_MIN: F_MIN, F_MAX: F_MAX, PAD: PAD, BANDS: BANDS, xOfHz: xOfHz, hzOfX: hzOfX, pxPerDb: pxPerDb, yOfDb: yOfDb, dbOfY: dbOfY,
-        weightAmp: weightAmp, yOfAmount: yOfAmount, amountOfY: amountOfY, yOfWeight: yOfWeight, handlePos: handlePos, rangeX: rangeX,
+        F_MIN: F_MIN, F_MAX: F_MAX, PAD: PAD, BANDS: BANDS, xOfHz: xOfHz, hzOfX: hzOfX, yOfDb: yOfDb, dbOfY: dbOfY,
+        yOfAmount: yOfAmount, amountOfY: amountOfY, yOfWeight: yOfWeight, handlePos: handlePos, rangeX: rangeX,
         bandHz: bandHz, bandAtX: bandAtX, noteName: noteName, fmtShort: fmtShort
     };
 }
