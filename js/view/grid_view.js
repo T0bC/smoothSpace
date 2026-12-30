@@ -1,10 +1,10 @@
 /*
  grid_view.js  --  dark canvas, frequency / weight grid and the axis labels
 
- WHAT   create(layout, prims) -> { drawGrid(g, W, H), drawLabels(g, W, H, colors) }. Grid: logarithmic verticals
+ WHAT   create(layout, prims, canvas) -> { drawGrid(g, W, H), drawLabels(g, W, H, colors) }. Grid: logarithmic verticals
         at every 1..9 step of each decade from 20 Hz to 20 kHz (100 / 1k / 10k stronger), horizontals at weight
         +-50 / +-100 % and the centre line. Labels: 100 / 1k / 10k centred at the bottom, weight scale +100 .. -100 at the left.
- WHY    The canvas is a fixed dark surface like a scope; the weight labels take the colour of the weight curve.
+ WHY    The canvas is a fixed dark surface like a scope (canvas = its grey level 0..1); the weight labels take the colour of the weight curve.
 */
 
 "use strict";
@@ -16,12 +16,12 @@ for (var decade = 10; decade <= 10000; decade *= 10) {
 var WEIGHTS = [[1, "+100"], [0.5, "+50"], [0, "0"], [-0.5, "-50"], [-1, "-100"]];
 var FREQS = [[100, "100"], [1000, "1k"], [10000, "10k"]];
 
-// create(layout, prims): grid and axis label drawing
-function create(layout, prims) {
+// create(layout, prims, canvas): grid and axis label drawing
+function create(layout, prims, canvas) {
     // drawGrid(g, W, H): background and grid lines
     function drawGrid(g, W, H) {
         var i, f, strong;
-        g.set_source_rgba(0.118, 0.118, 0.118, 1);                        // #1e1e1e
+        g.set_source_rgba(canvas, canvas, canvas, 1);
         g.rectangle(0, 0, W, H);
         g.fill();
         for (i = 0; i < VERT.length; i++) {
