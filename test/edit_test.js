@@ -63,9 +63,8 @@ msgs = e.drag(9000, -9000, W, H, p);
 check(str(msgs) === "n1Freq 20000|n1Amt 1", "clamped high: " + str(msgs));
 msgs = e.drag(-9000, 9000, W, H, p);
 check(str(msgs) === "n1Freq 20|n1Amt -1", "clamped low: " + str(msgs));
-check(e.dragging() === true, "dragging");
 e.release();
-check(e.dragging() === false && str(e.drag(100, 50, W, H, p)) === "", "release ends the drag");
+check(str(e.drag(100, 50, W, H, p)) === "", "release ends the drag");
 
 // an amount between two 1 % steps (automation) is not rewritten by a horizontal drag
 e = edit.create(layout); p = params({ n1On: 1, n1Freq: 200, n1Amt: 0.503 });
@@ -77,13 +76,15 @@ check(msgs.length === 1 && msgs[0][0] === "n1Freq", "untouched axis keeps its va
 e = edit.create(layout); p = params(two);
 e.press(lx(200), ay(0.5), W, H, p, 1, OPT, false);
 e.press(lx(2000), 30, W, H, p, 1, OPT, false);
-check(e.dragging() === false && str(e.drag(lx(400), 30, W, H, p)) === "", "press on empty ends the old drag");
+check(str(e.drag(lx(400), 30, W, H, p)) === "", "press on empty ends the old drag");
 
 // ---- alt-click, double-click on a handle
 p = params(two); e = edit.create(layout);
-check(str(e.press(lx(210), ay(0.5), W, H, p, 3, OPT, true)) === "n3On 0" && e.dragging() === false, "alt-click turns Off, no drag");
+check(str(e.press(lx(210), ay(0.5), W, H, p, 3, OPT, true)) === "n3On 0", "alt-click turns Off");
+check(str(e.drag(lx(400), 30, W, H, p)) === "", "no drag after alt-click");
 check(str(e.press(lx(210), ay(0.5), W, H, p, 3, OPT, false)) === "", "press on the selected handle sends nothing");
-check(str(e.dblclick(lx(210), ay(0.5), W, H, p, 3, OPT, false)) === "n3On 0" && e.dragging() === false, "double-click turns Off");
+check(str(e.dblclick(lx(210), ay(0.5), W, H, p, 3, OPT, false)) === "n3On 0", "double-click turns Off");
+check(str(e.drag(lx(400), 30, W, H, p)) === "", "no drag after double-click");
 check(str(e.dblclick(lx(5000), 30, W, H, p, 3, OPT, true)) === "", "double-click with Alt never creates (second Alt-click on a vanished handle)");
 
 // ---- range line
@@ -151,12 +152,12 @@ check(str(edit.create(layout).dblclick(lx(20), 80, W, H, params(at20), 1, OPT, f
 
 // ---- empty display
 e = edit.create(layout); p = params({ n1On: 1, n1Freq: 60, n2Type: 2 });
-check(str(e.press(lx(1000), ay(0.4), W, H, p, 1, OPT, false)) === "" && !e.dragging(), "single click on empty: nothing");
+check(str(e.press(lx(1000), ay(0.4), W, H, p, 1, OPT, false)) === "" && str(e.drag(lx(400), 30, W, H, p)) === "", "single click on empty: nothing");
 msgs = e.dblclick(lx(1000), ay(0.4), W, H, p, 1, OPT, false);
 check(str(msgs) === "n2Freq 1000|n2Amt 0.4|n2Width 1.2|n2On 1|selNode 2", "shelf node 2 on, width 1.2: " + str(msgs));
 msgs = e.dblclick(lx(3000), ay(-0.25), W, H, params({ n1On: 1, n2On: 1 }), 2, OPT, false);
 check(str(msgs) === "n3Freq 3000|n3Amt -0.25|n3Width 1|n3On 1|selNode 3", "bell node 3, width 1: " + str(msgs));
-check(!e.dragging(), "no drag after creating");
+check(str(e.drag(lx(400), 30, W, H, p)) === "", "no drag after creating");
 var full = params({ n1On: 1, n2On: 1, n3On: 1, n4On: 1, n5On: 1, n6On: 1 });
 check(str(e.dblclick(lx(3000), ay(-0.25), W, H, full, 1, OPT, false)) === "", "no free node: nothing");
 check(str(e.dblclick(352, 8, W, H, p, 1, OPT, false)) === "" && str(e.dblclick(40, 17, W, H, p, 1, OPT, false)) === "", "icon and chip are not empty display");
