@@ -2,11 +2,17 @@
 
 A Max for Live audio effect for Ableton Live 12: a dynamic EQ that works on the spectrum in fine detail. It tames resonances and clears space for other sounds.
 
+<a href="https://t0bc.github.io/smoothSpace/"><img src="site/media/smoothspace-hero.gif" width="562" alt="The device on a pad and a lead: turning up Smooth cuts the resonances that stick out, then turning up Space ducks the pad where the lead sounds"></a>
+
+[Try the demo in your browser](https://t0bc.github.io/smoothSpace/): the device's real drawing and engine code on synthesised signals, no Live needed, no sound.
+
 **Status: in development. There is no release yet.** The controls and the display are not finished.
 
 ## What it does
 
 The device measures the spectrum with an FFT and turns each frequency up or down on its own, not in bands. Because of the FFT it has a fixed latency (see below).
+
+<img src="site/media/smoothspace-tour.gif" width="562" alt="Tour of the device: Smooth cuts what sticks out, a node lowers and raises Smooth around it, Space ducks where the sidechain is strong, a range line limits the processed band, and Delta shows only what is removed">
 
 ### Smooth
 
