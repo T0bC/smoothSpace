@@ -25,6 +25,8 @@ The device measures the spectrum with an FFT and turns each frequency up or down
     + Only the sidechain between the two range lines counts, and only there is anything ducked.
     + **Space Focus** sets how prominent a frequency has to be, **Space Width** how far the ducking reaches around it.
     + The sidechain source is chosen with the sidechain routing in the device.
+- **High sample rates:** at 88.2 kHz and above, each sidechain peak ducks a wider band, because the FFT size is fixed.
+    + Example: with a lead over a pad, the band around 500 Hz was cut by about 6 dB at 96 kHz instead of 2 dB at 48 kHz.
 
 ### Delta
 
