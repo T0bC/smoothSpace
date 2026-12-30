@@ -20,6 +20,9 @@ LABEL_MIN_H = 11
 # "10.00 ms" in Ableton Sans Medium 9 pt is 37.4 px wide (font metrics), and Live leaves about 3.5 px free on each
 # side of the value in a live.numbox (measured on the clipped "10.00 m")
 VALUE_MIN_W = 37.4 + 2 * 3.5
+# A comment box draws its first text pixels 6 px below its top (measured in Live): the numbox above may reach over its
+# first two rows
+TEXT_TOP = 2
 # heading -> theme token; None = fixed violet #b9a2e6, the sidechain colour of the display
 HEADING_TOKENS = {"SMOOTH": "themecolor.live_value_arc", "SPACE": None, "OUTPUT": "themecolor.live_play"}
 VIOLET = [0xb9 / 255, 0xa2 / 255, 0xe6 / 255, 1.0]
@@ -91,7 +94,11 @@ def test_numboxes_are_wide_enough_and_equal():
 
 
 def test_no_overlap_in_the_column():
-    s = [b["presentation_rect"] for b in column(merge_patch())[2]]
+    s = []
+    for b in column(merge_patch())[2]:
+        x, y, w, h = b["presentation_rect"]
+        top = TEXT_TOP if b["maxclass"] == "comment" else 0
+        s.append([x, y + top, w, h - top])
     hits = [(a, b) for i, a in enumerate(s) for b in s[i + 1:]
             if a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]]
     assert hits == []
