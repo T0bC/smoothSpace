@@ -21,7 +21,7 @@ if (k == 1026) {
     jIdx = 0;
     envMax = -120;
     envTop = -120;
-    gridW = spaceWidthOct;
+    gridW = scOn ? spaceWidthOct : 0;    // no sidechain envelope while Space is off
 } else if (k > 1026 && job < 6) {
     i = jIdx;
     if (job == 0) {
