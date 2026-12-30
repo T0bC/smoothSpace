@@ -14,6 +14,8 @@ The device measures the spectrum with an FFT and turns each frequency up or down
     + Only the overshoot is cut. The rest of the spectrum stays as it is.
     + Turned negative, it boosts what stands out instead.
 - **Six nodes:** like the points of an EQ, they set where Smooth acts more and where it acts less.
+- **High sample rates:** at 88.2 kHz and above, low resonances are cut less, because the FFT size is fixed.
+    + Example: a steady 400 Hz resonance that is cut by about 11 dB at 48 kHz is cut by about 6 dB at 96 kHz and 2.5 dB at 192 kHz.
 
 ### Space
 
@@ -52,8 +54,8 @@ There is no release yet. When there is one:
 | Space Focus | 0 to 100 % | Higher values duck only the more prominent sidechain frequencies. |
 | Space Width | 0 to 100 % | How far the ducking reaches to each side of a sidechain peak (up to a quarter octave). |
 | Space Attack / Space Release | 0.5 to 500 ms / 10 to 5000 ms | How fast Space reacts and lets go. |
-| Max Cut / Max Boost | 1 to 24 dB / 0 to 12 dB | The most that is cut or boosted. |
-| Range Low / Range High | 20 to 20000 Hz | The range lines in the display: Smooth and Space act only between them. |
+| Max Cut / Max Boost | 1 to 24 dB / 0 to 12 dB | The most that is cut or boosted at Mix 100 %; Mix 200 % doubles it. |
+| Range Low / Range High | 20 to 20000 Hz | The range lines in the display: Smooth and Space act only between them. If automation crosses them, the band between the two values is used. |
 | Mix | 0 to 200 % | How much of the change is applied; above 100 % it is exaggerated. |
 | Output | -12 to 12 dB | Output level. |
 | Delta | Off / On | Plays only what is removed. |
