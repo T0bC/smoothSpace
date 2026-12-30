@@ -69,11 +69,12 @@ def test_rects_are_whole_pixels_inside_the_device():
 
 def drawn_rect(b):
     """The rect Max really draws: a numbox is 14 high and a dial 37 whatever is saved, a comment as high as one line
-    of its font needs (15 px at 7 / 7.5 pt, 17 px at 9 pt). A live.menu draws its box 1 px inside its rect on all
+    of its font needs (15 px at 7 pt, 17 px at 8.5 / 9 pt; the 8.5 pt value is
+    computed: line height 1.2 x size from the font metrics, plus the 6 px of padding the other sizes show). A live.menu draws its box 1 px inside its rect on all
     sides (measured in Live). Other objects keep the saved height."""
     x, y, w, h = b["presentation_rect"]
     if b["maxclass"] == "comment":
-        h = {7.0: 15, 7.5: 15, 9.0: 17}[b["fontsize"]]
+        h = {7.0: 15, 8.5: 17, 9.0: 17}[b["fontsize"]]
     else:
         h = {"live.numbox": 14, "live.dial": 37}.get(b["maxclass"], h)
     if b["maxclass"] == "live.menu":
@@ -81,9 +82,10 @@ def drawn_rect(b):
     return [x, y, w, h]
 
 
-# A comment box draws its first text pixels 6 px below its rect top (measured in Live), so its top rows are empty: a
-# numbox drawn 14 high may end on the first two of them.
-TEXT_TOP = 2
+# The top rows of a comment box are empty. Line top about 2 px below the rect top (from the measured 7 pt heading
+# baseline, 8.5 px, minus the font ascent 0.94 x 7), so the highest glyph pixel is at least 3 px down for the sizes
+# used (7 pt capitals 3.5, 8.5 pt ascenders 3.8, computed): a numbox drawn 14 high may end on the first three rows.
+TEXT_TOP = 3
 
 
 def text_rect(b):
@@ -267,8 +269,20 @@ def test_column_order_labels_above_boxes():
             assert v[var]["presentation_rect"] == [COLS[col], 60 + 23 * row, 45, 13], var
             comment = named[SPACE_LABELS[row]] if group == "Space" else texts[label]
             assert comment["text"] == label
-            assert comment["presentation_rect"] == [COLS[col], 49 + 23 * row, 42, 11], label
+            assert comment["presentation_rect"] == [COLS[col], 48 + 23 * row, 42, 12], label
     assert [b for b in boxes(load()) if b["maxclass"] == "live.line"] == []
+
+
+def test_box_labels_are_one_step_larger_than_the_headings():
+    """The labels above the numboxes are 8.5 pt; headings stay 7 pt, knob labels 9 pt."""
+    sizes = {}
+    for b in shown(load()):
+        if b["maxclass"] == "comment":
+            sizes.setdefault(b["fontsize"], []).append(b["text"])
+    assert sorted(sizes) == [7.0, 8.5, 9.0]
+    assert sorted(sizes[8.5]) == sorted(sum(LABELS.values(), []))
+    assert sorted(sizes[7.0]) == ["OUTPUT", "SMOOTH", "SPACE"]
+    assert sorted(sizes[9.0]) == ["Amount", "Freq", "Q"]
 
 
 def test_release_boxes_end_where_the_node_cells_end():
