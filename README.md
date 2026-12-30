@@ -32,7 +32,7 @@ The device measures the spectrum with an FFT and turns each frequency up or down
 
 ### Latency
 
-- Fixed latency of 1984 samples (about 41 ms at 48 kHz).
+- Latency of 1984 samples (about 41 ms at 48 kHz), or 2016 samples at a Live buffer size of 32.
 - The device reports it to Live, so delay compensation keeps the track in time with the rest of the set. This also works in the frozen device.
 
 ## Install
