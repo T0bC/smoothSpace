@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<!--
+ index.html  --  browser demo page for smoothSpace
+
+ WHAT   A replica of the device around the device's real drawing code (device/main_view.js, device/node_strip.js)
+        and a model of its engine (device/engine.js, model.js) fed with synthesised signals, plus the figures of
+        "How it works". There is no audio.
+ WHY    Lets visitors try the display and the controls without Live. Works from file:// (script tags only, no
+        network access).
+ USAGE  Open in a browser. python3 tools/build_site.py regenerates device/ after a change of the device.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>smoothSpace demo</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+    <h1>smoothSpace</h1>
+    <p class="lead">A dynamic EQ for Ableton Live 12, made with Max for Live. Smooth turns down frequencies that stick out. Space turns down frequencies where a sidechain signal is strong.</p>
+    <p class="muted">This page runs the device's real drawing and engine code on synthesised signals. There is no sound.</p>
+    <p class="links"><a class="btn" href="https://github.com/T0bC/smoothSpace/releases">Releases on GitHub</a> <a href="https://github.com/T0bC/smoothSpace">Source on GitHub</a></p>
+
+    <section class="stage" aria-label="Device">
+        <div class="live">
+            <div class="transport" id="transport"></div>
+            <div class="scroller">
+                <div class="devwrap">
+                    <div class="titlebar">smoothSpace</div>
+                    <div class="dev" id="dev"></div>
+                </div>
+            </div>
+            <div class="info" id="info"></div>
+        </div>
+        <p id="status" class="muted"></p>
+    </section>
+
+    <section class="howto" aria-label="How to use">
+        <h2>How to use</h2>
+        <ul>
+            <li><b>Node handles</b>: drag to set frequency and amount. Alt-click or double-click switches a node off.</li>
+            <li><b>Empty display</b>: double-click to add a node.</li>
+            <li><b>Range lines</b>: drag to limit the frequencies that are processed. Double-click a line to reset it.</li>
+            <li><b>Keys</b>: click the display, then use left and right for frequency and up and down for amount. Shift makes larger frequency steps. Delete switches the node off.</li>
+            <li><b>Number boxes and knobs</b>: drag up or down, Shift for fine steps. Arrow keys work too. Double-click resets.</li>
+            <li><b>Delta</b> shows what is removed. <b>Out</b> shows the spectrum after the cuts.</li>
+        </ul>
+    </section>
+
+    <section id="how" class="how" aria-label="How it works">
+        <h2>How it works</h2>
+        <p class="muted">These pictures are computed by the same engine code as the display above.</p>
+        <figure id="fig-line"></figure>
+        <figure id="fig-range"></figure>
+        <figure id="fig-width"></figure>
+        <figure id="fig-smooth"></figure>
+        <figure id="fig-nodes"></figure>
+    </section>
+
+    <footer>
+        <p>smoothSpace is licensed under GPL-3.0.</p>
+    </footer>
+</div>
+<script src="shim.js"></script>
+<script src="device/modules.js"></script>
+<script src="device/main_view.js"></script>
+<script src="device/engine.js"></script>
+<script src="device/info.js"></script>
+<script src="signals.js"></script>
+<script src="model.js"></script>
+<script src="demo.js"></script>
+<script src="ui.js"></script>
+<script src="explain.js"></script>
+<script>DEMOUI.init(); EXPLAIN.init();</script>
+</body>
+</html>
