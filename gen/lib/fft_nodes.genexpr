@@ -1,6 +1,6 @@
 // fft_nodes.genexpr  --  gen~ part: notices a node Param change, once per frame
 //
-// WHAT   Copies the 30 node Params (on, type, freq, amount, width per node) into ndNow; any difference to ndLast sets
+// WHAT   Copies the 30 node Params (nNodes x nodeVals: on, type, freq, amount, width per node) into ndNow; any difference to ndLast sets
 //        rebuildTables = 1 so that fft_bin.genexpr recomputes the per-bin weights during this frame (one bin per sample).
 // HOW IT IS USED  included by gen/fft_engine.genexpr inside its frame-start block.
 
@@ -34,7 +34,7 @@ poke(ndNow, n6Type, 26);
 poke(ndNow, n6Freq, 27);
 poke(ndNow, n6Amt, 28);
 poke(ndNow, n6Width, 29);
-for (i = 0; i < 30; i += 1) {
+for (i = 0; i < nNodes * nodeVals; i += 1) {
     ndV = peek(ndNow, i);
     ndO = peek(ndLast, i);
     if (ndV != ndO) {
