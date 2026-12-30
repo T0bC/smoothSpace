@@ -15,6 +15,7 @@
 
 "use strict";
 
+var NODE_COUNT = 6;                           // EQ nodes, numbered from 1
 var HANDLE_R = 9, LINE_PX = 4;
 var MIN_RANGE_RATIO = Math.pow(2, 1 / 6);     // smallest band between Range Low and Range High
 var HZ_EPS = 0.005;                           // frequency differences below this are float noise
@@ -80,7 +81,7 @@ function create(layout) {
     function hit(x, y, W, H, p, sel, overlayHits) {
         overlayHits = overlayHits || {};
         var best = 0, bestD = Infinity, k, d;
-        for (k = 1; k <= 6; k++) {
+        for (k = 1; k <= NODE_COUNT; k++) {
             if (!(p["n" + k + "On"] > 0.5)) continue;
             d = dist(x, y, handleCentre(p, k, W, H));
             if (d > HANDLE_R) continue;
@@ -150,7 +151,7 @@ function create(layout) {
             return Math.abs(p[name] - def) > 0.005 ? [[name, def]] : [];
         }
         if (h.kind !== "empty") return [];
-        for (var k = 1; k <= 6; k++) {
+        for (var k = 1; k <= NODE_COUNT; k++) {
             if (p["n" + k + "On"] > 0.5) continue;
             var nodePrefix = "n" + k;
             return [[nodePrefix + "Freq", Math.round(clampHz(layout.hzOfX(x, W)) * 100) / 100],
