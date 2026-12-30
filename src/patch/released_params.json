@@ -1,0 +1,111 @@
+{
+ "_about": "Parameters of the last released version (written by: python3 tools/amxd.py lock-params). Lint fails if a longname disappears or an enum's items are reordered / removed; appending is allowed. Re-run lock-params for every release; edit by hand only for a BREAKING release.",
+ "version": "2026.1",
+ "params": {
+  "1 Amount": null,
+  "1 Freq": null,
+  "1 On": [
+   "Off",
+   "On"
+  ],
+  "1 Q": null,
+  "1 Type": [
+   "Low Shelf",
+   "Bell",
+   "High Shelf"
+  ],
+  "2 Amount": null,
+  "2 Freq": null,
+  "2 On": [
+   "Off",
+   "On"
+  ],
+  "2 Q": null,
+  "2 Type": [
+   "Low Shelf",
+   "Bell",
+   "High Shelf"
+  ],
+  "3 Amount": null,
+  "3 Freq": null,
+  "3 On": [
+   "Off",
+   "On"
+  ],
+  "3 Q": null,
+  "3 Type": [
+   "Low Shelf",
+   "Bell",
+   "High Shelf"
+  ],
+  "4 Amount": null,
+  "4 Freq": null,
+  "4 On": [
+   "Off",
+   "On"
+  ],
+  "4 Q": null,
+  "4 Type": [
+   "Low Shelf",
+   "Bell",
+   "High Shelf"
+  ],
+  "5 Amount": null,
+  "5 Freq": null,
+  "5 On": [
+   "Off",
+   "On"
+  ],
+  "5 Q": null,
+  "5 Type": [
+   "Low Shelf",
+   "Bell",
+   "High Shelf"
+  ],
+  "6 Amount": null,
+  "6 Freq": null,
+  "6 On": [
+   "Off",
+   "On"
+  ],
+  "6 Q": null,
+  "6 Type": [
+   "Low Shelf",
+   "Bell",
+   "High Shelf"
+  ],
+  "Attack": null,
+  "Delta": [
+   "Off",
+   "On"
+  ],
+  "Focus": null,
+  "Max Boost": null,
+  "Max Cut": null,
+  "Mix": null,
+  "Output": null,
+  "Output View": [
+   "Off",
+   "On"
+  ],
+  "Range High": null,
+  "Range Low": null,
+  "Release": null,
+  "SC From": [
+   "-",
+   "-"
+  ],
+  "SC Tap": [
+   "-",
+   "-"
+  ],
+  "Selected Node": null,
+  "Smooth": null,
+  "Space": null,
+  "Space Attack": null,
+  "Space Focus": null,
+  "Space Release": null,
+  "Space Width": null,
+  "Spread": null
+ }
+}
