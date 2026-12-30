@@ -1,7 +1,7 @@
 """Tests of tools/genexpr_run.py: the offline GenExpr runner (language core, declarations, built-ins, the shipped gen files).
 
 Every expectation is derived by hand, from a closed form (one-pole step response), from scipy (RBJ biquads) or from
-the independent hand-written Python model of the stereoSplit gen~ (cross-check); the runner is never mocked.
+the independent hand-written Python model of the fixture gen~ in fixtures/stereo_split (cross-check); the runner is never mocked.
 """
 import math
 import sys
@@ -284,8 +284,8 @@ import time  # noqa: E402
 import numpy as np  # noqa: E402
 from scipy.signal import lfilter  # noqa: E402
 
-SS = ROOT.parent / "stereoSplit"
 FIX = "test/tools/fixtures"
+STEREO = ROOT / FIX / "stereo_split"          # self-contained second project: instances and a Python model
 TOOL = str(ROOT / "tools" / "genexpr_run.py")
 
 
@@ -352,8 +352,8 @@ def test_biquad_crossover_clamps_the_cutoff_to_40_500_hz():
     assert lo == pytest.approx(cascade("lp", x, 500.0, [1 / math.sqrt(2)] * 2, 48000), abs=1e-9)
 
 
-def test_check_cli_passes_every_gen_file_of_both_projects(capsys):
-    for proj, entries in ((ROOT, ("fft_engine", "io")), (SS, ("main",))):
+def test_check_cli_passes_every_gen_file_of_this_project_and_the_fixture(capsys):
+    for proj, entries in ((ROOT, ("fft_engine", "io", "view_power")), (STEREO, ("main",))):
         for name in entries:
             assert cli_main([str(proj / "gen" / f"{name}.genexpr"), "--check"]) == 0
             assert "OK" in capsys.readouterr().out
@@ -382,8 +382,8 @@ def test_check_cli_reports_a_block_scope_error_in_a_real_file():
         bad.unlink()
 
 
-def test_stereosplit_gen_matches_the_independent_python_model_sample_exactly():
-    sys.path.insert(0, str(SS / "test" / "sim"))
+def test_stereo_fixture_gen_matches_the_independent_python_model_sample_exactly():
+    sys.path.insert(0, str(STEREO / "test" / "sim"))
     from gen_model import Gen
     n, sr = 4800, 48000
     rng = np.random.default_rng(7)
@@ -391,7 +391,7 @@ def test_stereosplit_gen_matches_the_independent_python_model_sample_exactly():
     xl = 0.3 * rng.standard_normal(n) + 0.5 * np.sin(2 * np.pi * 440 * t)
     xr = 0.2 * rng.standard_normal(n) + 0.4 * np.sin(2 * np.pi * 1200 * t)
     for pos, width, ag in [(0.0, 100.0, 1.0), (20.0, 60.0, 1.0), (-35.0, -80.0, 0.0)]:
-        g = GenProgram.from_file(str(SS / "gen" / "main.genexpr"), root=SS, samplerate=sr)
+        g = GenProgram.from_file(str(STEREO / "gen" / "main.genexpr"), root=STEREO, samplerate=sr)
         g.set_buffer("metaBuf", [0.0] * 16)
         g.set_buffer("grainBuf", [0.0] * 5120)
         for k, v in (("panPos", pos), ("panWidth", width), ("autoGain", ag)):
@@ -443,7 +443,7 @@ def test_shipped_io_passes_audio_through_and_publishes_the_peak_meter():
 
 
 def test_call_runs_a_top_level_function_of_a_real_file():
-    g = GenProgram.from_file(str(SS / "gen" / "lib" / "stereo_funcs.genexpr"), root=SS, samplerate=48000)
+    g = GenProgram.from_file(str(STEREO / "gen" / "lib" / "stereo_funcs.genexpr"), root=STEREO, samplerate=48000)
     assert g.call("stereoPos", 1.0, 1.0) == pytest.approx(0.0, abs=1e-12)     # equal powers = centre
     assert g.call("stereoPos", 0.0, 1.0) == pytest.approx(1.0, abs=1e-12)     # right only
     assert g.call("stereoPos", 0.0, 0.0) == 0.0                               # silence
