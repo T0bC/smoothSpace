@@ -142,7 +142,7 @@ PROJECT_FILE = ROOT / "project.json"
 def load_project():
     """Read project.json (pure JSON) and return it as a dict; exits with a message if missing or invalid."""
     if not PROJECT_FILE.exists():
-        sys.exit(f"{PROJECT_FILE} not found (every project has one; see tools/new_device.py)")
+        sys.exit(f"{PROJECT_FILE} not found (every project has one)")
     try:
         cfg = json.loads(PROJECT_FILE.read_text())
     except json.JSONDecodeError as e:
