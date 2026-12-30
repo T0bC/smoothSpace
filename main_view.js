@@ -21,7 +21,8 @@
  Messages (from the patch):
    buffers <metaName> <dispName> <viewName>  bind the buffers (disp: 1025 bins x reference, Smooth cut, Space cut,
                          ducking (Space in the total) in dB; view: FFT magnitudes, ch 1 main, ch 2 sidechain)
-   <param> <value>       parameter echo in gen~ units (names = the Params of gen/fft_engine.genexpr and gen/io.genexpr)
+   <param> <value>       parameter echo in gen~ units (names = the Params of gen/fft_engine.genexpr and gen/io.genexpr);
+                         names the view does not use are ignored
    selNode <1..6>        selected node
    viewOut <0|1>         1 = show the output spectrum instead of input and cuts (Delta wins)
    updateDot <0|1>       a newer release exists
@@ -107,13 +108,12 @@ var editor = modulesOk ? mEdit.create(mLayout) : null;
 var viewBox = (this && this.box) ? this.box : null;   // for the Info View text (`this` is undefined inside functions)
 
 // ---------------------------------------------------------------- state
-// Parameter values in gen~ units; the defaults are the gen~ Param defaults until the echoes arrive.
+// The parameters the picture or the editing reads, in gen~ units; the defaults are the gen~ Param defaults until the echoes arrive.
 var params = {
-    smoothAmt: 0.5, spaceAmt: 0, maxCutDb: 12, maxBoostDb: 6, mixAmt: 1, rangeLoHz: 20, rangeHiHz: 20000,
-    deltaOn: 0, outGainDb: 0
+    rangeLoHz: 20, rangeHiHz: 20000, deltaOn: 0, outGainDb: 0
 };
 (function () {
-    var on = [1, 0, 0, 0, 0, 1], type = [0, 1, 1, 1, 1, 2], freq = [60, 200, 800, 3000, 8000, 16000], amt = [-1, 0, 0, 0, 0, -1];
+    var on = [1, 0, 0, 0, 0, 1], type = [0, 1, 1, 1, 1, 2], freq = [60, 200, 800, 3000, 8000, 16000], amt = [0, 0, 0, 0, 0, 0];
     for (var k = 1; k <= 6; k++) {
         params["n" + k + "On"] = on[k - 1];
         params["n" + k + "Type"] = type[k - 1];
