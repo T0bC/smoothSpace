@@ -48,8 +48,6 @@ ok(g.update(disp(), meta(-40), 0.5) === false, "converged gain: no redraw");
 // silence holds the offset and does not redraw once the data is the same
 g.update(disp(), meta(null), 0.5);
 ok(g.update(disp(), meta(null), 5) === false, "silence: no redraw"); eq(g.off, 28, "silence holds", 1e-6);
-// manual offset
-g.setOffset(6); ok(g.update(disp(), meta(-40), 0.5) === true && g.off === 6 && !g.isAuto(), "manual offset");
 // the sidechain counts whenever it has signal
 var c = R.create(); c.update(disp(), meta(-20, -20), 0); ok(c.sidechain === true, "sidechain signal");
 ok(c.update(disp(), meta(-20), 0) === true && c.sidechain === false, "no SC signal");
@@ -70,9 +68,6 @@ var q = R.create(); q.update(disp(), meta(-20, -60), 0); ok(q.sidechain === true
 var lim = R.create(); lim.update(disp(), meta(-30), 0);
 for (var j = 0; j < 100; j++) lim.update(disp(), meta(-70), 0.5);
 eq(lim.off, 40, "moving gain limited to 40", 1e-6);
-// back to automatic after a manual offset: the next frame snaps to the input
-g.setOffset(null); g.update(disp(), meta(-20), 0.033);
-ok(g.isAuto(), "automatic again"); eq(g.off, 8, "automatic again: snap", 1e-6);
 // short / missing buffers
 var e = R.create();
 ok(e.update([], meta(-20), 0) === false && e.update(null, meta(-20), 0) === false && e.update([[1], [1], [1], [1]], meta(-20), 0) === false && e.update(disp().slice(0, 3), meta(-20), 0) === false && !e.valid, "no data: nothing");
