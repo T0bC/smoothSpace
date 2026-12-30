@@ -1,18 +1,27 @@
 # smoothSpace
 
-A Max for Live audio effect for Ableton Live 12: a dynamic EQ that works on the spectrum in fine detail. It tames resonances and clears space for other sounds.
+[![Latest release](https://img.shields.io/github/v/release/T0bC/smoothSpace?label=release)](https://github.com/T0bC/smoothSpace/releases/latest)
+[![License: GPL-3.0](https://img.shields.io/github/license/T0bC/smoothSpace)](LICENSE)
+[![Ableton Live 12](https://img.shields.io/badge/Ableton%20Live-12-black)](#requirements)
+[![Max for Live](https://img.shields.io/badge/Max%20for%20Live-device-blueviolet)](#requirements)
+[![Platform: macOS tested](https://img.shields.io/badge/platform-macOS%20tested-lightgrey)](#requirements)
+[![Demo](https://img.shields.io/badge/demo-in%20your%20browser-c76a00)](https://t0bc.github.io/smoothSpace/)
 
-<a href="https://t0bc.github.io/smoothSpace/"><img src="site/media/smoothspace-hero.gif" width="562" alt="The device on a pad and a lead: turning up Smooth cuts the resonances that stick out, then turning up Space ducks the pad where the lead sounds"></a>
+A Max for Live audio effect for Ableton Live 12: make room for a lead or a bass in a pad **without turning the whole pad down**. smoothSpace is a dynamic EQ. **Smooth** turns down frequencies that stick out. **Space** turns down frequencies where another track, the sidechain, is strong.
 
-[Try the demo in your browser](https://t0bc.github.io/smoothSpace/): the device's real drawing and engine code on synthesised signals, no Live needed, no sound.
+<p align="center">
+  <a href="https://t0bc.github.io/smoothSpace/"><img src="site/media/smoothspace-hero.gif" width="562" alt="The device on a pad and a lead: turning up Smooth cuts the resonances that stick out, then turning up Space ducks the pad where the lead sounds"></a>
+</p>
 
-**Status: in development. There is no release yet.** The controls and the display are not finished.
+**[Try the demo in your browser](https://t0bc.github.io/smoothSpace/)**: the device's real drawing and engine code on synthesised signals, no Live needed, no sound. **[Download the latest release](https://github.com/T0bC/smoothSpace/releases/latest)**.
 
 ## What it does
 
 The device measures the spectrum with an FFT and turns each frequency up or down on its own, not in bands. Because of the FFT it has a fixed latency (see below).
 
-<img src="site/media/smoothspace-tour.gif" width="562" alt="Tour of the device: Smooth cuts what sticks out, a node lowers and raises Smooth around it, Space ducks where the sidechain is strong, a range line limits the processed band, and Delta shows only what is removed">
+<p align="center">
+  <img src="site/media/smoothspace-tour.gif" width="562" alt="Tour of the device: Smooth cuts what sticks out, a node lowers and raises Smooth around it, Space ducks where the sidechain is strong, a range line limits the processed band, and Delta shows only what is removed">
+</p>
 
 ### Smooth
 
@@ -45,9 +54,7 @@ The device measures the spectrum with an FFT and turns each frequency up or down
 
 ## Install
 
-There is no release yet. When there is one:
-
-1. Download `smoothSpace.amxd` from the [latest release](https://github.com/T0bC/smoothSpace/releases).
+1. Download `smoothSpace.amxd` from the [latest release](https://github.com/T0bC/smoothSpace/releases/latest).
 2. Drag it onto a track in Live (or keep it in your User Library).
 
 ## Controls
@@ -84,4 +91,4 @@ GPL-3.0, see `LICENSE`.
 
 ## Releases
 
-Versions are `YYYY.N`; see [Releases](https://github.com/T0bC/smoothSpace/releases) for notes. There is no release yet. The device checks once per Live session whether a newer release exists (plain request to the GitHub Releases API, nothing is sent about you).
+Versions are `YYYY.N`; see [Releases](https://github.com/T0bC/smoothSpace/releases) for notes. The device checks once per Live session whether a newer release exists (plain request to the GitHub Releases API, nothing is sent about you).
