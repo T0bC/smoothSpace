@@ -723,13 +723,13 @@ window.DEVICE_PATCH = [
   "cls": "comment",
   "rect": [
    424.0,
-   49.0,
+   48.0,
    42.0,
-   11.0
+   12.0
   ],
   "text": "Smooth",
   "texton": "",
-  "fontsize": 7.5,
+  "fontsize": 8.5,
   "enum": null,
   "init": null,
   "min": null,
@@ -745,13 +745,13 @@ window.DEVICE_PATCH = [
   "cls": "comment",
   "rect": [
    424.0,
-   72.0,
+   71.0,
    42.0,
-   11.0
+   12.0
   ],
   "text": "Spread",
   "texton": "",
-  "fontsize": 7.5,
+  "fontsize": 8.5,
   "enum": null,
   "init": null,
   "min": null,
@@ -767,13 +767,13 @@ window.DEVICE_PATCH = [
   "cls": "comment",
   "rect": [
    424.0,
-   95.0,
+   94.0,
    42.0,
-   11.0
+   12.0
   ],
   "text": "Focus",
   "texton": "",
-  "fontsize": 7.5,
+  "fontsize": 8.5,
   "enum": null,
   "init": null,
   "min": null,
@@ -789,13 +789,13 @@ window.DEVICE_PATCH = [
   "cls": "comment",
   "rect": [
    424.0,
-   118.0,
+   117.0,
    42.0,
-   11.0
+   12.0
   ],
   "text": "Attack",
   "texton": "",
-  "fontsize": 7.5,
+  "fontsize": 8.5,
   "enum": null,
   "init": null,
   "min": null,
@@ -811,13 +811,13 @@ window.DEVICE_PATCH = [
   "cls": "comment",
   "rect": [
    424.0,
-   141.0,
+   140.0,
    42.0,
-   11.0
+   12.0
   ],
   "text": "Release",
   "texton": "",
-  "fontsize": 7.5,
+  "fontsize": 8.5,
   "enum": null,
   "init": null,
   "min": null,
@@ -855,13 +855,13 @@ window.DEVICE_PATCH = [
   "cls": "comment",
   "rect": [
    469.0,
-   49.0,
+   48.0,
    42.0,
-   11.0
+   12.0
   ],
   "text": "Space",
   "texton": "",
-  "fontsize": 7.5,
+  "fontsize": 8.5,
   "enum": null,
   "init": null,
   "min": null,
@@ -877,13 +877,13 @@ window.DEVICE_PATCH = [
   "cls": "comment",
   "rect": [
    469.0,
-   118.0,
+   117.0,
    42.0,
-   11.0
+   12.0
   ],
   "text": "Attack",
   "texton": "",
-  "fontsize": 7.5,
+  "fontsize": 8.5,
   "enum": null,
   "init": null,
   "min": null,
@@ -899,13 +899,13 @@ window.DEVICE_PATCH = [
   "cls": "comment",
   "rect": [
    469.0,
-   141.0,
+   140.0,
    42.0,
-   11.0
+   12.0
   ],
   "text": "Release",
   "texton": "",
-  "fontsize": 7.5,
+  "fontsize": 8.5,
   "enum": null,
   "init": null,
   "min": null,
@@ -943,13 +943,13 @@ window.DEVICE_PATCH = [
   "cls": "comment",
   "rect": [
    514.0,
-   49.0,
+   48.0,
    42.0,
-   11.0
+   12.0
   ],
   "text": "Max Cut",
   "texton": "",
-  "fontsize": 7.5,
+  "fontsize": 8.5,
   "enum": null,
   "init": null,
   "min": null,
@@ -965,13 +965,13 @@ window.DEVICE_PATCH = [
   "cls": "comment",
   "rect": [
    514.0,
-   72.0,
+   71.0,
    42.0,
-   11.0
+   12.0
   ],
   "text": "Boost",
   "texton": "",
-  "fontsize": 7.5,
+  "fontsize": 8.5,
   "enum": null,
   "init": null,
   "min": null,
@@ -987,13 +987,13 @@ window.DEVICE_PATCH = [
   "cls": "comment",
   "rect": [
    514.0,
-   95.0,
+   94.0,
    42.0,
-   11.0
+   12.0
   ],
   "text": "Mix",
   "texton": "",
-  "fontsize": 7.5,
+  "fontsize": 8.5,
   "enum": null,
   "init": null,
   "min": null,
@@ -1009,13 +1009,13 @@ window.DEVICE_PATCH = [
   "cls": "comment",
   "rect": [
    514.0,
-   118.0,
+   117.0,
    42.0,
-   11.0
+   12.0
   ],
   "text": "Output",
   "texton": "",
-  "fontsize": 7.5,
+  "fontsize": 8.5,
   "enum": null,
   "init": null,
   "min": null,
@@ -1031,13 +1031,13 @@ window.DEVICE_PATCH = [
   "cls": "comment",
   "rect": [
    469.0,
-   95.0,
+   94.0,
    42.0,
-   11.0
+   12.0
   ],
   "text": "Focus",
   "texton": "",
-  "fontsize": 7.5,
+  "fontsize": 8.5,
   "enum": null,
   "init": null,
   "min": null,
@@ -1053,13 +1053,13 @@ window.DEVICE_PATCH = [
   "cls": "comment",
   "rect": [
    469.0,
-   72.0,
+   71.0,
    42.0,
-   11.0
+   12.0
   ],
   "text": "Width",
   "texton": "",
-  "fontsize": 7.5,
+  "fontsize": 8.5,
   "enum": null,
   "init": null,
   "min": null,
