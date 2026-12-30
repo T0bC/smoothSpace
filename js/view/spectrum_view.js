@@ -123,8 +123,7 @@ function create(layout) {
         var normal = mode === "normal", sc = normal && r.sidechain, x, b, yMax = H + 4;
         var maxSm = 0, maxSp = 0, maxBo = 0, maxDuck = 0, anyWhite = false;
         var binHz = sampleRate / (2 * (r.sm.length - 1));
-        fft.dispToColumns(r.sm, binHz, sm, W, true);
-        fft.dispToColumns(r.sp, binHz, cp, W, true);
+        fft.pairToColumns(r.sm, r.sp, binHz, sm, cp, W);       // one bin per column: the sum is a real cut
         fft.dispToColumns(r.duck, binHz, du, W, true);
         for (x = 0; x < W; x++) red[x] = sm[x] + cp[x];
         if (normal) {
