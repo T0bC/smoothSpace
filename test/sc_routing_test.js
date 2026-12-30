@@ -27,6 +27,10 @@ var parentReads = 0;          // reads of canonical_parent (the script needs non
 var FAIL_NAMES = false;        // true: every "name" read throws
 var ECHO = false;              // true: a live.menu outputs a value from inside _parameter_range
 var THROW_FILL = false;        // true: the next _parameter_range outlet call throws
+var AUDIO_INPUTS = [28, 29];   // ids of the device's audio inputs (main, sidechain)
+var REFUSE = null;             // "throw": every set() throws; "ignore": set() does nothing
+var tried = [];                // set forms attempted, in order
+var mainIo = 0;                // reads / writes of the main input or output (the script catches the throw)
 
 // audioTypes(): the sidechain's available_routing_types (display names are changed by the tests).
 function audioTypes() {
@@ -78,12 +82,15 @@ LiveAPI.prototype.get = function (prop) {
     }
     if (prop === "canonical_parent") parentReads++;
     if (this.id === DEVICE) {
-        if (prop === "audio_inputs") return ["id", 28, "id", 29];
+        if (prop === "audio_inputs") {
+            for (i = 0; i < AUDIO_INPUTS.length; i++) a.push("id", AUDIO_INPUTS[i]);
+            return a;
+        }
         if (prop === "audio_outputs") return ["id", 27];
         throw new Error("unexpected device prop " + prop);
     }
     var o = IO[this.id];
-    if (o.kind === "audio_main" || o.kind === "audio_out") throw new Error("MAIN I/O READ: " + this.id);
+    if (o.kind === "audio_main" || o.kind === "audio_out") { mainIo++; throw new Error("MAIN I/O READ: " + this.id); }
     var v = { available_routing_types: o.types, routing_type: o.type,
               available_routing_channels: o.chans, routing_channel: o.chan }[prop];
     var d = {}; d[prop] = v;
@@ -92,7 +99,10 @@ LiveAPI.prototype.get = function (prop) {
 // set(): the mock Live accepts only JSON-string dicts (exercises the fallback).
 LiveAPI.prototype.set = function (prop, a, b) {
     var o = IO[this.id];
-    if (!o || o.kind === "audio_main" || o.kind === "audio_out") throw new Error("MAIN I/O WRITE: " + this.id);
+    if (!o || o.kind === "audio_main" || o.kind === "audio_out") { mainIo++; throw new Error("MAIN I/O WRITE: " + this.id); }
+    tried.push(typeof a !== "string" ? "object" : b === undefined ? "json" : "key-value");
+    if (REFUSE === "throw") throw new Error("refused");
+    if (REFUSE === "ignore") return;
     if (typeof a !== "string" || b !== undefined) throw new Error("bad form");
     var ident = JSON.parse(a).identifier, i;
     if (prop === "routing_type") {
@@ -130,6 +140,7 @@ function clearLog() { outs = [[], [], []]; writes = []; posts = []; made = 0; na
 // fresh(setup): new mock set and a newly loaded script; setup() changes the set before bang.
 function fresh(setup) {
     world(); OBS = []; TASKS = []; ECHO = false; THROW_FILL = false; FAIL_NAMES = false;
+    AUDIO_INPUTS = [28, 29]; REFUSE = null; tried = []; mainIo = 0;
     clearLog();
     load(ROOT + "/sc_routing.js");
     if (setup) setup();
@@ -394,5 +405,48 @@ check(writes.length === 0, "refilling writes nothing");
 // a menu that outputs while clear() refills it writes nothing
 writes.length = 0; ECHO = true; clear(); ECHO = false;
 check(writes.length === 0, "echo during clear: no write");
+
+// 22. a device without a sidechain input: one Console line, "-" menus, scOn 0, the main input stays untouched
+[[28], []].forEach(function (inputs) {
+    var what = inputs.length + " audio input(s): ";
+    fresh(function () { AUDIO_INPUTS = inputs; });
+    check(posts.join("") === "smotheSpace: no audio sidechain input (audio_inputs count " + inputs.length + ")\n", what + "one line about the missing input");
+    check(outs[0].join() === "R:-|-,set 0" && outs[1].join() === "R:-|-,set 0", what + "placeholder menus, got " + JSON.stringify(outs));
+    check(outs[2].join() === "scOn 0", what + "scOn 0, got " + outs[2].join());
+    type(0); type(1); channel(0); channel(1);
+    check(writes.length === 0 && tried.length === 0, what + "picks write nothing");
+    check(OBS.length === 0, what + "no observers, got " + OBS.length);
+    check(mainIo === 0, what + "main input never read or written, got " + mainIo);
+    check(posts.length === 1, what + "no further Console line");
+});
+
+// 23. Live refuses every set form (it throws, or silently ignores the set): all forms are tried, one line per
+// pick, menus and scOn show the real source, a later pick works. Also after a form has already worked once.
+function couldNot() { return posts.filter(function (p) { return p.indexOf("could not set") >= 0; }).length; }
+["throw", "ignore"].forEach(function (mode) {
+    [false, true].forEach(function (known) {
+        var what = mode + (known ? ", form known: " : ": ");
+        fresh();
+        if (known) { type(1); type(7); }   // Kick and back to No Input
+        clearLog(); tried = []; REFUSE = mode;
+        type(1);
+        check(tried.slice().sort().join() === "json,key-value,object", what + "all three forms tried, got " + tried.join());
+        check(couldNot() === 1 && posts.length === 1, what + "one could-not-set line");
+        check(writes.length === 0 && lastMenu(0).sel === 7 && outs[0][outs[0].length - 1] === "set 7", what + "From back on No Input");
+        check(scOn() === "scOn 0", what + "scOn matches the real source, got " + scOn());
+        type(2);
+        check(couldNot() === 2 && posts.length === 2, what + "one line per pick");
+        REFUSE = null; type(1);
+        check(writes.length === 1 && writes[0][2] === 34 && couldNot() === 2, what + "later pick works");
+        check(lastMenu(0).sel === 1 && scOn() === "scOn 1", what + "Kick shown");
+        // a refused Tap pick and a refused return to No Input keep the chosen source
+        clearLog(); REFUSE = mode;
+        channel(0);
+        check(couldNot() === 1 && lastMenu(1).sel === 1, what + "Tap back on Post FX");
+        type(7);
+        check(couldNot() === 2 && lastMenu(0).sel === 1 && scOn() === "scOn 1", what + "Kick stays, scOn 1, got " + scOn());
+        REFUSE = null;
+    });
+});
 
 print("SC ROUTING TEST OK");
