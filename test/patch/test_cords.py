@@ -34,6 +34,10 @@ DEVICE_CORDS = [
     "buffers ---meta ---fftdisp ---viewfft:0 -> mainView:0", "qmetro 33:0 -> mainView:0",
     "metaBuf ---meta:0 -> gen~:0", "metaBuf ---meta:0 -> send ---engine:0", "dispBuf ---fftdisp:0 -> send ---engine:0",
     "meta ---meta:0 -> js latency.js:0",                               # latency report
+    # signal vector size (dspstate~ outlet 2) for the latency report; also asked when the device is ready
+    "t b b:0 -> dspstate~:0", "dspstate~:2 -> prepend vector:0", "prepend vector:0 -> js latency.js:0",
+    # the latency attribute is written only once the device is ready
+    "t b b:0 -> ready:0", "ready:0 -> js latency.js:0",
     # device ready: bind the buffers first, then resend every parameter
     "live.thisdevice:0 -> t b b:0", "t b b:1 -> metaBuf ---meta:0", "t b b:1 -> dispBuf ---fftdisp:0",
     "t b b:0 -> outputvalue:0",
