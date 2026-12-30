@@ -1,20 +1,17 @@
 // sc_routing_test.js - jsc test for sc_routing.js
-// What: runs sc_routing.js against a mock LiveAPI whose Device I/O data is the Live API probe
-//       result of 2026-11-17 (2 audio inputs, 1 audio output, 1 MIDI input) and checks the menus
-//       and the routing writes.
+// What: runs sc_routing.js against a mock LiveAPI / Task whose Device I/O data is the Live API probe
+//       result of 2026-11-17 (2 audio inputs, 1 audio output) and checks the menus, the routing
+//       writes, the number of LiveAPI objects / name reads, observer handling and the refresh Task.
 // Why:  the routing code cannot run outside Live; this guards the safety rules (main input /
-//       output never touched), the menu protocol and the set-form fallback.
+//       output never touched), the menu protocol, the set-form fallback and the main-thread cost.
 // Run:  jsc test/sc_routing_test.js -- <project root>   (tools/run_tests.py does this)
 // Prints "SC ROUTING TEST OK" on success, throws on the first failure.
 
 var ROOT = arguments[0] || ".";
 
-// ---- mock Live data (from the probe) ----
-var AUDIO_TYPES = [["Ext. In", 1], ["Aviate", 19], ["Kick", 34], ["Bass", 35], ["4-Audio", 40],
-                   ["A-Ambience Medium", 16], ["Main", 17], ["No Input", 18]];
+// ---- mock Live data ----
+var DEVICE = 26, MASTER = 300;
 var AUDIO_CHANNELS = [["Pre FX", 50], ["Post FX", 51], ["Post Mixer", 52]];
-var MIDI_TYPES = [["All Ins", 21], ["Computer Keyboard", 22], ["M4", 23], ["Kick", 24], ["Bass", 25], ["No Input", 26]];
-var MIDI_CHANNELS = [["All Channels", 60], ["Ch. 1", 61]];
 
 // mkList(pairs): [[name, id], ...] -> [{display_name, identifier}, ...]
 function mkList(pairs) {
@@ -23,39 +20,66 @@ function mkList(pairs) {
     return out;
 }
 
-// Device I/O objects by id; NONE = the "no type chosen" state seen in the probe.
-var IO = {
-    27: { kind: "audio_out", types: mkList([["Ext. Out", 30], ["No Output", 33]]), type: { display_name: "No Output", identifier: 33 }, chans: mkList([["", 29]]), chan: { display_name: "", identifier: 29 } },
-    28: { kind: "audio_main", types: mkList(AUDIO_TYPES), type: { display_name: "No Input", identifier: 18 }, chans: mkList([["", 0]]), chan: { display_name: "", identifier: 0 } },
-    29: { kind: "audio_sc", types: mkList(AUDIO_TYPES), type: { display_name: "No Input", identifier: 18 }, chans: mkList([["", 0]]), chan: { display_name: "", identifier: 0 } },
-    30: { kind: "midi", types: mkList(MIDI_TYPES), type: { display_name: "No Input", identifier: 26 }, chans: mkList([["", 20]]), chan: { display_name: "", identifier: 20 } }
-};
-var writes = [];          // [id, prop, identifier] of every accepted set
-var rejected = 0;         // set calls in a form the mock does not accept
-var ACCEPT_FORM = "json"; // the mock Live accepts only JSON-string dicts (exercises the fallback)
-var observerCount = 0;
-var OWN_ID = 103;         // this_device canonical_parent = track "Bass" (in the set)
+var TRACKS, RETURNS, NAMES, IO;
+var writes, posts, outs, OBS, TASKS;
+var made = 0, nameReads = 0;   // LiveAPI constructions / "name" reads of tracks, returns, master
+var parentReads = 0;          // reads of canonical_parent (the script needs none)
+var FAIL_NAMES = false;        // true: every "name" read throws
+var ECHO = false;              // true: a live.menu outputs a value from inside _parameter_range
+var THROW_FILL = false;        // true: the next _parameter_range outlet call throws
 
-// LiveAPI mock: new LiveAPI(path) or new LiveAPI(callback, path); get / set / property.
+// audioTypes(): the sidechain's available_routing_types (display names are changed by the tests).
+function audioTypes() {
+    return mkList([["Ext. In", 1], ["Aviate", 19], ["Kick", 34], ["Bass", 35], ["4-Audio", 40], ["9-Pad", 41],
+                   ["A-Ambience Medium", 16], ["Main", 17], ["No Input", 18]]);
+}
+
+// world(): a fresh mock set: audio tracks, one MIDI track with an instrument ("9-Pad"), one return,
+// the device sits on track "Bass".
+function world() {
+    TRACKS = [101, 102, 103, 104, 105];
+    RETURNS = [201];
+    NAMES = { 101: "Aviate", 102: "Kick", 103: "Bass", 104: "4-Audio", 105: "9-Pad", 201: "Ambience Medium", 300: "Main" };
+    var none = { display_name: "No Input", identifier: 18 };
+    IO = {
+        27: { kind: "audio_out" },
+        28: { kind: "audio_main" },
+        29: { kind: "audio_sc", types: audioTypes(), type: none, chans: mkList([["", 0]]), chan: { display_name: "", identifier: 0 } }
+    };
+}
+
+// LiveAPI mock: new LiveAPI(path) or new LiveAPI(callback, path). Setting `property` to a name fires
+// the callback once (as Live does); a cleared property or id 0 never calls back.
 function LiveAPI(a, b) {
     var path = typeof a === "function" ? b : a;
-    if (typeof a === "function") observerCount++;
+    made++;
     this.path = path;
-    this.id = path === "this_device" ? 26 : path === "this_device canonical_parent" ? OWN_ID : parseInt(String(path).replace("id ", ""), 10);
+    this.cb = typeof a === "function" ? a : null;
+    this.id = path === "this_device" ? DEVICE : path === "live_set" ? 1 : path === "live_set master_track" ? MASTER : parseInt(String(path).replace("id ", ""), 10);
+    this.prop = "";
+    if (this.cb) OBS.push(this);
 }
-var TRACK_NAMES = { 101: "Aviate", 102: "Kick", 103: "Bass", 104: "4-Audio", 201: "Ambience Medium" };
+Object.defineProperty(LiveAPI.prototype, "property", {
+    get: function () { return this.prop; },
+    set: function (v) { this.prop = v; if (v && this.id !== 0 && this.cb) this.cb([v]); }
+});
 LiveAPI.prototype.get = function (prop) {
+    var i, a = [];
     if (this.path === "live_set") {
-        if (prop === "tracks") return ["id", 101, "id", 102, "id", 103, "id", 104];
-        if (prop === "return_tracks") return ["id", 201];
-        throw new Error("unexpected live_set prop " + prop);
+        var ids = prop === "tracks" ? TRACKS : prop === "return_tracks" ? RETURNS : null;
+        if (!ids) throw new Error("unexpected live_set prop " + prop);
+        for (i = 0; i < ids.length; i++) a.push("id", ids[i]);
+        return a;
     }
-    if (this.path === "live_set master_track") return ["Main"];
-    if (TRACK_NAMES[this.id]) return [TRACK_NAMES[this.id]];
-    if (this.path === "this_device") {
+    if (prop === "name") {
+        nameReads++;
+        if (FAIL_NAMES) throw new Error("names gone");
+        return [NAMES[this.id]];
+    }
+    if (prop === "canonical_parent") parentReads++;
+    if (this.id === DEVICE) {
         if (prop === "audio_inputs") return ["id", 28, "id", 29];
         if (prop === "audio_outputs") return ["id", 27];
-        if (prop === "midi_inputs") return MIDI_INPUTS;
         throw new Error("unexpected device prop " + prop);
     }
     var o = IO[this.id];
@@ -65,42 +89,69 @@ LiveAPI.prototype.get = function (prop) {
     var d = {}; d[prop] = v;
     return [JSON.stringify(d)];
 };
+// set(): the mock Live accepts only JSON-string dicts (exercises the fallback).
 LiveAPI.prototype.set = function (prop, a, b) {
     var o = IO[this.id];
     if (!o || o.kind === "audio_main" || o.kind === "audio_out") throw new Error("MAIN I/O WRITE: " + this.id);
-    var ident = null;
-    if (ACCEPT_FORM === "json" && typeof a === "string" && b === undefined) ident = JSON.parse(a).identifier;
-    if (ident === null) { rejected++; throw new Error("bad form"); }
+    if (typeof a !== "string" || b !== undefined) throw new Error("bad form");
+    var ident = JSON.parse(a).identifier, i;
     if (prop === "routing_type") {
-        for (var i = 0; i < o.types.length; i++) if (o.types[i].identifier === ident) o.type = o.types[i];
-        // choosing a track gives it real channels (as Live does)
-        o.chans = mkList(o.kind === "midi" ? MIDI_CHANNELS : AUDIO_CHANNELS);
-        o.chan = o.chans[1] || o.chans[0];
+        for (i = 0; i < o.types.length; i++) if (o.types[i].identifier === ident) o.type = o.types[i];
+        o.chans = mkList(AUDIO_CHANNELS);   // choosing a track gives it real channels (as Live does)
+        o.chan = o.chans[1];
     } else if (prop === "routing_channel") {
-        for (var k = 0; k < o.chans.length; k++) if (o.chans[k].identifier === ident) o.chan = o.chans[k];
+        for (i = 0; i < o.chans.length; i++) if (o.chans[i].identifier === ident) o.chan = o.chans[i];
     }
     writes.push([this.id, prop, ident]);
 };
 
-// midi_inputs of this device: the probe saw one; a Live audio effect normally has none (set in the last scenario).
-var MIDI_INPUTS = ["id", 30];
+// Task mock: schedule / cancel only record; run() executes a pending task.
+function Task(fn, obj) { this.fn = fn; this.obj = obj; this.pending = false; this.ms = null; this.scheduled = 0; TASKS.push(this); }
+Task.prototype.schedule = function (ms) { this.pending = true; this.ms = ms; this.scheduled++; };
+Task.prototype.cancel = function () { this.pending = false; };
+Task.prototype.run = function () { this.pending = false; this.fn.call(this.obj); };
 
 // ---- Max globals ----
-var posts = [];
-var outs = [[], [], []];
 function post(s) { posts.push(String(s)); }
 // outlet(n, ...): _parameter_range is recorded as "R:<item>|<item>" (items stay separate atoms), others joined by space.
 function outlet(n) {
     var a = Array.prototype.slice.call(arguments, 1);
-    outs[n].push(a[0] === "_parameter_range" ? "R:" + a.slice(1).join("|") : a.join(" "));
+    var range = a[0] === "_parameter_range";
+    if (range && THROW_FILL) { THROW_FILL = false; throw new Error("outlet failed"); }
+    outs[n].push(range ? "R:" + a.slice(1).join("|") : a.join(" "));
+    if (range && ECHO) { if (n === 0) type(0); else channel(0); }
 }
 
 var DEBUG_ON = true;
 var autowatch, inlets, outlets;   // Max js object properties (strict mode needs them to exist)
-load(ROOT + "/sc_routing.js");
+
+// clearLog(): forget the recorded output, writes, posts and counters.
+function clearLog() { outs = [[], [], []]; writes = []; posts = []; made = 0; nameReads = 0; }
+// fresh(setup): new mock set and a newly loaded script; setup() changes the set before bang.
+function fresh(setup) {
+    world(); OBS = []; TASKS = []; ECHO = false; THROW_FILL = false; FAIL_NAMES = false;
+    clearLog();
+    load(ROOT + "/sc_routing.js");
+    if (setup) setup();
+    bang();
+}
 
 // check(cond, msg): throw with msg if cond is false.
 function check(cond, msg) { if (!cond) throw new Error("FAIL: " + msg + "\n outs0=" + JSON.stringify(outs[0]) + "\n outs1=" + JSON.stringify(outs[1]) + "\n posts=" + JSON.stringify(posts)); }
+// liveObs(): observers that can still call back.
+function liveObs() { return OBS.filter(function (o) { return o.prop !== "" && o.id !== 0; }); }
+// fire(prop): Live reports a change of a property to the observers watching it.
+function fire(prop) {
+    var l = liveObs();
+    for (var i = 0; i < l.length; i++) if (l[i].prop === prop) l[i].cb([prop]);
+}
+// flush(): run the pending tasks.
+function flush() { for (var i = 0; i < TASKS.length; i++) if (TASKS[i].pending) TASKS[i].run(); }
+// change(prop): a notification followed by its refresh.
+function change(prop) { fire(prop || "available_routing_types"); flush(); }
+// pendingTasks() / schedules(): number of pending tasks / of all schedule() calls.
+function pendingTasks() { return TASKS.filter(function (t) { return t.pending; }).length; }
+function schedules() { return TASKS.reduce(function (s, t) { return s + t.scheduled; }, 0); }
 // lastMenu(n): the items and selection of live.menu n after the last _parameter_range.
 function lastMenu(n) {
     var o = outs[n], items = [], sel = null;
@@ -110,122 +161,212 @@ function lastMenu(n) {
     }
     return { items: items, sel: sel };
 }
+// from(): the From items as one string.
+function from() { return lastMenu(0).items.join("|"); }
+// scOn(): the last state sent on outlet 2.
+function scOn() { return outs[2][outs[2].length - 1]; }
+
+var FULL = "Aviate|Kick|Bass|4-Audio|9-Pad|A-Ambience Medium|Main|No Input";   // From: every track, the own one ("Bass") too
+var m, n, i;
 
 // 1. messages before the Live API is ready do nothing
-source(1); type(2);
+world(); OBS = []; TASKS = []; clearLog();
+load(ROOT + "/sc_routing.js");
+type(2); channel(0);
 check(outs[0].length === 0 && writes.length === 0, "nothing before bang");
-
-// scOn: the last state sent on outlet 2
-function scOn() { return outs[2][outs[2].length - 1]; }
 check(outlets === 3, "three outlets");
 
-// 2. live.thisdevice -> audio SC list in From, selection No Input
-bang();
+// 2. live.thisdevice -> audio SC list in From, selection No Input, one set of observers
+fresh();
 check(scOn() === "scOn 0", "No Input at load -> scOn 0, got " + scOn());
-var m = lastMenu(0);
-check(m.items.join("|") === "Aviate|Kick|4-Audio|A-Ambience Medium|Main|No Input", "audio types in From (Ext. In + own track Bass hidden)");
-check(m.sel === 5, "No Input selected");
-check(observerCount === 8, "8 observers (4 props x 2 Device I/O), got " + observerCount);
+check(from() === FULL, "audio types in From (Ext. In hidden), got " + from());
+check(lastMenu(0).sel === 7, "No Input selected");
+check(liveObs().length === 4 && OBS.length === 4, "4 observers (4 props x 1 Device I/O), got " + OBS.length);
+check(pendingTasks() === 0, "init leaves no refresh pending (it refreshes itself)");
 
-// 3. pick Kick -> written to the SIDECHAIN input (id 29) only; Tap gets Pre FX / Post FX / Post Mixer
+// 3. pick Kick -> written to the SIDECHAIN input (id 29) only, menus follow at once
 type(1);
 check(writes.length === 1 && writes[0][0] === 29 && writes[0][1] === "routing_type" && writes[0][2] === 34, "Kick -> id 29");
 check(lastMenu(0).sel === 1, "Kick selected");
 check(scOn() === "scOn 1", "a source is chosen -> scOn 1");
 check(lastMenu(1).items.join("|") === "Pre FX|Post FX|Post Mixer" && lastMenu(1).sel === 1, "Tap list + Post FX");
 check(posts.join("").indexOf("routing set via json form") >= 0, "set form reported once");
-
-// 4. Tap -> Pre FX
 channel(0);
 check(writes[1][0] === 29 && writes[1][1] === "routing_channel" && writes[1][2] === 50, "Pre FX -> id 29");
 
-// 5. MIDI -> MIDI list (the live.routing bug: it showed <none>)
-source(2);
-m = lastMenu(0);
-check(m.items.join("|") === "Kick|No Input" && m.sel === 1, "MIDI types in From (hardware + own track hidden)");
-type(0);
-check(writes[2][0] === 30 && writes[2][2] === 24, "MIDI Kick -> id 30");
-var rejBefore = rejected;
-type(1);
-check(writes[3][0] === 30 && writes[3][2] === 26, "MIDI No Input -> id 30");
-check(rejected === rejBefore, "known form used first (no rejected attempts)");
-
-// 6. back to Audio keeps the audio choice
-source(1);
-check(lastMenu(0).sel === 1 && lastMenu(0).items[0] === "Aviate", "Audio again shows Kick");
-
-// 7. Off shows the audio SC list too; out-of-range pick ignored
-source(0);
-var n = writes.length;
-type(99);
+// 4. a MIDI track with audio output (an instrument on it) stays selectable
+type(4);
+check(writes[2][0] === 29 && writes[2][2] === 41 && lastMenu(0).items[lastMenu(0).sel] === "9-Pad", "MIDI track 9-Pad picked -> id 29");
+n = writes.length; type(99);
 check(writes.length === n, "out-of-range pick ignored");
-
-// 8. never touched main input / output
-for (var w = 0; w < writes.length; w++) check(writes[w][0] === 29 || writes[w][0] === 30, "write only to 29 / 30");
 check(posts.join("").indexOf("could not") < 0 && posts.join("").indexOf("failed") < 0, "no error posts");
 
-// 9. own track current (old saved set): routing unchanged, no selection, one log line
-source(1);
-IO[29].type = { display_name: "Bass", identifier: 35 };
-posts.length = 0; var nw = writes.length;
-bang(); bang();
-check(writes.length === nw && IO[29].type.identifier === 35, "own-track routing not changed");
-check(lastMenu(0).sel === lastMenu(0).items.length - 1 && lastMenu(0).items[lastMenu(0).sel] === "-", "trailing - selected when own track is current");
-var nr = outs[0].length; nw = writes.length;
-type(lastMenu(0).items.length - 1);
-check(writes.length === nw && outs[0].length === nr + 1 && outs[0][nr].indexOf("set ") === 0, "pick of trailing - ignored, set re-sent");
-var ownLines = posts.join("").split("own track selected as sidechain - choose another track").length - 1;
-check(ownLines === 1, "own-track-current logged once, got " + ownLines);
-IO[29].type = { display_name: "No Input", identifier: 18 };
-outs[2].length = 0; onLiveChange();
+// 5. the device's own track is an ordinary entry: listed, picked, written, nothing logged
+fresh();
+posts = [];
+check(lastMenu(0).items[2] === "Bass", "own track listed");
+type(2);
+check(writes.length === 1 && writes[0][0] === 29 && writes[0][1] === "routing_type" && writes[0][2] === 35, "own track Bass -> identifier 35 to id 29, got " + JSON.stringify(writes));
+check(scOn() === "scOn 1", "own track as source -> scOn 1");
+check(posts.join("").replace("smotheSpace: routing set via json form\n", "") === "", "no Console line for the own track");
+// a saved set that routes from the own track
+fresh(function () { IO[29].type = { display_name: "Bass", identifier: 35 }; });
+check(lastMenu(0).sel === 2 && from() === FULL, "saved own-track routing shown as selected, got " + lastMenu(0).sel);
+check(writes.length === 0 && posts.length === 0, "no write, no Console line at load");
+outs[2].length = 0; IO[29].type = { display_name: "No Input", identifier: 18 }; change("routing_type");
 check(outs[2].length === 1 && scOn() === "scOn 0", "routing changed in Live back to No Input -> scOn 0");
 
-// 9b. empty list -> placeholder items + set 0; a pick of either is ignored. A live.menu (enum) needs two items to
+// 5b. current routing not in the filtered list (a hardware input in an old set): trailing "-" selected, picking it writes nothing
+fresh(function () { IO[29].type = { display_name: "Ext. In", identifier: 1 }; });
+check(from() === FULL + "|-" && lastMenu(0).sel === 8, "trailing - selected for a hardware input, got " + from() + " / " + lastMenu(0).sel);
+var nr = outs[0].length;
+type(8);
+check(writes.length === 0 && outs[0].length === nr + 1 && outs[0][nr] === "set 8", "pick of trailing - ignored, set re-sent");
+
+// 6. empty list -> placeholder items + set 0; a pick of either is ignored. A live.menu (enum) needs two items to
 // show text, with one item Live shows the number 0: no menu ever gets fewer than two.
-var saveTypes = IO[29].types; IO[29].types = mkList([]); onLiveChange();
-check(lastMenu(0).items.join("|") === "-|-" && lastMenu(0).sel === 0, "empty list -> two - items and set 0, got " + lastMenu(0).items.join("|"));
-nw = writes.length; type(0); type(1);
-check(writes.length === nw && outs[0][outs[0].length - 1] === "set 0", "pick of empty-list - ignored, selection restored");
-IO[29].types = saveTypes; onLiveChange();
+fresh();
+IO[29].types = mkList([]); change();
+check(from() === "-|-" && lastMenu(0).sel === 0, "empty list -> two - items and set 0, got " + from());
+type(0); type(1);
+check(writes.length === 0 && outs[0][outs[0].length - 1] === "set 0", "pick of empty-list - ignored, selection restored");
+IO[29].types = audioTypes(); change();
 
-// 9c. No Input: Live offers no channel list, or one nameless channel; a single named channel
-var saveChans = IO[29].chans, saveChan = IO[29].chan;
-IO[29].chans = mkList([]); IO[29].chan = null; onLiveChange();
+// 7. No Input: Live offers no channel list, or one nameless channel; a single named channel
+var CH = "available_routing_channels";
+IO[29].chans = mkList([]); IO[29].chan = null; change(CH);
 check(lastMenu(1).items.join("|") === "-|-" && lastMenu(1).sel === 0, "no channels: Tap shows -, got " + lastMenu(1).items.join("|"));
-nw = writes.length; channel(1);
-check(writes.length === nw, "pick of Tap placeholder writes nothing");
-IO[29].chans = [{ display_name: "", identifier: 77 }]; IO[29].chan = IO[29].chans[0]; onLiveChange();
+channel(1);
+check(writes.length === 0, "pick of Tap placeholder writes nothing");
+IO[29].chans = [{ display_name: "", identifier: 77 }]; IO[29].chan = IO[29].chans[0]; change(CH);
 check(lastMenu(1).items.join("|") === "-|-" && lastMenu(1).sel === 0, "nameless channel: Tap shows -, got " + lastMenu(1).items.join("|"));
-IO[29].chans = [{ display_name: "Post Mixer", identifier: 78 }]; IO[29].chan = IO[29].chans[0]; onLiveChange();
+IO[29].chans = [{ display_name: "Post Mixer", identifier: 78 }]; IO[29].chan = IO[29].chans[0]; change(CH);
 check(lastMenu(1).items.join("|") === "Post Mixer|-" && lastMenu(1).sel === 0, "one channel: second item is a placeholder, got " + lastMenu(1).items.join("|"));
-nw = writes.length; channel(1);
-check(writes.length === nw && outs[1][outs[1].length - 1] === "set 0", "pick of the padding - ignored");
-IO[29].chans = saveChans; IO[29].chan = saveChan; onLiveChange();
+channel(1);
+check(writes.length === 0 && outs[1][outs[1].length - 1] === "set 0", "pick of the padding - ignored");
 
-// 10. duplicate name: another track also called Bass -> entry kept, one log line, ids decide
-TRACK_NAMES[104] = "Bass";
-posts.length = 0; bang(); bang();
-check(lastMenu(0).items.indexOf("Bass") >= 0, "duplicate-name own track kept");
-check(posts.join("").split("could not be hidden").length - 1 === 1, "duplicate name logged once");
-TRACK_NAMES[104] = "4-Audio";
+// 8. two tracks with the same name: both listed, a pick writes the picked entry's identifier
+fresh(function () {
+    NAMES[104] = "Bass"; IO[29].types[4].display_name = "Bass";
+});
+check(from() === "Aviate|Kick|Bass|Bass|9-Pad|A-Ambience Medium|Main|No Input", "both Bass tracks listed, got " + from());
+type(3);
+check(writes[0][2] === 40 && lastMenu(0).sel === 3, "second Bass -> identifier 40");
+type(2);
+check(writes[1][2] === 35 && lastMenu(0).sel === 2, "first Bass -> identifier 35");
 
-// 11. renamed own track: hidden by id under the new name
-TRACK_NAMES[103] = "Bass 2"; AUDIO_TYPES[3][0] = "Bass 2";
-IO[29].types = mkList(AUDIO_TYPES); onLiveChange();
-check(lastMenu(0).items.indexOf("Bass 2") < 0, "renamed own track still hidden");
+// 9. renamed track: listed under the new name
+fresh();
+NAMES[102] = "Kick 2"; IO[29].types[2].display_name = "Kick 2"; change();
+check(from() === FULL.replace("Kick", "Kick 2"), "renamed track listed, got " + from());
 
-// last: a device without a MIDI input (the usual audio-effect case) is normal and must stay silent in the Console
-MIDI_INPUTS = [];
-posts.length = 0;
-init();
-check(posts.join("").indexOf("MIDI input") < 0, "no Console line for a missing MIDI input");
-
-// a failing Live API still reports "no sidechain"
-outs[2].length = 0;
+// 10. a failing Live API at init still reports "no sidechain"
+fresh();
 var realGet = LiveAPI.prototype.get;
 LiveAPI.prototype.get = function () { throw new Error("gone"); };
-init();
+outs[2].length = 0; init();
 LiveAPI.prototype.get = realGet;
 check(outs[2].join() === "scOn 0", "init failure -> scOn 0, got " + outs[2].join());
 
-print("SC ROUTING TEST OK (" + writes.length + " writes, " + outs[0].length + " From msgs, " + outs[1].length + " Tap msgs)");
+// 11. cost in a 100-track set. Constructions at load: this_device 1 + sidechain Device I/O 1 + 4 observers
+// + live_set 1 + master 1 + 100 tracks + 1 return = 109 (one object per track;
+// the device's own track is read like every other one). Name reads of one full pass: 100 tracks + 1 return + master = 102.
+fresh(function () {
+    var list = [["Ext. In", 1]];
+    TRACKS = [];
+    for (var t = 0; t < 100; t++) {
+        TRACKS.push(1000 + t);
+        NAMES[1000 + t] = "T" + t;
+        list.push(["T" + t, 2000 + t]);
+    }
+    list.push(["Main", 17], ["No Input", 18]);
+    IO[29].types = mkList(list);
+});
+check(made === 109, "109 LiveAPI objects at load, got " + made);
+check(nameReads === 102, "one full name pass at load, got " + nameReads);
+check(lastMenu(0).items.length === 102, "100 tracks + Main + No Input, got " + lastMenu(0).items.length);
+made = 0; nameReads = 0; change("routing_type");
+check(made === 0 && nameReads === 0, "routing_type notification: 0 objects / 0 name reads, got " + made + " / " + nameReads);
+type(1); channel(0);
+check(writes.length === 2 && made === 0 && nameReads === 0, "picks: 0 objects / 0 name reads, got " + made + " / " + nameReads);
+NAMES[1000] = "Renamed"; IO[29].types[1].display_name = "Renamed"; change();
+check(made === 0 && nameReads === 102, "changed types list: one full pass with cached objects, got " + made + " / " + nameReads);
+check(lastMenu(0).items[0] === "Renamed", "new name in From");
+made = 0; nameReads = 0; bang();
+check(made === 4 && nameReads === 102, "second bang: only 4 new observers, one new scan, got " + made + " / " + nameReads);
+
+// 12. several notifications before the Task runs: one scheduled Task, one refresh
+fresh();
+var before = schedules();
+outs[2].length = 0;
+fire("available_routing_types"); fire("routing_type"); fire("available_routing_channels"); fire("routing_channel");
+check(schedules() === before + 1 && pendingTasks() === 1, "one schedule for four notifications, got " + (schedules() - before));
+check(TASKS.filter(function (t) { return t.pending; })[0].ms === 100, "refresh 100 ms later");
+check(outs[2].length === 0, "no refresh before the Task runs");
+flush();
+check(outs[2].length === 1, "one refresh, got " + outs[2].length);
+fire("routing_type");
+check(schedules() === before + 2 && pendingTasks() === 1, "a notification after the run schedules again");
+
+// 13. three bangs: only 4 observers can still call back, the old ones are fully detached
+fresh();
+bang(); bang();
+check(OBS.length === 12 && liveObs().length === 4, "4 live observers of 12, got " + liveObs().length);
+check(OBS.slice(0, 8).every(function (o) { return o.property === "" && o.id === 0; }), "old observers: property \"\" and id 0");
+before = schedules(); outs[2].length = 0;
+change("routing_type");
+check(schedules() === before + 1 && outs[2].length === 1, "one notification = one refresh");
+
+// 14. notifydeleted() with a pending Task: cancelled, no observer left, no output, caches released
+fresh();
+fire("routing_type");
+check(pendingTasks() === 1, "a refresh is pending");
+notifydeleted();
+check(pendingTasks() === 0, "pending Task cancelled");
+check(liveObs().length === 0 && OBS.every(function (o) { return o.property === "" && o.id === 0; }), "no observer left");
+clearLog();
+change("routing_type"); type(1);
+check(outs[0].length + outs[1].length + outs[2].length === 0 && writes.length === 0, "nothing after notifydeleted");
+bang();
+// this_device 1 + Device I/O 1 + 4 observers + live_set 1 + master 1 + 5 tracks + 1 return = 14
+check(made === 14, "cached objects were released: a new bang creates this_device, I/O, 4 observers, live_set, master, 5 tracks, 1 return = 14, got " + made);
+
+// 17. a menu that outputs a value while it is refilled writes nothing
+fresh();
+type(1);
+writes.length = 0; ECHO = true;
+IO[29].types.splice(1, 1); IO[29].chans = mkList([["Post FX", 51], ["Post Mixer", 52]]); change();
+check(writes.length === 0, "echo while filling: no write, got " + JSON.stringify(writes));
+ECHO = false; type(0);
+check(writes.length === 1 && writes[0][2] === 34, "picks work after the refill");
+// a failing outlet call must not leave the menus locked
+THROW_FILL = true; IO[29].types = audioTypes();
+try { change(); } catch (e) { /* the mock outlet error */ }
+writes.length = 0; type(0);
+check(writes.length === 1, "picks work after a failed refill, got " + writes.length);
+
+// 18. names that exist on a plain JS object are ordinary track names
+fresh(function () {
+    NAMES[104] = "constructor"; NAMES[105] = "__proto__";
+    IO[29].types[4].display_name = "constructor"; IO[29].types[5].display_name = "__proto__";
+    IO[29].types[0].display_name = "toString";   // a hardware input, no such track
+});
+check(from() === "Aviate|Kick|Bass|constructor|__proto__|A-Ambience Medium|Main|No Input", "constructor / __proto__ tracks listed, hardware toString hidden, got " + from());
+// 19. a failed scan is not cached: the next refresh scans again
+fresh(function () { FAIL_NAMES = true; });
+check(lastMenu(0).items.indexOf("Ext. In") >= 0, "failed scan: list unfiltered");
+FAIL_NAMES = false; change("routing_type");
+check(from() === FULL, "retried at the next refresh, got " + from());
+
+// 20. the cached object of a deleted track is dropped
+fresh();
+TRACKS = [101, 102, 103, 105]; var removed = IO[29].types.splice(4, 1)[0];
+made = 0; change();
+check(made === 0 && from().indexOf("4-Audio") < 0, "track deleted");
+TRACKS = [101, 102, 103, 104, 105]; IO[29].types.splice(4, 0, removed);
+change();
+check(made === 1 && from() === FULL, "returning id gets a new object, got " + made);
+
+check(parentReads === 0, "no canonical_parent read, got " + parentReads);
+
+print("SC ROUTING TEST OK");
