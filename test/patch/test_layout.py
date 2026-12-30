@@ -27,7 +27,7 @@ LABELS = {
     "Space": ["Space", "Width", "Focus", "Attack", "Release"],
     "Output": ["Max Cut", "Boost", "Mix", "Output"],
 }
-FIXED = {"mainView": [58, 4, 360, 133], "nodeStrip": [58, 154, 360, 11], "deltaOn": [424, 4, 44, 16],
+FIXED = {"mainView": [58, 4, 360, 133], "nodeStrip": [58, 153, 360, 12], "deltaOn": [424, 4, 44, 16],
          "viewOut": [424, 23, 44, 14], "scType": [471, 4, 85, 15], "scChannel": [471, 23, 85, 14]}
 SPACE_LABELS = ["lblSpace", "lblSpWidth", "lblSpFocus", "lblSpAtk", "lblSpRel"]     # "Focus" / "Attack" / "Release" also label Smooth boxes
 UNSHOWN = ["rangeLoHz", "rangeHiHz", "selNode"] + ["n%d%s" % (n, k) for n in range(1, 7) for k in ("On",)]
@@ -69,22 +69,25 @@ def test_rects_are_whole_pixels_inside_the_device():
 
 def drawn_rect(b):
     """The rect Max really draws: a numbox is 14 high and a dial 37 whatever is saved, a comment as high as one line
-    of its font needs (15 px at 7 / 7.5 pt, 17 px at 9 pt). Other objects keep the saved height."""
+    of its font needs (15 px at 7 / 7.5 pt, 17 px at 9 pt). A live.menu draws its box 1 px inside its rect on all
+    sides (measured in Live). Other objects keep the saved height."""
     x, y, w, h = b["presentation_rect"]
     if b["maxclass"] == "comment":
         h = {7.0: 15, 7.5: 15, 9.0: 17}[b["fontsize"]]
     else:
         h = {"live.numbox": 14, "live.dial": 37}.get(b["maxclass"], h)
+    if b["maxclass"] == "live.menu":
+        x, y, w, h = x + 1, y + 1, w - 2, h - 2
     return [x, y, w, h]
 
 
-# A comment box draws its text a few px below its top (baseline 8.5 px down at 7 pt), so its first row is empty: a
-# numbox drawn 14 high may end on that row.
-TEXT_TOP = 1
+# A comment box draws its first text pixels 6 px below its rect top (measured in Live), so its top rows are empty: a
+# numbox drawn 14 high may end on the first two of them.
+TEXT_TOP = 2
 
 
 def text_rect(b):
-    """The saved rect of a label without its empty top row."""
+    """The saved rect of a label without its empty top rows."""
     x, y, w, h = b["presentation_rect"]
     return [x, y + TEXT_TOP, w, h - TEXT_TOP]
 
@@ -144,7 +147,8 @@ def test_fixed_rects():
 
 def test_type_menus_form_the_top_row_of_the_node_cells():
     """Six cells across 360 px with 2 px gaps: left edges round(i * 362 / 6). The menu (y 139, 15 high) sits
-    directly on the node strip (y 154), never over it, so a cell is 139..165 = 26 px."""
+    is drawn 1 px inside, 140..153, and sits directly on the node strip (y 153), which covers only the empty last
+    row of its rect. A cell is 140..165 = 25 px."""
     v = by_var(load())
     xs, ws = [0, 60, 121, 181, 241, 302], [58, 59, 58, 58, 59, 58]
     for n in range(1, 7):
@@ -157,37 +161,76 @@ def test_type_menus_form_the_top_row_of_the_node_cells():
         assert "click" in b["annotation"].lower() and b["annotation"] == b["hint"]
 
 
-def curve_heights(path):
-    """(left end, peak, right end) of the filter curve in a picture: the mean y of its filled outline's points
-    in the leftmost and rightmost pixel column, and the smallest y (highest point on screen)."""
+def subpaths(path):
+    """The closed sub-paths of the one filled path of a filter shape picture (20 x 14, no stroke, nothing else)."""
     svg = path.read_text()
-    assert 'viewBox="0 0 58 15"' in svg
-    curve = re.search(r'<path id="curve" d="([^"]+)"', svg).group(1)
-    pts = [(float(a), float(b)) for a, b in re.findall(r"[ML] ?([\d.]+) ([\d.]+)", curve)]
-    x0, x1 = min(p[0] for p in pts), max(p[0] for p in pts)
+    assert 'width="20" height="14" viewBox="0 0 20 14"' in svg
+    assert re.findall(r"<(\w+)", svg) == ["svg", "path"] and "stroke" not in svg, path.name
+    d = re.search(r'<path id="curve" d="([^"]+)" fill="black"', svg).group(1)
+    return [[(float(a), float(b)) for a, b in re.findall(r"[ML] ?([\d.]+) ([\d.]+)", part)]
+            for part in d.split("Z") if part.strip()]
 
-    def mean(x):
-        ys = [y for px, y in pts if abs(px - x) < 0.6]
-        return sum(ys) / len(ys)
 
-    return mean(x0), min(y for _, y in pts), mean(x1)
+def area(poly):
+    """Signed area (the sign is the winding direction)."""
+    return sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(poly, poly[1:] + poly[:1])) / 2
+
+
+def filled(parts, x, y):
+    """Nonzero fill rule: is the point painted?"""
+    wind = 0
+    for poly in parts:
+        for (ax, ay), (bx, by) in zip(poly, poly[1:] + poly[:1]):
+            if (ay <= y) != (by <= y) and ax + (y - ay) * (bx - ax) / (by - ay) > x:
+                wind += 1 if by > ay else -1
+    return wind != 0
+
+
+def pictures(patch):
+    """The three pictures a patcher names, in the enum order Low Shelf, Bell, High Shelf."""
+    return [ROOT / name for name in by_var(patch)["n1Type"]["pictures"]]
+
+
+def edge_ys(parts, right):
+    """(lowest, highest) y of the outline points at the left or right end of the picture."""
+    pts = [p for poly in parts for p in poly]
+    x = (max if right else min)(p[0] for p in pts)
+    ys = [y for px, y in pts if abs(px - x) < 0.6]
+    return min(ys), max(ys)
+
+
+def test_type_pictures_are_filled_shapes_that_use_the_picture():
+    patch = json.loads(read_amxd(ROOT / "smoothSpace.amxd")[2])["patcher"]
+    for picture in pictures(patch):
+        parts = subpaths(picture)
+        assert len({area(p) > 0 for p in parts}) == 1, "one winding: the fill rule cuts nothing out"
+        assert all(abs(area(p)) > 0.5 for p in parts), picture.name
+        xs = [x for poly in parts for x, _ in poly]
+        ys = [y for poly in parts for _, y in poly]
+        assert min(xs) >= 0 and max(xs) <= 20 and min(ys) >= 0 and max(ys) <= 14, picture.name
+        assert max(xs) - min(xs) >= 0.8 * 20 and max(ys) - min(ys) >= 0.65 * 14, picture.name
 
 
 def test_type_pictures_show_their_filter_shapes():
-    """The three pictures the packed device names, in the enum order Low Shelf, Bell, High Shelf."""
+    """Both amount directions: a shelf forks into a boost and a cut branch at its end, the bell opens into a loop."""
     patch = json.loads(read_amxd(ROOT / "smoothSpace.amxd")[2])["patcher"]
-    low, mid, high = [ROOT / name for name in by_var(patch)["n1Type"]["pictures"]]
-    left, _, right = curve_heights(low)
-    assert right - left > 4                  # starts high, ends low (SVG y grows downwards)
-    left, _, right = curve_heights(high)
-    assert left - right > 4
-    left, peak, right = curve_heights(mid)
-    assert abs(left - right) < 0.5 and left - peak > 4
-    for picture in (low, mid, high):
-        svg = picture.read_text()
-        tri = re.search(r'<path id="triangle" d="M(\d+) (\d+)L(\d+) (\d+)L(\d+) (\d+)Z"', svg)
-        ax, ay, bx, by, cx, cy = map(int, tri.groups())
-        assert ax > 40 and bx <= 58 and ay == by and cy > ay      # points down, at the right end
+    low, bell, high = [subpaths(p) for p in pictures(patch)]
+    top, bottom = edge_ys(low, False)
+    assert top < 2.5 and bottom > 11.5 and not filled(low, 2, 7)          # two branches at the left
+    assert filled(low, 2, 2.5) and filled(low, 2, 11.5) and filled(low, 17, 7)
+    top, bottom = edge_ys(low, True)
+    assert top > 6 and bottom < 8                                         # one centre line at the right
+
+    def points(parts, mirror):
+        return sorted((round(20 - x if mirror else x, 1), round(y, 1)) for poly in parts for x, y in poly)
+
+    assert points(high, False) == points(low, True)                       # the high shelf is the mirror image
+    assert points(bell, False) == points(bell, True)
+    for right in (False, True):
+        top, bottom = edge_ys(bell, right)
+        assert top > 6 and bottom < 8                                     # centre line stubs
+    assert filled(bell, 2, 7) and filled(bell, 10, 2.5) and filled(bell, 10, 11.5)
+    assert not filled(bell, 10, 7) and not filled(bell, 10, 4.5) and not filled(bell, 10, 9.5)
 
 
 def test_node_one_dials_shown_others_parked_on_the_same_slots():
@@ -221,11 +264,20 @@ def test_column_order_labels_above_boxes():
         header = texts[group.upper()]["presentation_rect"]
         assert header[0] == COLS[col] and header[2] == 42 and header[1] == 37 and header[3] == 10
         for row, (var, label) in enumerate(zip(COLUMN[group], LABELS[group])):
-            assert v[var]["presentation_rect"] == [COLS[col], 59 + 24 * row, 45, 13], var
+            assert v[var]["presentation_rect"] == [COLS[col], 60 + 23 * row, 45, 13], var
             comment = named[SPACE_LABELS[row]] if group == "Space" else texts[label]
             assert comment["text"] == label
-            assert comment["presentation_rect"] == [COLS[col], 48 + 24 * row, 42, 11], label
+            assert comment["presentation_rect"] == [COLS[col], 49 + 23 * row, 42, 11], label
     assert [b for b in boxes(load()) if b["maxclass"] == "live.line"] == []
+
+
+def test_release_boxes_end_where_the_node_cells_end():
+    """A numbox draws its box from rect y + 1 up to rect y + 13 (measured in Live)."""
+    v = by_var(load())
+    y, h = v["nodeStrip"]["presentation_rect"][1::2]
+    assert y + h == 165
+    for name in ("releaseMs", "spaceReleaseMs"):
+        assert v[name]["presentation_rect"][1] + 13 == 165, name
 
 
 def test_percent_boxes_show_a_fill_bar():
@@ -291,7 +343,10 @@ def test_info_texts():
             continue
         name = b.get("varname", b["id"])
         assert len(b.get("annotation", "")) > 20, name
-        if b["maxclass"] == "v8ui":
+        if name == "mainView":
+            # Live draws the hint over the lower edge of the box, on top of nodes that can be dragged: Info View only
+            assert "hint" not in b
+        elif b["maxclass"] == "v8ui":
             assert b.get("hint"), name
         else:
             assert b.get("annotation_name"), name
