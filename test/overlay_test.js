@@ -108,5 +108,18 @@ check(rects.length === 2 && rects[0][0] === 0 && Math.abs(rects[0][2] - dx(1000)
     Math.abs(rects[1][0] - dx(5000)) < 0.01 && Math.abs(rects[1][0] + rects[1][2] - W) < 0.01, "crossed dim: " + dimmed(5000, 1000));
 check(dimmed(5000, 1000) === dimmed(1000, 5000), "crossed dim = sorted dim");
 
+// ---- weight curve: the node weights are computed again only when a node or the width changed (141 points)
+var nWeight = 0;
+var counted = mod("js/view/curve_view.js").create(layout, { nodesFrom: nodes.nodesFrom,
+    weight: function (list, f) { nWeight++; return nodes.weight(list, f); } }, prims);
+function weights(w) { nWeight = 0; counted.draw(makeCtx(w, H), w, H, p, 1, colors, null); return nWeight; }
+p.n2On = 1; p.n2Amt = 0.5;
+check(weights(W) === 141, "first paint computes the curve: " + nWeight);
+check(weights(W) === 0 && weights(W) === 0, "repaint, same nodes and width: " + nWeight);
+p.n2Width = 2;
+check(weights(W) === 141, "node width changed: " + nWeight);
+check(weights(540) === 141, "view width changed: " + nWeight);
+check(weights(540) === 0, "repaint at the new width: " + nWeight);
+
 if (fails.length) { print("OVERLAY TEST FAILED: " + fails.join("; ")); quit(1); }
 print("OVERLAY TEST OK");
