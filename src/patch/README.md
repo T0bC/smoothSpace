@@ -3,6 +3,8 @@
 `smotheSpace.amxd` is a Max patch (JSON) with a small binary header. This folder is that patch, split into
 files you can read, diff and grep. `python3 tools/amxd.py pack` merges it back into the device;
 `python3 tools/amxd.py unpack` splits the device into it again (only needed after saving in the Max editor).
+Both refuse to overwrite changes made on the other side since the last run (`--force` overrides);
+`python3 tools/amxd.py check` says which of the two to run.
 
 ## Max basics in 30 seconds
 
