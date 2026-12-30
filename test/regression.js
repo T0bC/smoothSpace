@@ -97,7 +97,7 @@ if (TEST.reqMode === "none") {
     var failRes = { error: null };
     try {
         begin(); bind(); frame(); frame();
-        onidle(5, 5); messagename = "live_value_arc"; anything(1, 0, 0, 1); theme(); echo("mixAmt", 0.5); selNode(2); updateDot(1); frame();
+        onidle(5, 5); messagename = "live_value_arc"; anything(1, 0, 0, 1); theme(); echo("outGainDb", 3); selNode(2); updateDot(1); frame();
         onidleout(); bang(); onresize(360, 133); ondrag(9, 9, 1); onclick(350, 8, 1); frame();
         failRes.frames = cur.frames.length; failRes.posts = TEST.posts.slice();
     } catch (e) { failRes.error = String(e); }
@@ -128,7 +128,7 @@ run("plain", function () {
 run("smooth_cut", function () {
     begin(); bind();
     frame(LOUD, PEAK);
-    echo("mixAmt", 0.5); frame();
+    frame();
     mgraphics.size = [212, 100]; onresize(212, 100); frame();
     mgraphics.size = [360, 133]; onresize(360, 133); frame();
 });
@@ -140,7 +140,6 @@ run("boost", function () {
 
 run("space_cut", function () {
     begin(); bind();
-    echo("spaceAmt", 0.8);
     frame({ mainL: -20, scL: -14 }, { peak: 30, cut: 5, space: 24 });
 });
 
@@ -152,7 +151,7 @@ run("output_view", function () {
 
 run("delta", function () {
     begin(); bind();
-    echo("deltaOn", 1); echo("spaceAmt", 0.8);
+    echo("deltaOn", 1);
     frame({ mainL: -20, scL: -14 }, { peak: 30, cut: 7, space: 24 });
 });
 
@@ -190,14 +189,14 @@ run("edit_hover", function () {
     echo("rangeLoHz", 100);
     frame(LOUD, PEAK);
     onidle(350, 10); frame();            // corner: the icon
-    onidle(8 + Math.log(16000 / 20) / Math.log(1000) * 344, 115); frame();       // handle of node 6
+    onidle(8 + Math.log(16000 / 20) / Math.log(1000) * 344, 133 / 2); frame();       // handle of node 6
     onidle(8 + Math.log(5) / Math.log(1000) * 344, 70); frame();                 // Range Low line
 });
 
 run("edit_drag", function () {
     begin(); bind();
     frame(LOUD, PEAK);
-    onclick(8 + Math.log(3) / Math.log(1000) * 344, 115, 1, 0, 0, 0, 0, 0); frame();    // node 1 (60 Hz, -100 %)
+    onclick(8 + Math.log(3) / Math.log(1000) * 344, 133 / 2, 1, 0, 0, 0, 0, 0); frame();    // node 1 (60 Hz, 0 %)
     ondrag(200, 40, 1); frame();
     ondrag(200, 40, 0); frame();
 });
