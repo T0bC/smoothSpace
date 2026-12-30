@@ -70,7 +70,7 @@ There is no release yet. When there is one:
 ## Requirements
 
 - Ableton Live 12 with Max for Live (tested with Live 12.4)
-- macOS (Windows untested)
+- macOS (Windows and Push 3 standalone untested)
 
 ## License
 
