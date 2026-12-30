@@ -1,26 +1,25 @@
 // sc_routing.js - sidechain source menus through the Live API
 //
-// What: fills the strip's "From" menu (track / input) and the Set panel's "Tap" menu (Pre FX /
-//       Post FX / Post Mixer ...) from this device's Live Device I/O objects, and sets the routing
-//       when the user picks an entry. SC Source decides which Device I/O the menus show:
-//       Off / Audio -> the audio SIDECHAIN input, MIDI -> the MIDI input.
-// Why:  Max's live.routing object can point at only one port per device and, when switched from
-//       audio_inputs to midi_inputs, reported "types <none>". The Live API
-//       reads both Device I/O objects at the same time, so no port switching.
+// What: fills the strip's "From" menu (track / input) and the "Tap" menu (Pre FX / Post FX / Post
+//       Mixer ...) from this device's audio SIDECHAIN input (a Live Device I/O object), and sets the
+//       routing when the user picks an entry.
+// Why:  the Live API gives both lists, the current choice and notifications, and lets From be filtered.
 // Safety: audio_inputs[0] is the device's MAIN input and audio_outputs[0] its main output - this
 //       file never reads or writes them. Only audio_inputs[1] (sidechain pair 3/4 of
-//       `plugin~ 1 2 3 4`) and midi_inputs[0] are used.
-// Messages in: bang (from live.thisdevice: Live API ready -> init), source 0|1|2 (SC Source),
-//       type <menu index>, channel <menu index>.
+//       `plugin~ 1 2 3 4`) is used.
+// Messages in: bang (from live.thisdevice: Live API ready -> init), type <menu index>,
+//       channel <menu index>.
 // Outlets: 0 -> From live.menu, 1 -> Tap live.menu (`_parameter_range <name> ...` then `set <index>`),
 //       2 -> `scOn 0|1` (a sidechain source is chosen; sent at load and on every routing refresh).
-//       Trailing "-" items (empty list / own track hidden) are placeholders: picking one is ignored.
-// Own track hidden - the From menu never lists the track this device sits
-//       on (Live delays an own-track sidechain by one buffer, and it can feed back).
-//       Excluded by track id; kept (with a log line) if another track has the same name. A saved
-//       set that already routes from the own track is left unchanged (menu: no selection, log line).
-//       Renames: the own track's menu entry follows via the Device I/O observers (available_routing_types).
-// From lists only tracks, return tracks, Main and No Input (hardware inputs hidden).
+//       Trailing "-" items (empty list / current routing not listed) are placeholders: picking one is ignored.
+// From lists only tracks, return tracks, Main and No Input (hardware inputs hidden). MIDI tracks that
+//       output audio (with an instrument) are tracks of the set too, so they stay selectable.
+// Own track: listed on purpose, so the device can be keyed by its own track. Live delays such a
+//       sidechain by one buffer; with Post FX / Post Mixer it contains the device's own output,
+//       with Pre FX it does not.
+// Cost (runs on Live's main thread, in every instance): one LiveAPI object per id, kept; track names
+//       are read only when the list of routing types changed; observer
+//       notifications are collected into one refresh. Observers are detached before they are dropped.
 // Setting a dict property: the exact LiveAPI set syntax for dict values is not in the local docs,
 //       so setRouting() tries three forms and reads the value back; the first that works is kept
 //       and reported once in the Max Console ("smotheSpace: routing set via ...").
@@ -34,20 +33,25 @@ outlets = 3;
 var self = this;   // the js object: Max's outlet() needs it as `this` (strict mode: plain calls have none)
 
 var AUDIO_SC_INDEX = 1;   // audio_inputs[1] = sidechain pair (index 0 = main input, never touched)
-var MIDI_INDEX = 0;       // midi_inputs[0]
 var SET_FORMS = ["object", "json", "key-value"];
+var REFRESH_MS = 100;     // notifications within this time share one refresh
 
-var mode = 0;             // SC Source: 0 Off, 1 Audio, 2 MIDI
-var ready = false;        // true after init() found the Device I/O objects
-var io = { audio: null, midi: null };
+var ready = false;        // true after init() set up the Device I/O object
+var scIo = null;          // LiveAPI Device I/O of the sidechain input
 var observers = [];       // LiveAPI observers (kept referenced so they stay alive)
+var refreshTask = null;   // Task of the scheduled refresh (created on first use)
+var pending = false;      // refreshTask is scheduled
+var thisDev = null;       // LiveAPI "this_device" (created once)
+var setApi = null;        // LiveAPI "live_set" (created once)
+var masterApi = null;     // LiveAPI "live_set master_track" (created once)
+var objs = Object.create(null);   // id -> LiveAPI of tracks and return tracks
 var shown = [[], []];     // per outlet: list of {display_name, identifier} currently in the menu
+var filling = false;      // true while fillMenu() sends to a menu: its output is not a user pick
 var DEBUG = (typeof DEBUG_ON !== "undefined") ? DEBUG_ON : false;  // informational Console output (tests set DEBUG_ON); errors always print
 var shownKey = ["", ""];  // per outlet: items signature, to skip re-filling an unchanged menu
 var shownSel = [-1, -1];  // per outlet: index last sent with `set` (re-sent after an ignored "-" pick)
-var ownHidden = false;    // true if sourceNames() hid the own track from the From menu
-var ownNames = {};        // display names of the hidden own track
-var ownLogged = "";       // last own-track log note ("dup" / "cur"), avoids repeating it
+var scanKey = null;       // available types of the last successful scan (null = scan)
+var scanNames = null;     // allowed From names of that scan
 var setForm = -1;         // index into SET_FORMS that worked, -1 = unknown yet
 
 // log(text): one Max Console line, only for problems and the one-time set-form note.
@@ -65,29 +69,38 @@ function idsOf(value) {
     return ids;
 }
 
-// readProp(api, prop): a dict property of a Device I/O as a JS value (list or {display_name,
-// identifier}); LiveAPI returns it as a JSON string like '{"routing_type": {...}}'. null on error.
-function readProp(api, prop) {
+// readRaw(api, prop): a dict property of a Device I/O as LiveAPI returns it, a JSON string like
+// '{"routing_type": {...}}'. null on error.
+function readRaw(api, prop) {
     try {
         var v = api.get(prop);
-        var s = (v && v.join) ? v.join(" ") : String(v);
-        var o = JSON.parse(s);
+        return (v && v.join) ? v.join(" ") : String(v);
+    } catch (e) {
+        return null;
+    }
+}
+
+// parseProp(raw, prop): the value in such a string (list or {display_name, identifier}); null on error.
+function parseProp(raw, prop) {
+    try {
+        var o = JSON.parse(raw);
         return (o && o[prop] !== undefined) ? o[prop] : null;
     } catch (e) {
         return null;
     }
 }
 
-// currentIO(): the Device I/O the menus show for the current SC Source (MIDI -> MIDI input, else audio SC).
-function currentIO() {
-    return mode === 2 ? io.midi : io.audio;
+// readProp(api, prop): readRaw() + parseProp().
+function readProp(api, prop) {
+    return parseProp(readRaw(api, prop), prop);
 }
 
 // fillMenu(out, list, current): rebuild one live.menu (only if its items changed) and select `current`.
 // Protocol (live.menu, verified): ONE `_parameter_range <item> ...` message replaces all items
 // (each name is one atom, names with spaces stay one symbol), then `set <index>`. Empty list -> item "-" + set 0.
 // Never fewer than two items (a one-item enum shows "0" instead of its name): "-" is appended as padding.
-// Current entry not in the list (own track hidden) -> extra trailing "-" item, selected; real names keep 0..n-1.
+// Current entry not in the list (a hardware input in an old set) -> extra trailing "-" item, selected; real names keep 0..n-1.
+// `shown` is updated before any outlet call, and picks arriving during those calls are ignored.
 function fillMenu(out, list, current) {
     list = list || [];
     var names = [];
@@ -104,12 +117,17 @@ function fillMenu(out, list, current) {
     else if (idx < 0 && current && out === 0) { items.push("-"); sel = names.length; }
     if (items.length < 2) items.push("-");   // a one-item live.menu shows the number 0
     var key = items.join("\u0001");
-    if (key !== shownKey[out] || names.length === 0) {
-        outlet.apply(self, [out, "_parameter_range"].concat(items));
-        shownKey[out] = key;
-    }
     shown[out] = list;
-    if (sel >= 0) { outlet(out, "set", sel); shownSel[out] = sel; }
+    filling = true;
+    try {
+        if (key !== shownKey[out] || names.length === 0) {
+            outlet.apply(self, [out, "_parameter_range"].concat(items));
+            shownKey[out] = key;
+        }
+        if (sel >= 0) { outlet(out, "set", sel); shownSel[out] = sel; }
+    } finally {
+        filling = false;
+    }
 }
 
 // nameOf(api): the "name" property of a LiveAPI object as one string.
@@ -118,65 +136,68 @@ function nameOf(api) {
     return (v && v.join) ? v.join(" ") : String(v);
 }
 
-// ownId(): id (string) of the track this device sits on, via this_device canonical_parent; null on error.
-function ownId() {
-    try {
-        var t = new LiveAPI("this_device canonical_parent");
-        return String(t.id);
-    } catch (e) {
-        return null;
-    }
+// thisDevice(): the cached LiveAPI object "this_device".
+function thisDevice() {
+    if (!thisDev) thisDev = new LiveAPI("this_device");
+    return thisDev;
 }
 
-// sourceNames(): set of allowed From entries = names of the set's tracks, return tracks (also
-// with Live's "A-" letter prefix), the main track, plus "Main" and "No Input". The device's OWN
-// track is left out, decided by track id: its names are dropped unless
-// another track has the same name (then kept, one log line). Sets ownHidden / ownNames for
-// refresh(). null if the Live API fails (then nothing is filtered).
-function sourceNames() {
-    var names = { "Main": 1, "No Input": 1 };
-    var own = ownId();
-    var ownList = [];          // names (incl. "A-" form) of the own track
-    ownHidden = false;
-    ownNames = {};
+// apiFor(id): the LiveAPI object of an id, created on first use and reused afterwards (one object
+// per id: an existing object is never re-pointed to another one).
+function apiFor(id) {
+    var key = String(id);
+    if (!objs[key]) objs[key] = new LiveAPI("id " + id);
+    return objs[key];
+}
+
+// sourceNames(types): set of allowed From entries = names of the set's tracks, return tracks (also
+// with Live's "A-" letter prefix), the main track, plus "Main" and "No Input". Track names are read
+// only when `types` (the raw available_routing_types, which changes with every add / delete / rename)
+// differs from the last successful scan; else the stored result is returned. LiveAPI objects are
+// reused; those of deleted tracks are released. null if the Live API fails (nothing is filtered,
+// not stored).
+function sourceNames(types) {
+    if (types === scanKey) return scanNames;
+    scanKey = null;
+    var names = Object.create(null);   // no inherited keys: a track may be called "constructor"
+    names["Main"] = 1;
+    names["No Input"] = 1;
     try {
-        var set = new LiveAPI("live_set");
-        // add(id, list): other tracks' names go to `names`, the own track's names to ownList
-        var add = function (id, list) {
-            for (var i = 0; i < list.length; i++) {
-                if (own !== null && String(id) === own) ownList.push(list[i]);
-                else names[list[i]] = 1;
-            }
-        };
-        var tracks = idsOf(set.get("tracks"));
-        for (var i = 0; i < tracks.length; i++) add(tracks[i], [nameOf(new LiveAPI("id " + tracks[i]))]);
-        var rets = idsOf(set.get("return_tracks"));
-        for (var r = 0; r < rets.length; r++) {
-            var n = nameOf(new LiveAPI("id " + rets[r]));
-            add(rets[r], [n, String.fromCharCode(65 + r) + "-" + n]);
+        if (!setApi) setApi = new LiveAPI("live_set");
+        var seen = Object.create(null);
+        var tracks = idsOf(setApi.get("tracks"));
+        for (var i = 0; i < tracks.length; i++) {
+            seen[tracks[i]] = 1;
+            names[nameOf(apiFor(tracks[i]))] = 1;
         }
-        var mt = new LiveAPI("live_set master_track");
-        add(mt.id, [nameOf(mt)]);
+        var rets = idsOf(setApi.get("return_tracks"));
+        for (var r = 0; r < rets.length; r++) {
+            seen[rets[r]] = 1;
+            var n = nameOf(apiFor(rets[r]));
+            names[n] = 1;
+            names[String.fromCharCode(65 + r) + "-" + n] = 1;
+        }
+        if (!masterApi) masterApi = new LiveAPI("live_set master_track");
+        names[nameOf(masterApi)] = 1;
+        for (var id in objs) {   // release the objects of deleted tracks
+            if (!seen[id]) delete objs[id];
+        }
     } catch (e) {
         return null;
     }
-    for (var k = 0; k < ownList.length; k++) {
-        if (names[ownList[k]]) {
-            if (DEBUG && ownLogged !== "dup") log("own track name is not unique - could not be hidden from the From menu");
-            ownLogged = "dup";
-        } else {
-            ownNames[ownList[k]] = 1;
-            ownHidden = true;
-        }
-    }
+    scanKey = types;
+    scanNames = names;
     return names;
 }
 
-// tracksOnly(list): drop hardware entries (Ext. In, All Ins, Computer Keyboard, audio / MIDI
-// interfaces) from a routing type list, keep tracks, return tracks, Main, No Input (hardware inputs hidden).
-function tracksOnly(list) {
-    var names = sourceNames();
-    if (!list || !names) return list;
+// tracksOnly(raw): the list in the raw available_routing_types string without hardware entries
+// (Ext. In, All Ins, audio interfaces); tracks, return tracks, Main and No Input stay
+// (names from sourceNames(); the list is unfiltered if that fails).
+function tracksOnly(raw) {
+    var list = parseProp(raw, "available_routing_types");
+    if (!list) return list;
+    var names = sourceNames(raw);
+    if (!names) return list;
     var out = [];
     for (var i = 0; i < list.length; i++) {
         if (names[list[i].display_name]) out.push(list[i]);
@@ -184,40 +205,45 @@ function tracksOnly(list) {
     return out;
 }
 
-// checkOwnCurrent(curType): if the current routing is the hidden own track (old saved set), log it
-// once; the routing itself is left unchanged.
-function checkOwnCurrent(curType) {
-    var isOwn = ownHidden && curType && ownNames[curType.display_name];
-    if (isOwn && ownLogged !== "cur") log("own track selected as sidechain - choose another track");
-    if (isOwn) ownLogged = "cur";
-    else if (ownLogged === "cur") ownLogged = "";
-}
-
 // sendScOn(type): tell the dimming whether a sidechain source is chosen (no type / "No Input" = none).
 function sendScOn(type) {
     outlet(2, "scOn", type && type.display_name !== "No Input" ? 1 : 0);
 }
 
-// refresh(): show the current Device I/O's types (From) and channels (Tap) with their selection.
+// refresh(): show the sidechain input's types (From) and channels (Tap) with their selection.
 function refresh() {
     if (!ready) return;
-    var cur = currentIO();
-    if (!cur) {
+    if (!scIo) {
         fillMenu(0, [], null);
         fillMenu(1, [], null);
         sendScOn(null);
         return;
     }
-    var curType = readProp(cur, "routing_type");
-    fillMenu(0, tracksOnly(readProp(cur, "available_routing_types")), curType);
-    checkOwnCurrent(curType);
+    var curType = readProp(scIo, "routing_type");
+    fillMenu(0, tracksOnly(readRaw(scIo, "available_routing_types")), curType);
     sendScOn(curType);
-    fillMenu(1, readProp(cur, "available_routing_channels"), readProp(cur, "routing_channel"));
+    fillMenu(1, readProp(scIo, "available_routing_channels"), readProp(scIo, "routing_channel"));
 }
 
-// onLiveChange(): observer callback (track added / renamed / routing changed) -> refresh the menus.
+// onLiveChange(): observer callback (track added / renamed / routing changed) -> schedule one refresh.
+// Further notifications leave the scheduled time alone, so a steady stream cannot postpone it.
 function onLiveChange() {
+    if (pending) return;
+    if (!refreshTask) refreshTask = new Task(runRefresh, self);
+    pending = true;
+    refreshTask.schedule(REFRESH_MS);
+}
+
+// runRefresh(): the Task function; `pending` is cleared first so the next notification schedules again.
+function runRefresh() {
+    pending = false;
     refresh();
+}
+
+// cancelRefresh(): drop a scheduled refresh.
+function cancelRefresh() {
+    pending = false;
+    if (refreshTask) refreshTask.cancel();
 }
 
 // observe(id): watch the four routing properties of one Device I/O.
@@ -230,28 +256,52 @@ function observe(id) {
     }
 }
 
-// init(): find the sidechain audio input and the MIDI input of this device, start observing them.
+// stopObservers(): detach every observer (no property, no object) and drop the references; an
+// observer that is only dropped keeps calling back until it is garbage collected.
+function stopObservers() {
+    for (var i = 0; i < observers.length; i++) {
+        try { observers[i].property = ""; } catch (e) { /* object already gone */ }
+        try { observers[i].id = 0; } catch (e) { /* object already gone */ }
+    }
+    observers = [];
+}
+
+// ioApi(old, id): the Device I/O object for an id, reusing `old` when it already points at it.
+function ioApi(old, id) {
+    return (old && String(old.id) === String(id)) ? old : new LiveAPI("id " + id);
+}
+
+// init(): find the sidechain audio input of this device and start observing it.
 function init() {
     ready = false;
-    observers = [];
+    stopObservers();
     shownKey = ["", ""];
     shownSel = [-1, -1];
+    scanKey = null;
     try {
-        var dev = new LiveAPI("this_device");
+        var dev = thisDevice();
         var ain = idsOf(dev.get("audio_inputs"));
-        var mid = idsOf(dev.get("midi_inputs"));
-        io.audio = ain.length > AUDIO_SC_INDEX ? new LiveAPI("id " + ain[AUDIO_SC_INDEX]) : null;
-        io.midi = mid.length > MIDI_INDEX ? new LiveAPI("id " + mid[MIDI_INDEX]) : null;
-        if (!io.audio) log("no audio sidechain input (audio_inputs count " + ain.length + ")");
-        // no MIDI input is the normal case for an audio effect: no Console line
-        if (io.audio) observe(ain[AUDIO_SC_INDEX]);
-        if (io.midi) observe(mid[MIDI_INDEX]);
+        scIo = ain.length > AUDIO_SC_INDEX ? ioApi(scIo, ain[AUDIO_SC_INDEX]) : null;
+        if (!scIo) log("no audio sidechain input (audio_inputs count " + ain.length + ")");
+        if (scIo) observe(ain[AUDIO_SC_INDEX]);
+        cancelRefresh();   // setting `property` fired the observers once; init refreshes itself
         ready = true;
         refresh();
     } catch (e) {
         log("sidechain routing init failed: " + e);
         sendScOn(null);
     }
+}
+
+// notifydeleted(): Max calls this when the js object is deleted -> stop the observers and release
+// the cached LiveAPI objects.
+function notifydeleted() {
+    ready = false;
+    stopObservers();
+    cancelRefresh();
+    objs = Object.create(null);
+    thisDev = setApi = masterApi = scIo = null;
+    scanKey = scanNames = null;
 }
 
 // trySet(api, prop, id, form): one attempt to set a dict property in one syntax form.
@@ -289,14 +339,13 @@ function setRouting(api, prop, id) {
 // pick(out, prop, idx): user chose menu entry idx in umenu `out` -> set that property, refresh.
 function pick(out, prop, idx) {
     if (!ready) return;
-    var cur = currentIO();
     var item = shown[out][idx];
     if (idx >= shown[out].length) {   // trailing "-" placeholder picked: no routing change, show the real state
         if (shownSel[out] >= 0) outlet(out, "set", shownSel[out]);
         return;
     }
-    if (!cur || !item) return;
-    setRouting(cur, prop, item.identifier);
+    if (!scIo || !item) return;
+    setRouting(scIo, prop, item.identifier);
     refresh();
 }
 
@@ -305,20 +354,14 @@ function bang() {
     init();
 }
 
-// source(v): SC Source changed (0 Off, 1 Audio, 2 MIDI) -> show that Device I/O's lists.
-function source(v) {
-    mode = v | 0;
-    shownKey = ["", ""];
-    shownSel = [-1, -1];
-    refresh();
-}
-
 // type(idx): From menu pick.
 function type(idx) {
+    if (filling) return;
     pick(0, "routing_type", idx | 0);
 }
 
 // channel(idx): Tap menu pick.
 function channel(idx) {
+    if (filling) return;
     pick(1, "routing_channel", idx | 0);
 }
