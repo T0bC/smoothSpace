@@ -1,0 +1,113 @@
+/*
+ style.css  --  look of the smoothSpace demo page
+
+ WHAT   Page layout (follows the visitor's light / dark setting), the Live-style frame and controls of the device
+        replica (always dark, like the device) and the figures of "How it works".
+ WHY    Text and figures switch with prefers-color-scheme; everything inside .live keeps the device's colours.
+ USAGE  Linked by index.html. Figure colours are the --fig-* variables, read by explain.js through classes.
+*/
+
+:root {
+    --page: #f4f4f2; --ink: #1f2023; --muted: #5d6068; --line: #d6d6d2; --card: #ffffff; --accent: #b45f00;
+    --fig-space: #6f4fc4; --fig-smooth: #0b7f96; --fig-spec: #7d8087; --fig-grid: #e4e4e0;
+    --font: "Ableton Sans Medium", "Inter", system-ui, -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+    :root {
+        --page: #16171a; --ink: #dcdcdc; --muted: #9a9ca3; --line: #2b2d33; --card: #1b1c20; --accent: #ff9f2e;
+        --fig-space: #b9a2e6; --fig-smooth: #4fc3d9; --fig-spec: #8d9097; --fig-grid: #2c2e34;
+        color-scheme: dark;
+    }
+}
+* { box-sizing: border-box; }
+html, body { background: var(--page); color: var(--ink); }
+body { margin: 0; font: 15px/1.55 var(--font); padding-inline: 12px; }
+.wrap { max-width: 720px; margin: 0 auto; padding-block: 24px 40px; }
+h1 { font: 600 28px/1.2 var(--font); margin: 0 0 6px; }
+h2 { font: 600 17px/1.3 var(--font); margin: 0 0 6px; }
+p { margin: 0 0 8px; }
+a { color: var(--accent); }
+.lead { font-size: 16px; }
+.muted { color: var(--muted); font-size: 13px; }
+.links { margin-top: 10px; }
+.links a.btn { display: inline-block; font: 600 13px var(--font); border: 1px solid var(--accent); text-decoration: none; border-radius: 6px; padding: 6px 14px; margin-right: 12px; }
+
+.stage { margin-top: 16px; }
+.live { width: 564px; max-width: 100%; margin: 0 auto 8px; background: #2b2b2b; border: 1px solid #1b1b1b; border-radius: 4px; color: #e0e0e0;
+    font: 11px/1.3 var(--font); user-select: none; -webkit-user-select: none; }
+.transport { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 8px; background: #333; border-bottom: 1px solid #1b1b1b; }
+.transport button { height: 24px; padding: 0 9px; background: #1a1a1a; border: 1px solid #111; color: #e0e0e0; font: 11px var(--font); cursor: pointer; }
+.transport .tp { min-width: 52px; border-radius: 2px; }
+.transport .reset { margin-left: auto; }
+.seg { display: flex; flex-wrap: wrap; }
+.seg button[aria-pressed="true"] { background: #ffa42c; color: #1c1306; }
+.scroller { overflow-x: auto; }
+.devwrap { width: 562px; }
+.titlebar { height: 16px; background: #565656; font: 600 11px/16px var(--font); padding-left: 8px; }
+.dev { position: relative; width: 562px; height: 169px; background: #2c2c2c; }
+.dev > * { position: absolute; margin: 0; }
+.dev canvas { touch-action: none; }
+#display { cursor: crosshair; }
+.live button:focus-visible, .live [tabindex]:focus-visible, .shape:focus-within, .links a:focus-visible { outline: 2px solid #ffa42c; outline-offset: 0; }
+.label { font: 7.5px/11px var(--font); white-space: nowrap; }
+.label.klabel { font: 700 9px/11px var(--font); text-align: center; }
+.label.smooth, .label.space, .label.output { font: 700 7px/10px var(--font); }
+.label.smooth { color: #4fc3d9; }
+.label.space { color: #b9a2e6; }
+.label.output { color: #8bd44c; }
+.numbox { background: #1a1a1a; border: 1px solid #101010; overflow: hidden; cursor: ns-resize; touch-action: none; }
+.numbox i { position: absolute; top: 0; bottom: 0; background: rgba(79, 195, 217, 0.5); }
+.numbox span { position: absolute; inset: 0; font: 8px/11px var(--font); text-align: center; color: #f0f0f0; }
+.numbox.dim i { background: #3a3a3a; }
+.numbox.dim span, .chip.dim { color: #8a8a8a; }
+.knob { cursor: ns-resize; touch-action: none; }
+.knob svg { display: block; width: 50px; height: 25px; }
+.knob path { fill: none; stroke-width: 2.5; }
+.knob .track { stroke: #474747; }
+.knob .val { stroke: #4fc3d9; }
+.knob span { display: block; text-align: center; font: 8px/12px var(--font); color: #f0f0f0; }
+.knob.dim { opacity: 0.45; }
+.toggle { background: #1a1a1a; border: 1px solid #101010; color: #e0e0e0; font: 8px var(--font); padding: 0; cursor: pointer; }
+.toggle[aria-pressed="true"] { background: #ffa42c; color: #1c1306; }
+.chip { background: #1a1a1a; border: 1px solid #101010; font: 8px/12px var(--font); padding-left: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shape { background: #1a1a1a; }
+.shape.sel { background: #3a3a3a; }
+.shape svg { position: absolute; left: 50%; margin-left: -14px; top: 0; width: 20px; height: 14px; fill: #e0e0e0; }
+.shape i { position: absolute; right: 6px; top: 6px; border: 3px solid transparent; border-top-color: #9a9a9a; }
+.shape.off svg { opacity: 0.4; }
+.shape select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.info { min-height: 80px; padding: 8px 10px; border-top: 1px solid #1b1b1b; font-size: 12px; line-height: 1.45; color: #bdbdbd; }
+.info b { display: block; color: #e6e6e6; margin-bottom: 2px; }
+.info .hint { color: #8a8a8a; }
+#status { min-height: 1.5em; }
+
+.howto, .how { margin-top: 24px; }
+.howto ul { margin: 0; padding-left: 20px; color: var(--muted); font-size: 14px; }
+.howto li { margin-bottom: 6px; }
+.howto li b { color: var(--ink); font-weight: 600; }
+
+figure { margin: 14px 0; padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; min-height: 240px; }
+figure h3 { font: 600 15px/1.35 var(--font); margin: 0 0 4px; }
+figure p { font-size: 13px; color: var(--muted); }
+figure .caption { color: var(--ink); margin: 6px 0 0; min-height: 3em; }
+figure svg { display: block; width: 100%; height: auto; font: 11px var(--font); overflow: visible; }
+figure label { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+figure label input { flex: 1; min-width: 0; }
+figure label output { min-width: 5.5em; text-align: right; }
+figure input[type="range"] { accent-color: var(--fig-space); }
+#fig-smooth input, #fig-nodes input { accent-color: var(--fig-smooth); }
+svg text { fill: var(--muted); }
+svg .grid { stroke: var(--fig-grid); stroke-width: 1; fill: none; }
+svg .spec { stroke: var(--fig-spec); stroke-width: 1.5; fill: none; stroke-linejoin: round; }
+svg .space { stroke: var(--fig-space); stroke-width: 2; fill: none; }
+svg .smooth { stroke: var(--fig-smooth); stroke-width: 2; fill: none; }
+svg .space-fill { fill: var(--fig-space); fill-opacity: 0.4; stroke: var(--fig-space); stroke-width: 1; }
+svg .smooth-fill { fill: var(--fig-smooth); fill-opacity: 0.4; stroke: var(--fig-smooth); stroke-width: 1; }
+svg .zone { fill: var(--fig-space); fill-opacity: 0.12; stroke: none; }
+svg .handle { cursor: ew-resize; touch-action: none; }
+svg .handle line { stroke: var(--ink); stroke-width: 2; }
+svg .handle rect { fill: transparent; }
+svg .handle circle { fill: var(--card); stroke: var(--ink); stroke-width: 2; }
+svg .handle:focus-visible circle { fill: var(--accent); }
+svg .handle:focus { outline: none; }
+footer { margin-top: 28px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
