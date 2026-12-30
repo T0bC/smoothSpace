@@ -62,7 +62,7 @@ class Params:
     focus: float = 0.5
     attack_ms: float = 5.0
     release_ms: float = 120.0
-    space: float = 0.0
+    space: float = 0.5
     space_attack_ms: float = 10.0
     space_release_ms: float = 100.0
     max_cut: float = 12.0
@@ -70,8 +70,8 @@ class Params:
     range_lo: float = 20.0
     range_hi: float = 20000.0
     mix: float = 1.0
-    nodes: list = field(default_factory=lambda: [Node(True, 'low', 60.0, -1.0, 1.0),
-                                                 Node(True, 'high', 16000.0, -1.0, 1.0)])
+    nodes: list = field(default_factory=lambda: [Node(True, 'low', 60.0, 0.0, 1.0),
+                                                 Node(True, 'high', 16000.0, 0.0, 1.0)])
     notches: bool = False
 
 
