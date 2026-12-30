@@ -77,7 +77,7 @@ Live parameters (every box with a longname must be in `parameters.json`; n = 1..
 | `Focus` | live.numbox | 0..100 %, 50 |
 | `Attack`, `Space Attack` | live.numbox | 0.5..500 ms (exponent 4), 5 / 10 |
 | `Release`, `Space Release` | live.numbox | 10..5000 ms (exponent 4), 120 / 100 |
-| `Space` | live.numbox | 0..100 %, 0 |
+| `Space` | live.numbox | 0..100 %, 50 |
 | `Space Focus` | live.numbox | 0..100 %, 66 (sends `spaceLoDb` = 18 + 30 (1 - f), `spaceHiDb` = 12 + 12 (1 - f), f = value / 100) |
 | `Space Width` | live.numbox | 0..100 %, 0 (sends `spaceWidthOct` = value / 400: reach to each side of a sidechain peak, octaves) |
 | `Max Cut` / `Max Boost` | live.numbox | 1..24 dB, 12 / 0..12 dB, 6 |
@@ -87,12 +87,12 @@ Live parameters (every box with a longname must be in `parameters.json`; n = 1..
 | `n On` | live.text toggle | Off / On; nodes 1 and 6 On |
 | `n Type` | live.menu | Low Shelf / Bell / High Shelf; 1 Low Shelf, 6 High Shelf, else Bell |
 | `n Freq` | live.dial | 20..20000 Hz (exponent 5), 60, 200, 800, 3000, 8000, 16000 |
-| `n Amount` | live.dial | -100..100 %; nodes 1 and 6 -100, else 0 |
+| `n Amount` | live.dial | -100..100 %, 0 |
 | `n Q` | live.dial | 0.27..5.7 (exponent 2.5), 1.4142; `expr` converts to / from `n<k>Width` in octaves on `---param` / `---set` |
-| `Selected Node` | live.numbox | view state: stored only, deferred; 1 |
+| `Selected Node` | live.numbox | view state: stored with the set, not automatable, no undo step, deferred; 1 |
 | `SC From`, `SC Tap` | live.menu (hidden from automation) | filled by `sc_routing.js`, not in a bank |
 
-Banks: Main (Smooth, Spread, Focus, Space, Space Focus, Space Width, Mix, Output), Times + Limits (the four times,
+Banks: Main (Smooth, Spread, Focus, Space, Space Width, Space Focus, Mix, Output), Times + Limits (the four times,
 Max Cut / Boost, Range Low / High), Nodes 1-2, Nodes 3-4, Nodes 5-6, Types (the six types, Delta). Short names equal the
 longnames, except `Output View` ("Out"), so no two automatable parameters share one.
 
