@@ -1,0 +1,8 @@
+{
+  "_comment": "Frozen fixture copy for test/tools/test_genexpr_run.py; not kept in step with the device it came from.",
+  "name": "stereoSplit",
+  "device_type": "audio_effect",
+  "version": "2026.2",
+  "urls": {},
+  "instances": {"out": {"suffix": "O"}}
+}
