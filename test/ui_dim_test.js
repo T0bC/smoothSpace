@@ -1,7 +1,8 @@
 // ui_dim_test.js - jsc test for ui_dim.js
 // What: checks the dim rules (device off dims every listed control; a node's dials and type menu dim while that node is
 //       Off), the state intake from the parameter stream, that nothing is sent before all colours are known, that only
-//       changed controls are sent and that a theme change resends everything.
+//       changed controls are sent and that a theme change resends everything. The type menu backgrounds follow the
+//       selected node only.
 // Why:  the js only runs inside Max; the rules decide which controls look disabled. Add a truth-table row here
 //       for every rule you add in ui_dim.js.
 // Run:  jsc test/ui_dim_test.js -- <project root>   (tools/run_tests.py does this). Prints "UI DIM TEST OK".
@@ -76,7 +77,9 @@ param("scOn", 1);
 // the knob labels follow the selected node's switch
 outs = [];
 param("selNode", 2);
-eq(names(), DIAL_LABELS, "node 2 is off: only the knob labels dim");
+eq(names(), DIAL_LABELS.concat(["n1Type", "n2Type"]).sort(), "node 2 is off: knob labels dim, backgrounds of nodes 1 and 2 move");
+eq(sends().filter(function (o) { return /Type$/.test(o[3]); }).map(function (o) { return o[3] + " " + o[4]; }),
+    ["n1Type activebgcolor", "n2Type activebgcolor"], "only the two affected menu backgrounds");
 assert(tokenOf("lblFreq", "textcolor") === "live_control_zombie", "label dim");
 outs = [];
 param("selNode", 1);
@@ -105,6 +108,35 @@ device(1);
 assert(tokenOf("smoothAmt", "activeslidercolor") === "live_value_bar", "numbox back");
 assert(tokenOf("n1Freq", "activedialcolor") === null, "node 1 is off: stays dimmed, not resent");
 
+// selected menu background = surface mixed 14 % towards white, the others = the control background
+// theme(surface, control): a theme change delivering these two greys (other tokens black)
+function theme(surface, control) {
+    inlet = COLOR_INLET; bang(); outs = [];
+    TOKENS.forEach(function (t) {
+        var g = t === "live_surface_bg" ? surface : (t === "live_control_bg" ? control : 0);
+        inlet = COLOR_INLET; messagename = t; anything(g, g, g, 1);
+    });
+}
+// bg(n): the activebgcolor last sent to node n's menu, rounded
+function bg(n) {
+    var m = sends().filter(function (o) { return o[3] === "n" + n + "Type" && o[4] === "activebgcolor"; });
+    return m.length ? m[m.length - 1].slice(5).map(function (v) { return Math.round(v * 1000) / 1000; }) : null;
+}
+function bgSends() { return sends().filter(function (o) { return o[4] === "activebgcolor"; }); }
+[[0.2, 0.14, 0.312], [0.75, 0.9, 0.785]].forEach(function (t) {        // dark and light: surface, control, selected
+    theme(t[0], t[1]);
+    eq(bgSends().length, 6, "theme change: all six menus");
+    eq(bg(1), [t[2], t[2], t[2], 1], "selected node 1, surface " + t[0]);
+    for (var k = 2; k <= 6; k++) eq(bg(k), [t[1], t[1], t[1], 1], "not selected: " + k);
+});
+outs = []; device(0);
+eq(bgSends().length, 0, "device off: backgrounds untouched");
+theme(0.2, 0.14);
+eq([bg(1), bg(2)], [[0.312, 0.312, 0.312, 1], [0.14, 0.14, 0.14, 1]], "device off: the selection stays");
+outs = []; device(1); param("n2On", 0); param("n2On", 1); param("selNode", 1);
+eq(bgSends().length, 0, "device on, node switches, same selection: no background");
+assert(sends().every(function (o) { return !/bordercolor$/.test(o[4]); }), "borders are never set");
+
 // theme change resends everything, nothing while colours are incomplete
 outs = []; inlet = COLOR_INLET; bang();
 outs = [];
@@ -115,7 +147,7 @@ assert(sends()[0][5] === 0.25, "new colours used");
 // every colour of every control: the normal token when it works, a dimmed one when it does not
 // wrong(dim): "control attribute" pairs whose last colour does not match; the Space bar dims to the surface colour
 function wrong(dim) {
-    return sends().filter(function (o) {
+    return sends().filter(function (o) { return o[4] !== "activebgcolor"; }).filter(function (o) {
         var t = TOKENS[o[6]], dimmed = /zombie/.test(t) || t === "live_surface_bg";
         return dimmed !== dim;
     }).map(function (o) { return o[3] + " " + o[4]; });
