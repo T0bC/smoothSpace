@@ -19,7 +19,7 @@
  *   2. If the rule needs a new state value: add a key to `st` and store it in anything() (parameter stream) or
  *      msg_int (a new inlet; keep the colour inlet LAST and update COLOR_INLET).
  *   3. Add a row to CONTROLS with addControls([varname, ...], kind, function (s) { return <true when dimmed>; }).
- *      `kind` is a key of KINDS (dial, numbox, scNumbox, menu, text, umenu, label) = which colour attributes are switched.
+ *      `kind` is a key of KINDS (dial, numbox, scNumbox, menu, text, label) = which colour attributes are switched.
  *      The device-off condition is added to every rule automatically.
  *   4. Extend test/ui_dim_test.js with the new truth table rows.
  */
@@ -34,7 +34,7 @@ var self = this;   // the js object (strict mode: a plain function call has no `
 var DEBUG = (typeof DEBUG_ON !== "undefined") ? DEBUG_ON : false;  // informational Console output (tests set DEBUG_ON); errors always print
 
 var TOKENS = ["live_value_arc", "live_value_arc_zombie", "live_dial_fg", "live_dial_fg_zombie",
-    "live_dial_needle", "live_dial_needle_zombie", "live_control_fg", "live_control_zombie", "live_control_bg",
+    "live_dial_needle", "live_dial_needle_zombie", "live_control_fg", "live_control_zombie",
     "live_value_bar", "live_control_selection", "live_control_fg_off", "live_control_fg_off_zombie", "live_control_fg_on", "live_control_fg_on_zombie", "live_surface_bg"];
 
 // Colour attributes per box kind: [attribute, normal token, dim token]
@@ -48,8 +48,6 @@ var KINDS = {
     scNumbox: [["activeslidercolor", "live_value_bar", "live_surface_bg"], ["textcolor", "live_control_fg", "live_control_fg_off_zombie"]],
     menu: [["textcolor", "live_control_fg", "live_control_zombie"], ["tricolor", "live_control_fg", "live_control_zombie"]],
     text: [["activebgoncolor", "live_control_selection", "live_control_zombie"], ["activetextcolor", "live_control_fg_off", "live_control_fg_off_zombie"], ["activetextoncolor", "live_control_fg_on", "live_control_fg_on_zombie"]],
-    umenu: [["textcolor", "live_control_fg", "live_control_zombie"], ["arrowcolor", "live_control_fg", "live_control_zombie"],
-        ["bgfillcolor", "live_control_bg", "live_control_bg"]],
     label: [["textcolor", "live_control_fg", "live_control_zombie"]]
 };
 
@@ -79,10 +77,9 @@ addControls(["lblSpace", "lblSpAtk", "lblSpRel", "lblSpFocus", "lblSpWidth"], "l
 // the knob labels belong to the selected node
 addControls(["lblFreq", "lblAmt", "lblQ"], "label", function (s) { return !s.nodeOn[s.sel - 1]; });
 
-// per node: the switch stays readable, the node's other controls dim while it is off
+// per node: the node's controls dim while it is off (its switch is drawn by node_strip.js)
 function addNode(n) {
     var nodeOff = function (s) { return !s.nodeOn[n - 1]; };
-    addControls(["n" + n + "On"], "text");
     addControls(["n" + n + "Freq", "n" + n + "Amt", "n" + n + "Q"], "dial", nodeOff);
     addControls(["n" + n + "Type"], "menu", nodeOff);
 }
