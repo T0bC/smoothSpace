@@ -268,6 +268,18 @@ def test_node_amount_info_text():
         assert box["hint"] == text, n
 
 
+@pytest.mark.parametrize("name,text", [
+    ("Max Cut", "Max Cut: the largest reduction the processing may apply at Mix 100 %. It also sets the scale of Space."),
+    ("Max Boost", "Max Boost: the largest boost the processing may apply at Mix 100 % when Smooth is below 0."),
+    ("Smooth", "Smooth: how much resonances are turned down. Above 0 cuts the peaks that stick out, below 0 boosts them. "
+               "At sample rates of 88.2 kHz and above, low resonances are cut less."),
+])
+def test_limit_info_texts(name, text):
+    box = param_boxes()[name]
+    assert box["annotation"] == text
+    assert box["hint"] == text
+
+
 def test_defaults_and_ranges_match_gen():
     """Parameter default times its scale = the gen~ Param default; the scaled range fits the Param's min / max."""
     gen = gen_params()

@@ -725,3 +725,33 @@ def test_left_and_right_get_the_same_gain():
         total = r["rs"][-1, k] + r["rp"][-1, k]
         assert total > 3.0
         assert np.abs(r["outR"][-1, k] / r["inR"][-1, k]) == pytest.approx(10 ** (-total / 20), rel=1e-9)
+
+
+CROSSED = dict(rangeLoHz=5000, rangeHiHz=1000)
+SORTED = dict(rangeLoHz=1000, rangeHiHz=5000)
+
+
+@pytest.mark.parametrize("who", ["smooth", "space"])
+def test_crossed_range_lines_process_the_band_between_them(who):
+    # main: sines below, inside and above the band; sidechain: the loudest sine below it, two inside
+    x = tones(6144, (300.0, 0.2), (2000.0, 0.2), (9000.0, 0.2), floor=1e-3)
+    if who == "smooth":
+        sc, params, table = None, dict(smoothAmt=1, spaceAmt=0), "rs"
+    else:
+        sc = tones(6144, (300.0, 0.5), (2000.0, 0.05), (3000.0, 0.02), floor=1e-5)
+        params, table = dict(smoothAmt=0, spaceAmt=1), "rp"
+    a, b = run(x, sc=sc, **params, **CROSSED), run(x, sc=sc, **params, **SORTED)
+    for key in ("outL", "outR", "S", "rs", "rp", "rd"):
+        assert np.array_equal(a[key], b[key]), key
+    f = np.arange(BINS) * DF
+    inside = (f >= 1000) & (f <= 5000)
+    assert a[table][-1][inside].max() > 6.0 and a[table][-1][bins_of(2000)] > 3.0
+    assert np.all(a[table][:, ~inside] == 0.0)
+
+
+@pytest.mark.parametrize("space,width", [(0.0, 0.0), (1.0, 0.1)])
+def test_the_grid_width_is_zero_while_space_is_off(space, width):
+    L = spectra(noise_main(4096))[0][4]
+    e = Engine(spaceAmt=space, spaceWidthOct=0.1)
+    e.frame(L, L, L)
+    assert e.g.history("gridW") == width

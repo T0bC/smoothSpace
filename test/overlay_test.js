@@ -96,5 +96,17 @@ text.drawStatus(g, W, H, { off: 18, isAuto: function () { return true; } }, colo
 var shown = g.cmds.filter(function (c) { return c.indexOf("show_text ") === 0; });
 check(shown.join("|") === "show_text Auto +18 dB", "second row texts: " + shown.join("|"));
 
+// ---- range dimming: crossed lines dim what lies outside the band between them
+function dimmed(lo, hi) {
+    var c = makeCtx(W, H);
+    curve.drawDim(c, W, H, { rangeLoHz: lo, rangeHiHz: hi });
+    return c.cmds.filter(function (s) { return words(s)[0] === "rectangle"; }).join("|");
+}
+var dx = function (f) { return 8 + 344 * Math.log(f / 20) / Math.log(1000); };
+var rects = dimmed(5000, 1000).split("|").map(function (s) { return words(s).slice(1).map(Number); });
+check(rects.length === 2 && rects[0][0] === 0 && Math.abs(rects[0][2] - dx(1000)) < 0.01 &&
+    Math.abs(rects[1][0] - dx(5000)) < 0.01 && Math.abs(rects[1][0] + rects[1][2] - W) < 0.01, "crossed dim: " + dimmed(5000, 1000));
+check(dimmed(5000, 1000) === dimmed(1000, 5000), "crossed dim = sorted dim");
+
 if (fails.length) { print("OVERLAY TEST FAILED: " + fails.join("; ")); quit(1); }
 print("OVERLAY TEST OK");

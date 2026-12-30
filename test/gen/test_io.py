@@ -11,8 +11,8 @@ from amxd import expand_genexpr
 SR = 48000
 
 
-def make():
-    g = GenProgram.from_file("gen/io.genexpr", root=ROOT, samplerate=SR)
+def make(sr=SR):
+    g = GenProgram.from_file("gen/io.genexpr", root=ROOT, samplerate=sr)
     g.set_buffer("metaBuf", [0.0] * 16)
     return g
 
@@ -49,6 +49,16 @@ def test_output_gain_lands_on_target():
     g.set_param("outGainDb", -6)
     o = run(g, 4096, in5=1.0, in6=1.0)
     assert o[0][-1] == pytest.approx(10 ** (-6 / 20)) and o[1][-1] == o[0][-1]
+
+
+@pytest.mark.parametrize("sr", [48000, 96000, 192000])
+def test_output_gain_time_constant_is_2_ms_at_each_sample_rate(sr):
+    g = make(sr)
+    g.set_param("outGainDb", 12.0)
+    n = sr // 500                                      # 2 ms
+    got = run(g, n, in5=1.0, in6=1.0)[0][-1]
+    target = 10 ** (12 / 20)
+    assert (got - 1) / (target - 1) == pytest.approx(1 - np.exp(-1), abs=1e-9)
 
 
 def test_meta_holds_input_peaks_and_sample_rate():
