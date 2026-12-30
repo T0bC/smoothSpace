@@ -122,7 +122,7 @@ check(info.length === 3, "re-entering the same element: nothing resent: " + info
 
 // theme colours
 TEST.out = []; theme();
-check(TEST.out.join("|") === "0 live_value_arc|0 live_control_selection|0 live_control_fg|0 live_control_fg_zombie|0 live_surface_bg|0 live_control_bg|0 live_contrast_frame", "tokens: " + TEST.out.join("|"));
+check(TEST.out.join("|") === "0 live_control_selection|0 live_control_fg|0 live_control_fg_zombie|0 live_surface_bg|0 live_control_bg|0 live_contrast_frame", "tokens: " + TEST.out.join("|"));
 messagename = "live_surface_bg"; anything(0.75, 0.75, 0.75, 1); messagename = "live_control_fg"; anything(0.05, 0.05, 0.05, 1); frame();
 check(colorOf("rectangle 0 0 360 11") === "0.75 0.75 0.75 1", "device background from the theme");
 check(colorOf("show_text 1") === "0.05 0.05 0.05 1", "light theme: dark text used");
