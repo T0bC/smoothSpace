@@ -49,7 +49,7 @@ a { color: var(--accent); }
 .dev canvas { touch-action: none; }
 #display { cursor: crosshair; }
 .live button:focus-visible, .live [tabindex]:focus-visible, .shape:focus-within, .links a:focus-visible { outline: 2px solid #ffa42c; outline-offset: 0; }
-.label { font: 7.5px/11px var(--font); white-space: nowrap; }
+.label { font: 8.5px/12px var(--font); white-space: nowrap; }
 .label.klabel { font: 700 9px/11px var(--font); text-align: center; }
 .label.smooth, .label.space, .label.output { font: 700 7px/10px var(--font); }
 .label.smooth { color: #4fc3d9; }
