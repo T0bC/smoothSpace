@@ -1,9 +1,0 @@
-// envelope_host.genexpr  --  test host: runs gen/lib/envelope.genexpr on the rectified in1, out1 = envelope
-//
-// WHAT   The smallest main file that includes the shipped envelope part (declares envOut, sets envIn, includes, outputs).
-// WHY    gen/lib parts are not standalone; test/tools/test_genexpr_run.py runs the real part through this host.
-
-History envOut(0);
-envIn = abs(in1);
-// @include gen/lib/envelope.genexpr
-out1 = envOut;
