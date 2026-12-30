@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
-"""build_site.py -- copy the device's drawing code into site/device/ for the browser demo.
+"""build_site.py -- generate site/device/ (the device's code and data) for the browser demo.
 
-WHAT  Copies the entry JS (project.json "entry_js") byte for byte into site/device/ and writes site/device/modules.js,
-      which embeds every js/**/*.js module source unchanged as a string in window.SHIM.files.
-WHY   The demo page opens from file:// where fetch and ES modules are unavailable; the shim's
-      synchronous require() reads the embedded strings, so the device code runs unmodified.
-      It also writes site/device/info.js: every presentation box of the patch (position, enum items,
-      range, initial value, unit, Info title + text) so the page's device replica uses the real data.
-      The page globals are window.DEVICE_PATCH (list of controls) and window.DEVICE_VIEW ({title, info} of the
-      v8ui box that runs the entry JS).
-USAGE python3 tools/build_site.py      (project root; stdlib only; rerun after changing the device JS;
-                                        does nothing if site/ does not exist)
+WHAT  Writes into site/device/:
+        the entry JS (project.json "entry_js"), copied byte for byte;
+        modules.js  every js/**/*.js source and node_strip.js as strings in window.SHIM.files;
+        info.js     window.DEVICE_PATCH (every presentation box: position, enum items, range, initial value, unit,
+                    Info title + text), window.DEVICE_HIDDEN (the parameters without a visible box, rect null),
+                    window.DEVICE_VIEWS ([{file, rect}] of the v8ui boxes) and window.DEVICE_VIEW ({title, info}
+                    of the box that runs the entry JS);
+        engine.js   window.SMOOTH_ENGINE, the gen~ engine translated by tools/genexpr_js.py.
+WHY   The demo page opens from file:// where fetch and ES modules are unavailable; the shim's synchronous
+      require() reads the embedded strings, so the device code runs unmodified and the page shows the device's data.
+USAGE python3 tools/build_site.py      (project root; stdlib only; rerun after changing the device JS, patch or
+                                        gen/; does nothing if site/ does not exist)
 """
 import json
 import shutil
@@ -19,39 +21,65 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SITE = ROOT / "site"
-OUT = SITE / "device"
 ENTRY = json.loads((ROOT / "project.json").read_text())["entry_js"]
+SCRIPTS = ("main_view.js", "node_strip.js")   # the v8ui scripts of the device
+ENGINE = "gen/fft_engine.genexpr"
 sys.path.insert(0, str(ROOT / "tools"))
+import genexpr_js  # noqa: E402
 import patch  # noqa: E402  (reads the split patch source)
 
 
+def entry(box, rect):
+    """One control of the device as a plain dict for the page."""
+    vo = box.get("saved_attribute_attributes", {}).get("valueof", {})
+    init = vo.get("parameter_initial")
+    return {
+        "id": box.get("varname") or box["id"],
+        "cls": box["maxclass"],
+        "rect": rect,
+        "text": box.get("text", ""),
+        "texton": box.get("texton", ""),
+        "fontsize": box.get("fontsize"),
+        "enum": vo.get("parameter_enum"),
+        "init": init[0] if init else None,
+        "min": vo.get("parameter_mmin"),
+        "max": vo.get("parameter_mmax"),
+        "unit": vo.get("parameter_unitstyle"),
+        "exp": vo.get("parameter_exponent"),
+        "short": vo.get("parameter_shortname"),
+        "title": box.get("annotation_name") or "",
+        "info": box.get("annotation") or "",
+    }
+
+
+def on_screen(box):
+    """True for a box of the presentation view that is visible (x < 2000)."""
+    rect = box.get("presentation_rect")
+    return bool(box.get("presentation") and rect and rect[0] < 2000)
+
+
 def controls():
-    """List of the device's presentation boxes (visible ones, x < 2000) as plain dicts for the page."""
+    """List of the device's presentation boxes (visible ones) as plain dicts for the page."""
+    _sections, boxes = patch.load()
+    return [entry(box, box["presentation_rect"]) for _bid, (_sec, box) in boxes.items()
+            if on_screen(box) and box["maxclass"] != "v8ui"]
+
+
+def hidden_controls():
+    """The Live parameters without a visible box (nodes 2..6, range lines): the views set them; rect is None."""
+    _sections, boxes = patch.load()
+    return [entry(box, None) for _bid, (_sec, box) in boxes.items()
+            if box["maxclass"].startswith("live.") and box.get("parameter_enable") and not on_screen(box)]
+
+
+def views():
+    """File and presentation rect of every v8ui box."""
     _sections, boxes = patch.load()
     out = []
     for _bid, (_sec, box) in boxes.items():
-        rect = box.get("presentation_rect")
-        if not box.get("presentation") or not rect or rect[0] >= 2000 or box["maxclass"] == "v8ui":
-            continue
-        vo = box.get("saved_attribute_attributes", {}).get("valueof", {})
-        init = vo.get("parameter_initial")
-        out.append({
-            "id": box.get("varname") or box["id"],
-            "cls": box["maxclass"],
-            "rect": rect,
-            "text": box.get("text", ""),
-            "texton": box.get("texton", ""),
-            "fontsize": box.get("fontsize"),
-            "enum": vo.get("parameter_enum"),
-            "init": init[0] if init else None,
-            "min": vo.get("parameter_mmin"),
-            "max": vo.get("parameter_mmax"),
-            "unit": vo.get("parameter_unitstyle"),
-            "exp": vo.get("parameter_exponent"),
-            "short": vo.get("parameter_shortname"),
-            "title": box.get("annotation_name") or "",
-            "info": box.get("annotation") or "",
-        })
+        if box["maxclass"] == "v8ui" and on_screen(box):
+            text = json.dumps(box)
+            out += [{"file": f, "rect": box["presentation_rect"]} for f in SCRIPTS if f in text]
     return out
 
 
@@ -63,19 +91,14 @@ def view_box(boxes):
     return "View", ""
 
 
-def main():
-    """Copy the sources, regenerate modules.js, print a one-line summary."""
-    if not SITE.exists():
-        print("site/ not found: nothing to build (create site/ first)")
-        return
-    if OUT.exists():
-        shutil.rmtree(OUT)
-    OUT.mkdir(parents=True)
-    shutil.copyfile(ROOT / ENTRY, OUT / ENTRY)
+def modules_source():
+    """Text of modules.js: the js/ modules and the second view script as strings."""
     files = {}
     for src in sorted((ROOT / "js").rglob("*.js")) if (ROOT / "js").exists() else []:
-        rel = src.relative_to(ROOT).as_posix()
-        files[rel] = (src.read_text(encoding="utf-8"))
+        files[src.relative_to(ROOT).as_posix()] = src.read_text(encoding="utf-8")
+    for name in SCRIPTS:
+        if name != ENTRY:
+            files[name] = (ROOT / name).read_text(encoding="utf-8")
     lines = [
         "/* modules.js -- generated by tools/build_site.py: the device modules as strings for the shim's require(). */",
         "window.SHIM = window.SHIM || {};",
@@ -84,15 +107,34 @@ def main():
     items = ["    %s: %s" % (json.dumps(k), json.dumps(v).replace("</", "<\\/")) for k, v in files.items()]
     lines.append(",\n".join(items))
     lines.append("};")
-    (OUT / "modules.js").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    ctl = controls()
+    return "\n".join(lines) + "\n"
+
+
+def info_source():
+    """Text of info.js: controls, hidden parameters and view boxes."""
     title, info = view_box(patch.load()[1])
-    (OUT / "info.js").write_text(
-        "/* info.js -- generated by tools/build_site.py: the device's presentation boxes with their Info texts. */\n"
-        "window.DEVICE_PATCH = " + json.dumps(ctl, indent=1).replace("</", "<\\/") + ";\n"
-        "window.DEVICE_VIEW = " + json.dumps({"title": title, "info": info}) + ";\n", encoding="utf-8")
-    print("site/device: info.js with %d controls;" % len(ctl), end=" ")
-    print("site/device: %s + %d modules" % (ENTRY, len(files)))
+    js = lambda value: json.dumps(value, indent=1).replace("</", "<\\/")
+    return ("/* info.js -- generated by tools/build_site.py: the device's presentation boxes with their Info texts. */\n"
+            "window.DEVICE_PATCH = " + js(controls()) + ";\n"
+            "window.DEVICE_HIDDEN = " + js(hidden_controls()) + ";\n"
+            "window.DEVICE_VIEWS = " + js(views()) + ";\n"
+            "window.DEVICE_VIEW = " + json.dumps({"title": title, "info": info}) + ";\n")
+
+
+def main(site=SITE):
+    """Copy the entry script, regenerate modules.js, info.js and engine.js into <site>/device, print one summary line."""
+    out = Path(site) / "device"
+    if not Path(site).exists():
+        print("site/ not found: nothing to build (create site/ first)")
+        return
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+    shutil.copyfile(ROOT / ENTRY, out / ENTRY)
+    (out / "modules.js").write_text(modules_source(), encoding="utf-8")
+    (out / "info.js").write_text(info_source(), encoding="utf-8")
+    (out / "engine.js").write_text(genexpr_js.engine_source(ROOT / ENGINE, ROOT), encoding="utf-8")
+    print("site/device: %s, modules.js, info.js (%d controls), engine.js" % (ENTRY, len(controls())))
 
 
 if __name__ == "__main__":
