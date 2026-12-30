@@ -9,8 +9,9 @@ function mod(path) { var m = { exports: {} }; (new Function("module", "exports",
 var fails = [];
 function check(c, msg) { if (!c) fails.push(msg); }
 var prims = mod("js/core/prims.js"), axes = mod("js/core/axes.js"), nodes = mod("js/model/nodes.js"), layout = mod("js/view/layout.js");
-var grid = mod("js/view/grid_view.js").create(layout, prims), info = mod("js/view/info_view.js").create();
-var curve = mod("js/view/curve_view.js").create(layout, nodes, prims), text = mod("js/view/text_view.js").create(layout, axes);
+var theme = mod("js/view/theme.js");
+var grid = mod("js/view/grid_view.js").create(layout, prims, theme.CANVAS), info = mod("js/view/info_view.js").create(theme.CANVAS);
+var curve = mod("js/view/curve_view.js").create(layout, nodes, prims, theme.CANVAS), text = mod("js/view/text_view.js").create(layout, axes);
 var edit = mod("js/view/edit.js").create(layout);
 var W = 360, H = 125;
 var colors = { curve: [0, 1, 1, 1], accent: [1, 0.6, 0, 1], fg: [0.9, 0.9, 0.9, 1], dim: [0.5, 0.5, 0.5, 1], record: [1, 0, 0, 1] };
@@ -111,7 +112,7 @@ check(dimmed(5000, 1000) === dimmed(1000, 5000), "crossed dim = sorted dim");
 // ---- weight curve: the node weights are computed again only when a node or the width changed (141 points)
 var nWeight = 0;
 var counted = mod("js/view/curve_view.js").create(layout, { nodesFrom: nodes.nodesFrom,
-    weight: function (list, f) { nWeight++; return nodes.weight(list, f); } }, prims);
+    weight: function (list, f) { nWeight++; return nodes.weight(list, f); } }, prims, theme.CANVAS);
 function weights(w) { nWeight = 0; counted.draw(makeCtx(w, H), w, H, p, 1, colors, null); return nWeight; }
 p.n2On = 1; p.n2Amt = 0.5;
 check(weights(W) === 141, "first paint computes the curve: " + nWeight);
@@ -120,6 +121,21 @@ p.n2Width = 2;
 check(weights(W) === 141, "node width changed: " + nWeight);
 check(weights(540) === 141, "view width changed: " + nWeight);
 check(weights(540) === 0, "repaint at the new width: " + nWeight);
+
+// ---- shared colours: canvas #1e1e1e, fallbacks of Live's dark theme (accent #ffa733, text #e0e0e0, dimmed #8a8a8a)
+function bytes(c) { return c.map(function (v) { return Math.round(v * 255); }).join(); }
+check(bytes([theme.CANVAS]) === "30", "canvas grey: " + theme.CANVAS);
+check(bytes(theme.FALLBACK.accent) === "255,167,51,255" && bytes(theme.FALLBACK.fg) === "224,224,224,255" &&
+    bytes(theme.FALLBACK.dim) === "138,138,138,255", "fallback colours: " + JSON.stringify(theme.FALLBACK));
+// the views paint the canvas colour they are given (grid background, icon backing, label box and handle fill)
+function sources(c) { return c.cmds.filter(function (s) { return s.indexOf("set_source_rgba 0.5 0.5 0.5 ") === 0; }).map(function (s) { return words(s)[4]; }).join(); }
+g = makeCtx(W, H); mod("js/view/grid_view.js").create(layout, prims, 0.5).drawGrid(g, W, H);
+check(sources(g) === "1", "grid canvas: " + sources(g));
+g = makeCtx(W, H); mod("js/view/info_view.js").create(0.5).draw(g, W, H, false, 0, colors);
+check(sources(g) === "1", "icon backing: " + sources(g));
+p.n3On = 1;
+g = makeCtx(W, H); mod("js/view/curve_view.js").create(layout, nodes, prims, 0.5).draw(g, W, H, p, 2, colors, null);
+check(sources(g) === "0.92,0.92,0.9,1", "range label boxes, idle handle fill, selected number: " + sources(g));
 
 if (fails.length) { print("OVERLAY TEST FAILED: " + fails.join("; ")); quit(1); }
 print("OVERLAY TEST OK");

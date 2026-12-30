@@ -449,4 +449,48 @@ function couldNot() { return posts.filter(function (p) { return p.indexOf("could
     });
 });
 
+// 24. names of another UI language: without a "No Input" entry the last two entries (Main, No Input) count by
+// position; hardware inputs stay hidden and scOn follows the last entry
+function german() {
+    IO[29].types = mkList([["Ext. Eingang", 1], ["Aviate", 19], ["Kick", 34], ["Bass", 35], ["4-Audio", 40], ["9-Pad", 41],
+                           ["A-Ambience Medium", 16], ["Haupt", 17], ["Kein Eingang", 18]]);
+    IO[29].type = { display_name: "Kein Eingang", identifier: 18 };
+}
+var GERMAN = "Aviate|Kick|Bass|4-Audio|9-Pad|A-Ambience Medium|Haupt|Kein Eingang";
+fresh(german);
+check(from() === GERMAN && lastMenu(0).sel === 7, "localized: Main and No Input listed, hardware hidden, got " + from() + " / " + lastMenu(0).sel);
+check(scOn() === "scOn 0", "localized No Input -> scOn 0, got " + scOn());
+type(1);
+check(writes[0][2] === 34 && scOn() === "scOn 1", "a track -> scOn 1");
+type(6);
+check(writes[1][2] === 17 && scOn() === "scOn 1", "localized Main is a source");
+made = 0; nameReads = 0; type(7);
+check(writes[2][2] === 18 && scOn() === "scOn 0", "back to the last entry -> scOn 0, got " + scOn());
+check(made === 0 && nameReads === 0, "position rule costs no objects / name reads, got " + made + " / " + nameReads);
+// the entry is told apart by identifier: a track of the same name is a source
+fresh(function () { german(); NAMES[102] = "Kein Eingang"; IO[29].types[2].display_name = "Kein Eingang"; IO[29].type = IO[29].types[2]; });
+check(scOn() === "scOn 1", "a track named like the last entry is a source, got " + scOn());
+
+// 25. a last entry that is a track or return track of the set is never taken for No Input
+[["A-Ambience Medium", 16], ["9-Pad", 41]].forEach(function (last) {
+    fresh(function () {
+        IO[29].types = mkList([["Aviate", 19], ["Ext. In", 1], last]);
+        IO[29].type = { display_name: last[0], identifier: last[1] };
+    });
+    check(scOn() === "scOn 1", last[0] + " last: scOn 1, got " + scOn());
+    check(from() === "Aviate|" + last[0], last[0] + " last: hardware before it stays hidden, got " + from());
+});
+
+// 26. without track names (failed scan) the position says nothing: unfiltered list, every entry a source
+fresh(function () { german(); FAIL_NAMES = true; });
+check(lastMenu(0).items.length === 9 && scOn() === "scOn 1", "failed scan, localized: unfiltered, scOn 1, got " + from() + " / " + scOn());
+fresh(function () { FAIL_NAMES = true; });
+check(lastMenu(0).items.length === 9 && scOn() === "scOn 0", "failed scan, English: No Input by name, got " + scOn());
+
+// 27. no types list: nothing to take a position from
+fresh(function () { german(); IO[29].types = null; });
+check(from() === "-|-" && scOn() === "scOn 1", "null list: placeholders, routing counts as a source, got " + from() + " / " + scOn());
+fresh(function () { german(); IO[29].types = []; });
+check(from() === "-|-" && scOn() === "scOn 1", "empty list, got " + from() + " / " + scOn());
+
 print("SC ROUTING TEST OK");

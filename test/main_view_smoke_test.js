@@ -13,7 +13,7 @@ var ROOT = String(arguments[0] || ".").replace(/\/?$/, "/");
 load(ROOT + "test/mocks.js");
 load(ROOT + "test/fixtures.js");
 TEST.root = ROOT;
-var NMOD = 12;
+var NMOD = 13;
 
 var fails = [], nChecks = 0;
 function check(c, msg) { nChecks++; if (!c) fails.push(msg); }
@@ -471,6 +471,13 @@ var errs = TEST.posts.filter(function (p) { return p.indexOf("smoothSpace: could
 check(errs.length === NMOD && !TEST.posts.some(function (p) { return p.indexOf("modules loaded via") >= 0; }), "none: error lines " + errs.length);
 frame();
 check(texts().some(function (s) { return s.indexOf("module load failed") >= 0; }), "red hint painted");
+check(has("set_source_rgba 0 0 0 1"), "no colour module: hint on black");
+// one other module missing: the hint sits on the canvas colour
+var realRequire = require;
+require = function (n) { if (n.indexOf("edit.js") >= 0) throw new Error("gone"); return realRequire(n); };
+fresh("dot"); frame();
+require = realRequire;
+check(modulesOk === false && has("set_source_rgba 0.118 0.118 0.118 1") && !has("set_source_rgba 0 0 0 1"), "hint on the canvas colour");
 
 if (fails.length) { print("MAIN VIEW TEST FAILED: " + fails.join("; ")); quit(1); }
 print("MAIN VIEW TEST OK (" + nChecks + " checks)");

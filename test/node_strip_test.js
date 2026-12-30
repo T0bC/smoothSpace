@@ -39,15 +39,19 @@ function click(x, y) { TEST.out = []; onclick(x, y, 1, 0, 0, 0, 0, 0); return TE
 
 ["dot", "bare"].forEach(function (mode) {
     fresh(mode);
-    check(modulesOk === true && TEST.reqLog.length === 1 && TEST.posts.length === 0, mode + ": module loads silently: " + TEST.posts.join("|"));
+    check(modulesOk === true && TEST.reqLog.length === 2 && TEST.posts.length === 0, mode + ": modules load silently: " + TEST.posts.join("|"));
 });
 fresh("none");
-check(modulesOk === false && TEST.posts.length === 1 && TEST.posts[0].indexOf("smoothSpace: could not load module strip_view.js") === 0, "loader failure: one line: " + TEST.posts.join("|"));
+check(modulesOk === false && TEST.posts.length === 2 && TEST.posts[0].indexOf("smoothSpace: could not load module strip_view.js") === 0 &&
+    TEST.posts[1].indexOf("smoothSpace: could not load module theme.js") === 0, "loader failure: one line per module: " + TEST.posts.join("|"));
 frame(); check(texts().length === 1, "loader failure: hint painted");
 check(click(5, 5) === "", "loader failure: clicks send nothing");
 
 fresh("dot");
 check(outlets === 2, "2 outlets");
+var sv = require("./js/view/strip_view.js");          // hit(x, y, W, H): pointer first, then the size
+check(JSON.stringify(sv.hit(110, 5, 360, 12)) === '{"part":"number","node":2}', "hit: pointer (110, 5) is cell 2: " + JSON.stringify(sv.hit(110, 5, 360, 12)));
+check(JSON.stringify(sv.hit(85, 5, 360, 12)) === '{"part":"on","node":2}' && sv.hit(59, 5, 360, 12) === null, "hit: On square and gap");
 var gen = read(ROOT + "gen/fft_engine.genexpr") + "\n" + read(ROOT + "gen/io.genexpr"), decl = {}, re = /\b(\w+)\((-?[\d.]+)(?:, min=[^,)]*, max=[^)]*)?\)/g, m;
 gen.split("\n").forEach(function (line) { if (line.indexOf("Param ") === 0) { var code = line.split("//")[0]; while ((m = re.exec(code)) !== null) decl[m[1]] = Number(m[2]); } });
 var wrong = Object.keys(params).filter(function (k) { return decl[k] !== params[k]; });
