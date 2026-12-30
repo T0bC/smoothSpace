@@ -122,13 +122,13 @@ function helpFor(h) {
         "Alt-click a node there to switch it off.";
 }
 
-// setHover(h): highlight and Info View text, each only when it changes
+// setHover(h): highlight and Info View text, each only when it changes; over no element the text stays
 function setHover(h) {
     var changed = (h ? h.part + h.node : "") !== (hover ? hover.part + hover.node : "");
     hover = h;
     if (!changed) return;
     var text = helpFor(h);
-    if (text !== infoText) {
+    if (text && text !== infoText) {
         infoText = text;
         if (viewBox) viewBox.message("annotation", text);
     }
