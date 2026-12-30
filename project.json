@@ -32,5 +32,5 @@
     { "file": "test/update_check_test.js",    "ok": "UPDATE CHECK TEST OK" }
   ],
   "regression": { "script": "test/regression.js", "golden": "test/golden/regression.json",
-                  "modes": ["dot", "bare"], "loader_modules": 12 }
+                  "modes": ["dot", "bare"], "loader_modules": 13 }
 }
