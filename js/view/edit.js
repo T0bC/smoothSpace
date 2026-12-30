@@ -1,7 +1,7 @@
 /*
  edit.js  --  pure mouse / keyboard editing logic of the display (no Max globals)
 
- WHAT   create(layout) -> { hit, press, drag, release, dblclick, key, dragging, target } and the functions keyName and
+ WHAT   create(layout) -> { hit, press, drag, release, dblclick, key, target } and the functions keyName and
         describe. hit() says what lies under the pointer: a node handle (radius 9, On nodes only, selected first, then
         nearest), the info icon, a range line (within 4 px), the gain chip or the empty display, in that order. press /
         drag / dblclick / key return the changes as a list of [name, value] in gen~ units (n<k>Freq, n<k>Amt, n<k>Width,
@@ -178,16 +178,13 @@ function create(layout) {
         return [];
     }
 
-    // dragging(): true while a handle or range line is held
-    function dragging() { return state !== null; }
-
     // target(): the held element in the shape of a hit() result, or null
     function target() {
         if (!state) return null;
         return state.kind === "handle" ? { kind: "handle", node: state.node } : { kind: "range", which: state.which };
     }
 
-    return { hit: hit, press: press, drag: drag, release: release, dblclick: dblclick, key: key, dragging: dragging, target: target };
+    return { hit: hit, press: press, drag: drag, release: release, dblclick: dblclick, key: key, target: target };
 }
 
 if (typeof module !== "undefined") {
