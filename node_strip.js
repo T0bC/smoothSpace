@@ -58,11 +58,11 @@ var hover = null;               // hit() result under the pointer, or null
 var infoText = "";              // Info View text last sent
 
 // Theme tokens asked from live.colors, their role and fallback
-var TOKENS = ["live_value_arc", "live_control_selection", "live_control_fg", "live_control_fg_zombie",
+var TOKENS = ["live_control_selection", "live_control_fg", "live_control_fg_zombie",
     "live_surface_bg", "live_control_bg", "live_contrast_frame"];
-var ROLES = ["curve", "accent", "fg", "dim", "bg", "cell", "frame"];
+var ROLES = ["accent", "fg", "dim", "bg", "cell", "frame"];
 var colors = {
-    curve: [0.31, 0.765, 0.851, 1], accent: [1, 0.655, 0.2, 1], fg: [0.878, 0.878, 0.878, 1], dim: [0.541, 0.541, 0.541, 1],
+    accent: [1, 0.655, 0.2, 1], fg: [0.878, 0.878, 0.878, 1], dim: [0.541, 0.541, 0.541, 1],
     bg: [0.173, 0.173, 0.173, 1], cell: [0.141, 0.141, 0.141, 1], frame: [0.102, 0.102, 0.102, 1]
 };
 
@@ -106,7 +106,7 @@ function setParam(name, v) {
 // onclick(x, y, button): a press selects the cell's node; on the On square it also toggles On
 function onclick(x, y, but) {
     var h = but ? hitAt(x, y) : null;
-    if (!h || h.node === 0) return;
+    if (!h) return;
     outlet(1, "selNode", h.node);
     selNode(h.node);
     var n = "n" + h.node + "On";
