@@ -4,7 +4,7 @@
   "dsp_gen": ["obj-5", "obj-4", "obj-103", "obj-104", "obj-227", "obj-228", "obj-296", "obj-297"],
   "buffers": ["obj-10", "obj-11", "obj-12", "obj-13", "obj-14", "obj-15", "obj-16", "obj-287", "obj-290", "obj-291", "obj-292", "obj-294", "obj-295"],
   "main_view": ["obj-20", "obj-21", "obj-22", "obj-23", "obj-229", "obj-230", "obj-231", "obj-233", "obj-234", "obj-235", "obj-236", "obj-237", "obj-238"],
-  "sidechain_routing": ["obj-30", "obj-31", "obj-35", "obj-32", "obj-33", "obj-34", "obj-37", "obj-38"],
+  "sidechain_routing": ["obj-30", "obj-31", "obj-35", "obj-32", "obj-33", "obj-34", "obj-37", "obj-38", "obj-308"],
   "about": ["obj-40", "obj-55", "obj-56", "obj-57", "obj-58", "obj-59", "obj-239"],
   "ui_dim": ["obj-60", "obj-77", "obj-78", "obj-79", "obj-232", "obj-246"],
   "latency": ["obj-80", "obj-83", "obj-84", "obj-85"],

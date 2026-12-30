@@ -15,7 +15,7 @@
 
 "use strict";
 // Max js globals: plain assignment (a `var` here shadows the js object property, Max then ignores it)
-autowatch = 1;
+autowatch = 0;
 inlets = 1;
 outlets = 2;
 

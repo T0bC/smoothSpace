@@ -369,4 +369,30 @@ check(made === 1 && from() === FULL, "returning id gets a new object, got " + ma
 
 check(parentReads === 0, "no canonical_parent read, got " + parentReads);
 
+// 21. clear: both menus back to the empty state of the patch source (so freezing saves no track names),
+// the routing untouched, nothing refills them until the next bang
+fresh();
+type(1);
+fire("available_routing_types");
+check(pendingTasks() === 1, "a refresh is pending before clear");
+clearLog();
+var routed = IO[29].type;
+clear();
+check(outs[0].join() === "R:-|-,set 0" && outs[1].join() === "R:-|-,set 0", "clear empties both menus, got " + JSON.stringify(outs));
+check(outs[2].length === 0, "clear leaves the dimming alone");
+check(writes.length === 0 && IO[29].type === routed, "clear writes no routing");
+check(pendingTasks() === 0 && liveObs().length === 0, "pending refresh cancelled, observers detached");
+clearLog();
+change("routing_type"); change("available_routing_types"); flush();
+check(outs[0].length + outs[1].length === 0, "later notifications do not refill");
+type(1); channel(0);
+check(writes.length === 0 && outs[0].length + outs[1].length === 0, "a pick after clear writes no routing");
+bang();
+check(from() === FULL && lastMenu(0).sel === 1, "bang refills From with the routed source, got " + from() + " / " + lastMenu(0).sel);
+check(lastMenu(1).items.join("|") === "Pre FX|Post FX|Post Mixer" && lastMenu(1).sel === 1, "bang refills Tap");
+check(writes.length === 0, "refilling writes nothing");
+// a menu that outputs while clear() refills it writes nothing
+writes.length = 0; ECHO = true; clear(); ECHO = false;
+check(writes.length === 0, "echo during clear: no write");
+
 print("SC ROUTING TEST OK");
