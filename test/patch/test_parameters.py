@@ -405,9 +405,10 @@ def test_q_mid_travel_and_info_text():
 
 
 def test_view_box_outlets_and_buffers():
-    """mainView: outlet 1 -> send ---set, outlet 2 -> the link opener; the buffers message names meta, FFT display and view."""
+    """mainView: outlet 1 -> send ---set, outlet 2 -> the link opener, outlet 3 -> mute of the display pfft~; the buffers message names meta, FFT display and view."""
     view = next(b for b in boxes_by_id().values() if b.get("varname") == "mainView")
-    assert view["numoutlets"] == 3
+    assert view["numoutlets"] == 4
+    assert [text_of(d) for d, _ in targets(view["id"], 3)] == ["pfft~ smothe_view_fft~ 8192 4"]
     assert [text_of(d) for d, _ in targets(view["id"], 1)] == ["send ---set"]
     assert [text_of(d) for d, _ in targets(view["id"], 2)] == ["js about_link.js"]
     assert [b["text"] for b in boxes_by_id().values() if b.get("text", "").startswith("buffers ")] == ["buffers ---meta ---fftdisp ---viewfft"]
