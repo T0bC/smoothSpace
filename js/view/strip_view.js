@@ -7,7 +7,7 @@
         pointer, draw() paints everything.
  WHY    Drawing and clicking must agree on every rectangle, so both use layout(). A v8ui covers any box it
         overlaps, so it ends below the menus. No Max globals: the caller passes the drawing context and the state.
- API    draw(g, W, H, {params, sel, colors, hover}); colors = {accent, curve, fg, dim, bg, cell, frame} as [r,g,b,a];
+ API    draw(g, W, H, {params, sel, colors, hover}); colors = {accent, fg, dim, bg, cell, frame} as [r,g,b,a];
         hover = a hit() result or null.
 */
 
