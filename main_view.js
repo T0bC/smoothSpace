@@ -25,11 +25,15 @@
    selNode <1..6>        selected node
    viewOut <0|1>         1 = show the output spectrum instead of input and cuts (Delta wins)
    updateDot <0|1>       a newer release exists
-   bang                  poll the buffers, repaint only if something changed (qmetro, ~30 fps)
+   bang                  poll the buffers, repaint only if something changed (qmetro, ~30 fps); while the view is
+                         hidden no buffer is read
    theme                 request the theme colours
  Outlet 0: colour token names for live.colors.  Outlet 1: `<param> <value>` set messages from editing (gen~ units,
  also `selNode <1..6>`); the value is applied to the view at once and the echo of the parameter changes nothing.
  Outlet 2: bang on a click on the info icon.
+ Outlet 3: `mute <0|1>` for the display pfft~, sent when the view becomes hidden or visible again.
+ HIDDEN VIEW  Max does not paint a hidden view, though bang keeps coming. A requested redraw that stays unpainted
+        therefore means hidden; a redraw requested now and then keeps this check going while nothing changes.
  EDITING  Handle: press selects, drag = frequency / amount, Alt-click or double-click = Off. Range line: drag,
         double-click = reset. Empty display: double-click = next free node On. Keys (display focused): arrows =
         frequency / amount (Shift = 1/3 oct), Delete = Off.
@@ -39,7 +43,7 @@
 
 autowatch = 1;                  // re-load this file automatically when it is saved
 inlets = 1;
-outlets = 3;
+outlets = 4;
 
 mgraphics.init();
 mgraphics.relative_coords = 0;   // pixel coordinates, (0,0) top-left
@@ -135,11 +139,17 @@ var colors = { curve: FALLBACK.curve, accent: FALLBACK.accent, fg: FALLBACK.fg, 
 var bufMeta = null, bufDisp = null, bufView = null;    // Buffer objects, null = not bound
 var sampleRate = 48000;
 var DISP_BINS = 1025, VIEW_BINS = 4096;                // frames of the display and view buffers
-var lastMs = null;          // time of the last poll
+var lastMs = null;          // time of the last poll that read the buffers
 var hover = null;           // {x, y} while the mouse is over the view, else null
 var hot = false;            // pointer over the info icon
 var lit = null;             // hovered or dragged range line: "lo", "hi" or null
 var tip = "";               // Info View text last set
+var HIDE_POLLS = 8;         // polls without a paint after a redraw request = the view is hidden (about 0.25 s)
+var PROBE_POLLS = 30;       // polls without a request until one is made anyway (about 1 s)
+var asked = false;          // a redraw requested by bang() has not been painted yet
+var missed = 0;             // polls since that request
+var idle = 0;               // polls since the last request
+var hidden = false;         // the view is not painted: no buffer reads, display FFT muted
 
 // toArray(v): convert whatever peek() returns (number or array) into an array.
 function toArray(v) {
@@ -205,12 +215,25 @@ function updateDot(v) {
     if (v !== dot) { dot = v; mgraphics.redraw(); }
 }
 
-// bang(): poll the buffers once; repaint only if the reader or the columns report a visible change.
+// bang(): one poll. Decides from the unpainted polls whether the view is hidden (and mutes / unmutes the display FFT
+// on a change), reads the buffers if it is not, and requests a redraw on a visible change or as the periodic probe.
+// Polls are counted, not timed, so a changed system clock does not matter.
 function bang() {
     if (!modulesOk || !bufMeta || !bufDisp) return;
+    if (asked) missed++;
+    var was = hidden;
+    hidden = missed >= HIDE_POLLS;
+    if (hidden !== was) outlet(3, "mute", hidden ? 1 : 0);
+    var changed = !hidden && readBuffers(was);
+    if (changed || ++idle >= PROBE_POLLS) { asked = true; idle = 0; mgraphics.redraw(); }
+}
+
+// readBuffers(resumed): read the buffers once; true if the reader or the columns report a visible change.
+// resumed = first read after a hidden time: the longer time step settles the display gain and the columns at once.
+function readBuffers(resumed) {
     var now = Date.now();
     var first = lastMs === null;
-    var dt = first ? 0 : Math.max(0, Math.min(1, (now - lastMs) / 1000));    // the clock can be set back
+    var dt = first ? 0 : Math.max(0, Math.min(resumed ? 10 : 1, (now - lastMs) / 1000));    // the clock can be set back
     lastMs = now;
     var meta = toArray(bufMeta.peek(1, 0, 5));
     if (meta[4] > 0) sampleRate = meta[4];
@@ -221,8 +244,9 @@ function bang() {
         // the first frame shows the spectrum at once instead of rising from the floor
         if (fft.update(toArray(bufView.peek(1, 0, VIEW_BINS)), sc, sampleRate, Math.round(mgraphics.size[0]), first ? 1 : dt)) changed = true;
     }
-    if (changed) mgraphics.redraw();
+    return changed;
 }
+readBuffers.local = 1;
 
 // overlays(): where the info icon and the gain chip are, for the hit test
 function overlays() {
@@ -326,6 +350,7 @@ onresize.local = 1;
 // ---------------------------------------------------------------- painting
 // paint(): all layers bottom to top. A module that failed to load -> hint only.
 function paint() {
+    asked = false; missed = 0;                  // the view is visible; the next bang resumes if it was hidden
     if (!modulesOk) { paintBroken(); return; }
     var g = mgraphics, W = g.size[0], H = g.size[1];
     var data = reader.valid;
