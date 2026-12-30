@@ -15,6 +15,10 @@
 //       Trailing "-" items (empty list / current routing not listed) are placeholders: picking one is ignored.
 // From lists only tracks, return tracks, Main and No Input (hardware inputs hidden). MIDI tracks that
 //       output audio (with an instrument) are tracks of the set too, so they stay selectable.
+// Other UI languages: names are matched first. A types list without an entry "No Input" is read by
+//       position (Live ends the list with Main, No Input): the last two entries stay selectable and the
+//       last one means "no source" (told apart by identifier). Not used if the last entry is a track or
+//       return track of the set, or if the track names cannot be read.
 // Own track: listed on purpose, so the device can be keyed by its own track. Live delays such a
 //       sidechain by one buffer; with Post FX / Post Mixer it contains the device's own output,
 //       with Pre FX it does not.
@@ -53,6 +57,8 @@ var shownKey = ["", ""];  // per outlet: items signature, to skip re-filling an 
 var shownSel = [-1, -1];  // per outlet: index last sent with `set` (re-sent after an ignored "-" pick)
 var scanKey = null;       // available types of the last successful scan (null = scan)
 var scanNames = null;     // allowed From names of that scan
+var scanTracks = null;    // the track and return track names among them
+var noInputId = null;     // identifier of the No Input entry found by position, null = none
 var workingSetForm = -1;         // index into SET_FORMS that worked, -1 = unknown yet
 
 // log(text): one Max Console line, only for problems and the one-time set-form note.
@@ -155,31 +161,33 @@ function apiFor(id) {
 // with Live's "A-" letter prefix), the main track, plus "Main" and "No Input". Track names are read
 // only when `types` (the raw available_routing_types, which changes with every add / delete / rename)
 // differs from the last successful scan; else the stored result is returned. LiveAPI objects are
-// reused; those of deleted tracks are released. null if the Live API fails (nothing is filtered,
-// not stored).
+// reused; those of deleted tracks are released. The track and return track names alone are stored in
+// scanTracks. null if the Live API fails (nothing is filtered, not stored).
 function sourceNames(types) {
     if (types === scanKey) return scanNames;
     scanKey = null;
     var names = Object.create(null);   // no inherited keys: a track may be called "constructor"
-    names["Main"] = 1;
-    names["No Input"] = 1;
+    var trackNames = Object.create(null);
     try {
         if (!setApi) setApi = new LiveAPI("live_set");
         var seen = Object.create(null);
         var tracks = idsOf(setApi.get("tracks"));
         for (var i = 0; i < tracks.length; i++) {
             seen[tracks[i]] = 1;
-            names[nameOf(apiFor(tracks[i]))] = 1;
+            trackNames[nameOf(apiFor(tracks[i]))] = 1;
         }
         var returnTracks = idsOf(setApi.get("return_tracks"));
         for (var r = 0; r < returnTracks.length; r++) {
             seen[returnTracks[r]] = 1;
             var n = nameOf(apiFor(returnTracks[r]));
-            names[n] = 1;
-            names[String.fromCharCode(65 + r) + "-" + n] = 1;
+            trackNames[n] = 1;
+            trackNames[String.fromCharCode(65 + r) + "-" + n] = 1;
         }
         if (!mainTrackApi) mainTrackApi = new LiveAPI("live_set master_track");
+        for (var t in trackNames) names[t] = 1;
         names[nameOf(mainTrackApi)] = 1;
+        names["Main"] = 1;
+        names["No Input"] = 1;
         for (var id in objs) {   // release the objects of deleted tracks
             if (!seen[id]) delete objs[id];
         }
@@ -188,27 +196,42 @@ function sourceNames(types) {
     }
     scanKey = types;
     scanNames = names;
+    scanTracks = trackNames;
     return names;
+}
+
+// byPosition(list): true if the No Input (and Main) entries must be found by position: no entry is
+// called "No Input" and the last one is no track or return track (scanTracks of the current list).
+function byPosition(list) {
+    for (var i = 0; i < list.length; i++) {
+        if (list[i].display_name === "No Input") return false;
+    }
+    return list.length > 0 && !scanTracks[list[list.length - 1].display_name];
 }
 
 // tracksOnly(raw): the list in the raw available_routing_types string without hardware entries
 // (Ext. In, All Ins, audio interfaces); tracks, return tracks, Main and No Input stay
-// (names from sourceNames(); the list is unfiltered if that fails).
+// (names from sourceNames(), else by position, see byPosition(); the list is unfiltered if the scan
+// fails). Sets noInputId.
 function tracksOnly(raw) {
+    noInputId = null;
     var list = parseProp(raw, "available_routing_types");
     if (!list) return list;
     var names = sourceNames(raw);
     if (!names) return list;
+    var positional = byPosition(list);
+    if (positional) noInputId = list[list.length - 1].identifier;
     var out = [];
     for (var i = 0; i < list.length; i++) {
-        if (names[list[i].display_name]) out.push(list[i]);
+        if (names[list[i].display_name] || (positional && i >= list.length - 2)) out.push(list[i]);
     }
     return out;
 }
 
-// sendScOn(type): tell the dimming whether a sidechain source is chosen (no type / "No Input" = none).
+// sendScOn(type): tell the dimming whether a sidechain source is chosen (none: no type, "No Input" by
+// name, or the entry noInputId).
 function sendScOn(type) {
-    outlet(2, "scOn", type && type.display_name !== "No Input" ? 1 : 0);
+    outlet(2, "scOn", type && type.display_name !== "No Input" && type.identifier !== noInputId ? 1 : 0);
 }
 
 // refresh(): show the sidechain input's types (From) and channels (Tap) with their selection.
@@ -302,7 +325,7 @@ function notifydeleted() {
     cancelRefresh();
     objs = Object.create(null);
     thisDev = setApi = mainTrackApi = sidechainIo = null;
-    scanKey = scanNames = null;
+    scanKey = scanNames = scanTracks = noInputId = null;
 }
 
 // trySet(api, prop, id, form): one attempt to set a dict property in one syntax form.
