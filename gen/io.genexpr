@@ -3,6 +3,7 @@
 // WHAT   out1 / out2 = the pfft~ audio (in5 / in6) times the output gain. Peak-hold levels of the main and sidechain inputs
 //        and the audio sample rate are written into metaBuf every 256 samples:
 //          frame 0 main peak L   frame 1 main peak R   frame 2 sidechain peak L   frame 3 sidechain peak R   frame 4 sample rate
+//        (names: gen/lib/meta.genexpr)
 //        A peak is held until a higher one arrives, then decays
 //        exponentially (time constant 300 ms).
 // WHY    The spectral work runs in smooth_engine_fft~.maxpat (gen/fft_engine.genexpr). The sample rate inside pfft~ is not the
@@ -32,6 +33,8 @@ History pkSL(0);
 History pkSR(0);
 History mCnt(0);           // samples since the last buffer write
 
+// @include gen/lib/meta.genexpr
+
 if (samplerate != mSrLast) {
     mDecay = exp(-1 / (300 * 0.001 * samplerate));   // peak decay time constant 300 ms
     mSrLast = samplerate;
@@ -46,10 +49,10 @@ pkSR = max(abs(clean(in4)), pkSR * mDecay);
 
 mCnt = mCnt + 1;
 if (mCnt >= 256) {
-    poke(metaBuf, pkL, 0, 0);
-    poke(metaBuf, pkR, 1, 0);
-    poke(metaBuf, pkSL, 2, 0);
-    poke(metaBuf, pkSR, 3, 0);
-    poke(metaBuf, samplerate, 4, 0);
+    poke(metaBuf, pkL, META_MAIN_L, 0);
+    poke(metaBuf, pkR, META_MAIN_R, 0);
+    poke(metaBuf, pkSL, META_SC_L, 0);
+    poke(metaBuf, pkSR, META_SC_R, 0);
+    poke(metaBuf, samplerate, META_SAMPLE_RATE, 0);
     mCnt = 0;
 }
