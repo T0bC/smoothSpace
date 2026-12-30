@@ -5,6 +5,8 @@
 //        give one real gain per bin for L and R.
 // WHY    The cut follows single partials, the display reference is the one the cuts are made against, and the total cut
 //        is limited in one place.
+// RANGE  the processed band lies between Range Low and Range High; with Low above High (possible by automation) it
+//        is the band between the two values.
 // NEEDS  pfft~ <file> 2048 4 0 1 (full spectrum): a frame is 2048 samples, bin index 0..2047, one sample per bin.
 //        Bins 0..1024 analyse and apply; bins 1025..2047 apply the mirrored gain, and from bin 1026 on the reference
 //        grid is computed there, one grid point per sample (about 720 of the 1022 samples).
@@ -60,6 +62,7 @@ Param spaceHiDb(12, min=0, max=42);         // full Space where it is within thi
 Param maxCutDb(12, min=1, max=24);          // Max Cut (also scales Space)
 Param maxBoostDb(6, min=0, max=12);         // Max Boost (limit for negative Smooth)
 Param mixAmt(1, min=0, max=2);              // Mix (above 1 = exaggerate)
+// the processed band runs from the smaller to the larger of these two
 Param rangeLoHz(20, min=20, max=20000);     // Range Low
 Param rangeHiHz(20000, min=20, max=20000);  // Range High
 Param deltaOn(0, min=0, max=1);             // 1 = output what is cut
@@ -148,8 +151,8 @@ if (k == 0) {
     scMax = -120;
     rawRef = rawMax;
     rawMax = -120;
-    binLo = ceil(rangeLoHz * 2048 / fsHz);
-    binHi = floor(rangeHiHz * 2048 / fsHz);
+    binLo = ceil(min(rangeLoHz, rangeHiHz) * 2048 / fsHz);
+    binHi = floor(max(rangeLoHz, rangeHiHz) * 2048 / fsHz);
     build = (fsHz != srTab);
     srTab = fsHz;
     // @include gen/lib/fft_nodes.genexpr
