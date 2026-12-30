@@ -2,6 +2,7 @@
 throwaway copy of the project; the real project files are never written."""
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -20,6 +21,7 @@ ENGINE = "smothe_engine_fft~.maxpat"
 STATE = ".amxd_state.json"
 PARAMS = "src/patch/sections/09_params.json"
 FFT_GEN = "gen/fft_engine.genexpr"
+RELEASED = "src/patch/released_params.json"
 MARK = "edited in the Max editor"
 
 
@@ -388,3 +390,34 @@ def test_lock_params_writes_the_released_table(proj):
     ok(proj, "lock-params")
     frozen = json.loads((proj / "src" / "patch" / "released_params.json").read_text())["params"]
     assert "Smooth" in frozen and device(proj)["patcher"]
+
+
+def set_version(root, version):
+    """Give the copy this release number, in project.json and update_check.js."""
+    for name, pattern in (("project.json", r'("version": ")[^"]*'), ("update_check.js", r'(VERSION = ")[^"]*')):
+        path = root / name
+        text, count = re.subn(pattern, r"\g<1>" + version, path.read_text(), count=1)
+        assert count == 1, name
+        path.write_text(text)
+
+
+def test_released_version_needs_the_released_table(proj):
+    set_version(proj, "2026.1")
+    (proj / RELEASED).unlink(missing_ok=True)
+    section = proj / "src/patch/sections/05_sidechain_routing.json"
+    section.write_text(section.read_text().replace("SC ROUTING:", MARK + ":", 1))   # something pack would write
+    before = read_amxd(proj / DEVICE)
+    for command in ("lint", "pack"):
+        assert "python3 tools/amxd.py lock-params" in refused(proj, command)
+    assert read_amxd(proj / DEVICE) == before
+    ok(proj, "lock-params")
+    assert "lint ok" in ok(proj, "lint")
+
+
+def test_unreleased_version_needs_no_released_table(proj):
+    set_version(proj, "2027.0")
+    (proj / RELEASED).unlink(missing_ok=True)
+    section = proj / "src/patch/sections/05_sidechain_routing.json"
+    section.write_text(section.read_text().replace("SC ROUTING:", MARK + ":", 1))
+    ok(proj, "pack")
+    assert MARK in read_amxd(proj / DEVICE)[2] and not (proj / RELEASED).exists()

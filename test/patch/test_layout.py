@@ -78,7 +78,7 @@ def test_fixed_rects():
     v = by_var(load())
     assert {name: v[name]["presentation_rect"] for name in FIXED} == FIXED
     assert v["nodeStrip"]["filename"] == "node_strip.js" and v["nodeStrip"]["maxclass"] == "v8ui"
-    assert v["nodeStrip"]["textfile"]["autowatch"] == 1 and v["nodeStrip"]["parameter_enable"] == 0
+    assert v["nodeStrip"]["textfile"]["autowatch"] == 0 and v["nodeStrip"]["parameter_enable"] == 0
     assert [v["nodeStrip"]["numinlets"], v["nodeStrip"]["numoutlets"]] == [1, 2]
     assert v["mainView"]["border"] == v["nodeStrip"]["border"] == 0
 

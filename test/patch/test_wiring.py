@@ -109,3 +109,11 @@ def test_sidechain_state_and_selection_reach_ui_dim():
     dim = box("js ui_dim.js")
     assert (dim, 0) in dests(box("js sc_routing.js"), 2)
     assert sorted(into(dim)).count("receive ---view") == 1
+
+
+def test_clear_message_empties_the_sidechain_menus():
+    load()
+    clear = box("clear")
+    assert BOXES[clear]["maxclass"] == "message" and not BOXES[clear].get("presentation")
+    assert dests(clear) == [(box("js sc_routing.js"), 0)]
+    assert into(clear) == []
