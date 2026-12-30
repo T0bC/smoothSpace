@@ -5,7 +5,7 @@
         selection and the dimming. The row above (filter shape dropdown) is one live.menu per node in the patch, at
         the same x positions and widths. Each cell is painted 1 px inside its width, in line with the box the menu
         draws; the selected cell is a lighter grey, without frame or outline (as in EQ Eight). layout(W, H) gives the
-        rectangles, hit(W, H, x, y) the element under the pointer, draw() paints everything. The strip starts 1 px
+        rectangles, hit(x, y, W, H) the element under the pointer, draw() paints everything. The strip starts 1 px
         above the number row's own 11 px (it covers the empty last row of the menu), so square and number are
         placed from the bottom.
  WHY    Drawing and clicking must agree on every rectangle, so both use layout(). A v8ui covers any box it
@@ -16,6 +16,7 @@
 
 "use strict";
 
+var NODE_COUNT = 6;                             // EQ nodes (cells), numbered from 1
 var GAP = 2;
 var ON_SIZE = 9;                                // On square, centred below the top row
 var SELECT_MIX = 0.14;                          // selected cell: the surface colour mixed this far towards white
@@ -25,8 +26,8 @@ var BOLD = "Ableton Sans Bold Regular";
 
 // layout(W, H): {cells: [{x, y, w, h, on, onHit, num}]} in whole pixels; num is the number's text origin
 function layout(W, H) {
-    var cells = [], pitch = (W + GAP) / 6;
-    for (var i = 0; i < 6; i++) {
+    var cells = [], pitch = (W + GAP) / NODE_COUNT;
+    for (var i = 0; i < NODE_COUNT; i++) {
         var x = Math.round(i * pitch), w = Math.round((i + 1) * pitch) - GAP - x;
         var on = { x: x + Math.round((w - ON_SIZE - NUM_GAP - NUM_W) / 2), y: 1 + Math.round((H - 1 - ON_SIZE) / 2), w: ON_SIZE, h: ON_SIZE };
         var onHit = { x: on.x - ON_PAD_X, y: 0, w: on.w + 2 * ON_PAD_X, h: H };
@@ -39,10 +40,10 @@ function layout(W, H) {
 // inside(r, x, y): is the point in the rectangle (right / bottom edge excluded)
 function inside(r, x, y) { return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }
 
-// hit(W, H, x, y): {part: "on" | "number", node: 1..6} or null. "number" is every other point of a cell.
-function hit(W, H, x, y) {
+// hit(x, y, W, H): {part: "on" | "number", node: 1..6} or null. "number" is every other point of a cell.
+function hit(x, y, W, H) {
     var cells = layout(W, H).cells;
-    for (var i = 0; i < 6; i++) {
+    for (var i = 0; i < NODE_COUNT; i++) {
         var c = cells[i];
         if (!inside(c, x, y)) continue;
         return { part: inside(c.onHit, x, y) ? "on" : "number", node: i + 1 };
@@ -97,7 +98,7 @@ function drawCell(g, c, k, st) {
 function draw(g, W, H, st) {
     fillRect(g, { x: 0, y: 0, w: W, h: H }, st.colors.bg);
     var cells = layout(W, H).cells;
-    for (var i = 0; i < 6; i++) drawCell(g, cells[i], i + 1, st);
+    for (var i = 0; i < NODE_COUNT; i++) drawCell(g, cells[i], i + 1, st);
 }
 
 if (typeof module !== "undefined") {
