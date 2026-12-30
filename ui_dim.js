@@ -40,6 +40,7 @@ var TOKENS = ["live_value_arc", "live_value_arc_zombie", "live_dial_fg", "live_d
     "live_dial_needle", "live_dial_needle_zombie", "live_control_fg", "live_control_zombie",
     "live_value_bar", "live_control_selection", "live_control_fg_off", "live_control_fg_off_zombie", "live_control_fg_on", "live_control_fg_on_zombie", "live_surface_bg", "live_control_bg"];
 
+var NODE_COUNT = 6;      // EQ nodes, numbered from 1
 var SELECT_MIX = 0.14;   // selected menu background: the surface colour mixed this far towards white
 
 // Colour attributes per box kind: [attribute, normal token, dim token]
@@ -88,7 +89,7 @@ function addNode(n) {
     addControls(["n" + n + "Freq", "n" + n + "Amt", "n" + n + "Q"], "dial", nodeOff);
     addControls(["n" + n + "Type"], "menu", nodeOff);
 }
-for (var node = 1; node <= 6; node++) addNode(node);
+for (var node = 1; node <= NODE_COUNT; node++) addNode(node);
 
 var colors = {};      // token -> [r, g, b, a] (current theme)
 var receivedTokens = {};         // tokens received since the last request
@@ -116,7 +117,7 @@ function requestColors() {
 function markSelection() {
     var s = colors.live_surface_bg;
     var grey = [s[0] + SELECT_MIX * (1 - s[0]), s[1] + SELECT_MIX * (1 - s[1]), s[2] + SELECT_MIX * (1 - s[2]), s[3]];
-    for (var n = 1; n <= 6; n++) {
+    for (var n = 1; n <= NODE_COUNT; n++) {
         var selected = dimState.sel === n;
         if (sentSelected[n] === selected) continue;
         sentSelected[n] = selected;
