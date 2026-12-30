@@ -230,5 +230,27 @@ vc.layers(W, H, re, fftOf(-30, -39), SR, "normal", 0);
 [-1, -0.6, -50, -100000].forEach(function (x) { eq(vc.cutAt(x), 4, "readout left of the view at " + x); });
 [W, W - 0.4, W + 50, 100000].forEach(function (x) { eq(vc.cutAt(x), 7, "readout right of the view at " + x); });
 
+// the opacity of the cut and boost areas follows the current frame, not the deepest one seen
+function alphas(v, o) {
+    var g = ctx(), seen = [];
+    g.pattern_create_linear = function () { return { add_color_stop_rgba: function (at, r, gr, b, a) { seen.push(a); } }; };
+    v.draw(g, W, H, reader(o), fftOf(-30, -39), SR, "normal", 0); return seen.join();
+}
+[[{ cs: 9, cp: 9 }, { cs: 0.3, cp: 0.3 }], [{ bs: 9 }, { bs: 0.3 }]].forEach(function (t) {
+    var used = V.create(layout), clean = V.create(layout); alphas(used, t[0]); alphas(clean, t[1]);    // both have drawn once
+    ok(alphas(used, t[1]) === alphas(clean, t[1]), "opacity after a deeper frame " + JSON.stringify(t[0]));
+});
+// column arrays and band positions are rebuilt only for a new width (bandAtX runs once per column then)
+var nBandAt = 0, spy = {};
+Object.keys(layout).forEach(function (key) { spy[key] = layout[key]; });
+spy.bandAtX = function (x, w) { nBandAt++; return layout.bandAtX(x, w); };
+var vs = V.create(spy), wide = fftOf(-30, -39);
+function built(w) { nBandAt = 0; vs.layers(w, H, reader({}), wide, SR, "normal", 0); return nBandAt; }
+ok(built(W) === W, "first frame builds the columns: " + nBandAt);
+ok(built(W) === 0 && built(W) === 0, "same width: nothing rebuilt: " + nBandAt);
+wide.update(new Float64Array(4096), null, SR, 300, 1);
+ok(built(300) === 300, "new width: rebuilt: " + nBandAt);
+ok(built(300) === 0, "new width again: nothing rebuilt: " + nBandAt);
+
 if (fails.length) { print("SPECTRUM VIEW TEST FAILED: " + fails.join("; ")); quit(1); }
 print("SPECTRUM VIEW TEST OK");
