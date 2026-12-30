@@ -24,15 +24,19 @@ project.json:
 Usage (project root):
     python3 tools/run_tests.py            unit tests + compare with golden, exit 1 on any difference
     python3 tools/run_tests.py --update   rewrite the golden file (ONLY for intended visual changes!)
+--update runs the unit tests first, then prints what differs from the old golden file (per scenario: frame numbers,
+changed texts and Console lines) and writes the new one; without differences the file is left untouched.
 Also a failure (exit 1):
     a "regression" block without its golden file (run --update on known-good code first);
-    --update while any scenario reports an error (the golden file is left as it is);
+    --update while any scenario reports an error or a unit test fails (the golden file is left as it is);
     a test/**/*_test.js that "tests" does not list.
 """
 
 import json
 import subprocess
 import sys
+import textwrap
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -67,8 +71,50 @@ def run_mode(reg, mode, root):
     return json.loads(p.stdout.split(MARK, 1)[1])
 
 
+def changes(old, new):
+    """What differs between two lists of strings: "-'gone' +'added'", or "order changed"."""
+    old_n, new_n = Counter(old), Counter(new)
+    parts = ["-" + repr(t) for t in (old_n - new_n).elements()] + ["+" + repr(t) for t in (new_n - old_n).elements()]
+    return " ".join(parts) or "order changed"
+
+
+def differing(old, new):
+    """Indices at which two lists differ, including those only one of them has."""
+    return [i for i in range(max(len(old), len(new))) if old[i:i + 1] != new[i:i + 1]]
+
+
+def scenario_diff(g, n):
+    """Difference descriptions of one scenario present on both sides."""
+    why = []
+    for key in sorted((set(g) | set(n)) - {"frames", "texts"}):
+        a, b = g.get(key), n.get(key)
+        if a == b:
+            continue
+        if isinstance(a, list) or isinstance(b, list):
+            why.append("%s: %s" % (key, changes([str(x) for x in a or []], [str(x) for x in b or []])))
+        else:
+            why.append("%s %s -> %s" % (key, a, b))
+    gf, nf = g.get("frames", []), n.get("frames", [])
+    if len(gf) != len(nf):
+        why.append("frame count %d -> %d" % (len(gf), len(nf)))
+    names = []
+    for i in differing(gf, nf):
+        a, b = gf[i:i + 1], nf[i:i + 1]
+        counts = a and b and a[0].get("n") != b[0].get("n")
+        names.append("%d (commands %s -> %s)" % (i, a[0].get("n"), b[0].get("n")) if counts else str(i))
+    if names:
+        why.append("frames differ: " + ", ".join(names))
+    gt, nt = g.get("texts", []), n.get("texts", [])
+    by_change = {}                                   # the same change in several frames is reported once
+    for i in differing(gt, nt):
+        what = changes(gt[i] if i < len(gt) else [], nt[i] if i < len(nt) else [])
+        by_change.setdefault(what, []).append(str(i))
+    why += ["texts in frames %s: %s" % (", ".join(frames), what) for what, frames in by_change.items()]
+    return why
+
+
 def diff(golden, new):
-    """Compare two result dicts. Returns a list of human-readable difference lines."""
+    """Compare two result dicts. Returns one entry per differing scenario (may hold several short lines)."""
     out = []
     for name in sorted(set(golden) | set(new)):
         g, n = golden.get(name), new.get(name)
@@ -78,19 +124,41 @@ def diff(golden, new):
             if "error" in n:
                 out.append("%s: ERROR %s" % (name, n["error"]))
                 continue
-            why = []
-            for key in sorted((set(g) | set(n)) - {"frames"}):
-                if g.get(key) != n.get(key):
-                    why.append("%s %s -> %s" % (key, g.get(key) if key != "posts" else "...", n.get(key) if key != "posts" else "..."))
-            gf, nf = g.get("frames", []), n.get("frames", [])
-            if len(gf) != len(nf):
-                why.append("frame count %d -> %d" % (len(gf), len(nf)))
-            for i, (a, b) in enumerate(zip(gf, nf)):
-                if a != b:
-                    why.append("first differing frame %d (commands %s -> %s)" % (i, a.get("n"), b.get("n")))
-                    break
-            out.append("%s: %s" % (name, "; ".join(why) or "differs"))
+            lines = []
+            for why in scenario_diff(g, n) or ["differs"]:
+                lines += textwrap.wrap("%s: %s" % (name, why), 96, subsequent_indent="      ")
+            out.append("\n   ".join(lines))
     return out
+
+
+def write_golden(golden_path, results, root):
+    """--update: print how `results` differ from the old golden file and write it, unless nothing differs."""
+    name = golden_path.relative_to(root).as_posix()
+    errors = ["%s: ERROR %s" % (s, v["error"]) for s, v in sorted(results.items()) if "error" in v]
+    if errors:
+        for line in errors:
+            print("   " + line)
+        print("golden NOT written: %d scenario(s) failed" % len(errors))
+        return len(errors)
+    old = None
+    if golden_path.exists():
+        try:
+            old = json.loads(golden_path.read_text())
+        except ValueError:
+            print("old golden file is not readable JSON, so there is nothing to compare with")
+    if old is not None:
+        d = diff(old, results)
+        if not d:
+            print("no differences; golden left untouched: %s" % name)
+            return 0
+        for line in d:
+            print("   " + line)
+        print("%d scenario(s) differ from the old golden" % len(d))
+    new_file = not golden_path.exists()
+    golden_path.parent.mkdir(parents=True, exist_ok=True)
+    golden_path.write_text(json.dumps(results, indent=1, sort_keys=True) + "\n")
+    print("golden %s: %s" % ("written (new file)" if new_file else "rewritten", name))
+    return 0
 
 
 def summarize(results):
@@ -134,16 +202,7 @@ def run_regression(reg, update, root, prefix):
     first = run0["results"]
     print("run (%s): %s" % (modes[0], summarize(first)))
     if update:
-        errors = ["%s: ERROR %s" % (name, v["error"]) for name, v in sorted(first.items()) if "error" in v]
-        if errors:
-            for line in errors:
-                print("   " + line)
-            print("golden NOT written: %d scenario(s) failed" % len(errors))
-            return len(errors)
-        golden_path.parent.mkdir(parents=True, exist_ok=True)
-        golden_path.write_text(json.dumps(first, indent=1, sort_keys=True) + "\n")
-        print("golden rewritten: %s" % golden_path.relative_to(root))
-        return 0
+        return write_golden(golden_path, first, root)
     if not golden_path.exists():
         print("regression: no golden file %s; run `python3 tools/run_tests.py --update` on known-good code first"
               % golden_path.relative_to(root))
@@ -181,10 +240,12 @@ def main(argv=None, root=ROOT):
     project = json.loads((root / "project.json").read_text())
     reg = project.get("regression")
     bad = unlisted_tests(project.get("tests", []), root)
-    if not update:
-        for test in project.get("tests", []):
-            if not run_unit(test, root):
-                bad += 1
+    for test in project.get("tests", []):
+        if not run_unit(test, root):
+            bad += 1
+    if update and bad:
+        print("golden NOT written: %d unit test problem(s)" % bad)
+        return 1
     if reg:
         bad += run_regression(reg, update, root, project.get("console_prefix", project["name"]))
     elif update:

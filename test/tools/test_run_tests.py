@@ -5,6 +5,7 @@ Each test builds a tiny project in tmp_path (project.json, a regression script t
 unit tests) and runs it with the real jsc.
 """
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -81,3 +82,82 @@ def test_other_js_files_in_the_test_folder_need_no_entry(tmp_path, capsys):
     code, out = run(tmp_path, capsys)
     assert code == 0
     assert "RESULT: OK" in out
+
+
+def scenario(frames=(("aa", 5),), texts=(("20 Hz",),), strokes=1):
+    """A result entry like test/regression.js records it."""
+    return {"frames": [{"h": h, "n": n} for h, n in frames], "texts": [list(t) for t in texts],
+            "strokes": strokes, "blits": 0, "colors": 1}
+
+
+def test_update_with_a_failing_unit_test_leaves_the_golden_file_alone(tmp_path, capsys):
+    make_project(tmp_path, extra={"test/a_test.js": 'print("boom");\n', GOLDEN: "old golden\n"})
+    code, out = run(tmp_path, capsys, "--update")
+    assert code == 1
+    assert "test/a_test.js: FAILED" in out and "golden NOT written" in out
+    assert (tmp_path / GOLDEN).read_text() == "old golden\n"
+
+
+def test_update_with_an_unlisted_test_file_leaves_the_golden_file_alone(tmp_path, capsys):
+    make_project(tmp_path, extra={"test/b_test.js": 'print("never run");\n', GOLDEN: "old golden\n"})
+    code, out = run(tmp_path, capsys, "--update")
+    assert code == 1
+    assert "golden NOT written" in out
+    assert (tmp_path / GOLDEN).read_text() == "old golden\n"
+
+
+def test_update_prints_the_differences_before_writing(tmp_path, capsys):
+    old = {"one": scenario(), "same": scenario(), "gone": scenario()}
+    new = {"one": scenario(frames=(("bb", 7),), strokes=2), "same": scenario(), "fresh": scenario()}
+    make_project(tmp_path, results=new, extra={GOLDEN: json.dumps(old)})
+    code, out = run(tmp_path, capsys, "--update")
+    assert code == 0
+    assert "one: strokes 1 -> 2" in out and "0 (commands 5 -> 7)" in out
+    assert "gone: missing in new run" in out and "fresh: not in golden" in out
+    assert "3 scenario(s) differ" in out and "same:" not in out
+    assert out.index("strokes 1 -> 2") < out.index("golden rewritten")
+    assert json.loads((tmp_path / GOLDEN).read_text()) == new
+
+
+def test_update_without_differences_leaves_the_file_untouched(tmp_path, capsys):
+    old = json.dumps({"one": SCENARIO})          # other formatting than the tool writes
+    make_project(tmp_path, extra={GOLDEN: old})
+    code, out = run(tmp_path, capsys, "--update")
+    assert code == 0
+    assert "no differences" in out and "rewritten" not in out
+    assert (tmp_path / GOLDEN).read_text() == old
+
+
+def test_update_says_that_a_first_golden_file_is_new(tmp_path, capsys):
+    make_project(tmp_path)
+    code, out = run(tmp_path, capsys, "--update")
+    assert code == 0
+    assert "golden written (new file): " + GOLDEN in out
+
+
+def test_diff_names_every_differing_frame():
+    old = scenario(frames=[("a", 5)] * 30, texts=[()] * 30)
+    new = scenario(frames=[("a", 5) if i % 2 else ("b", 5) for i in range(30)], texts=[()] * 30)
+    out = "\n".join(run_tests.diff({"s": old}, {"s": new}))
+    named = [int(n) for n in re.findall(r"\d+", out.split("frames differ:")[1])]
+    assert named == list(range(0, 30, 2))
+    assert max(len(line) for line in out.splitlines()) <= 100
+
+
+def test_diff_names_the_changed_texts_only():
+    keep = ["label %d" % i for i in range(20)]
+    old = scenario(frames=[("a", 5)] * 3, texts=[keep + ["+8 dB"]] * 3)
+    new = scenario(frames=[("a", 5)] * 3, texts=[keep + ["+8 dB"], keep + ["+9 dB"], keep + ["+9 dB"]])
+    out = run_tests.diff({"s": old}, {"s": new})
+    assert len(out) == 1
+    assert "texts in frames 1, 2: -'+8 dB' +'+9 dB'" in out[0]
+    assert "label" not in out[0]
+
+
+def test_diff_reports_reordered_texts_extra_frames_and_changed_console_lines():
+    old = dict(scenario(texts=[("a", "b")]), posts=["x: one", "x: two"])
+    new = dict(scenario(frames=[("aa", 5), ("cc", 6)], texts=[("b", "a"), ("z",)]), posts=["x: one", "x: three"])
+    out = run_tests.diff({"s": old}, {"s": new})[0]
+    assert "frame count 1 -> 2" in out and "frames differ: 1" in out
+    assert "texts in frames 0: order changed" in out and "texts in frames 1: +'z'" in out
+    assert "posts: -'x: two' +'x: three'" in out

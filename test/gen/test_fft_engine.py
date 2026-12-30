@@ -184,6 +184,27 @@ def test_turning_width_on_does_not_use_an_envelope_that_was_never_built():
     assert first[400] == 0.0 and later[400] == 0.0 and first[106] == 0.0 and later[106] > 11.0
 
 
+def test_space_zero_skips_the_sidechain_analysis():
+    """CPU: with Space 0 the sidechain level and envelope tables are not written; with Space on they are."""
+    L, R = (a[4] for a in spectra(noise_main(4096)))                       # frames wholly inside the signal
+    loud, other = (spectra(on_bins(4096, (k, -6)))[0][4] for k in (100, 300))
+    e = Engine(smoothAmt=1, spaceAmt=0, spaceWidthOct=0.25)
+
+    def tables(sc):
+        for _ in range(4):
+            e.frame(L, R, sc)
+        return np.array(e.g.data("lvSc")), np.array(e.g.data("envSc"))
+
+    lv, env = tables(loud)
+    assert not lv.any() and not env.any()
+    e.set(spaceAmt=0.5)
+    lv_on, env_on = tables(loud)
+    assert lv_on[100] > -10.0 and env_on.max() > -10.0       # switched on: analysed
+    e.set(spaceAmt=0)
+    lv_off, env_off = tables(other)
+    assert np.array_equal(lv_off, lv_on) and np.array_equal(env_off, env_on)     # off again: left as it was
+
+
 @pytest.mark.parametrize("width", [0.0, 0.25])
 def test_space_zero_ignores_sidechain_and_width(width):
     x = resonance(4096)
