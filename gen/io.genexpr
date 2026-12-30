@@ -23,6 +23,8 @@ Buffer metaBuf;
 History outGLast(0);       // outGainDb the linear factor was computed for
 History outGTgt(1);        // linear output gain target
 History outGSm(1);         // smoothed linear output gain
+History outGCo(0);         // per-sample coefficient of the gain smoothing
+History outGSr(-1);        // sample rate the coefficient was computed for (-1 = none yet)
 History mDecay(0.999);     // per-sample decay factor of the held peaks
 History mSrLast(-1);       // sample rate the decay factor was computed for (-1 = none yet)
 History mDecLast(-1);      // meterDecayMs the decay factor was computed for
