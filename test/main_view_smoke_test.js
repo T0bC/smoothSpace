@@ -142,6 +142,8 @@ TEST.out = []; theme();
 check(TEST.out.join("|") === "0 live_value_arc|0 live_control_selection|0 live_control_fg|0 live_control_fg_zombie|0 live_record", "tokens: " + TEST.out.join("|"));
 messagename = "live_value_arc"; anything(0.25, 0.5, 0.75, 1); frame();
 check(has("set_source_rgba 0.25 0.5 0.75 1.0") || has("set_source_rgba 0.25 0.5 0.75 1"), "theme colour used");
+FX.setMeta({ mainL: -30 }); FX.setSpec({ peak: 30, cut: 7 }); bang(); frame();
+check(has("set_source_rgba 0.25 0.5 0.75 0.35") && has("set_source_rgba 0.25 0.5 0.75 0.95"), "theme colour reaches the Smooth curve");
 messagename = "live_control_fg"; anything(0.05, 0.05, 0.05, 1); frame();
 check(!cmds("set_source_rgba 0.05 0.05 0.05").length, "a light-theme dark foreground is not used on the dark canvas");
 
