@@ -1,7 +1,7 @@
 // spectrum_view_test.js - js/view/spectrum_view.js (column spectrum, cut areas, output / Delta outline, sidechain)
 // What: view choice, output and Delta level formulas against hand-computed dB values, column geometry (lower edge of a
 //       cut and upper edge of a boost = output level, sidechain hanging from the top within 45 % of the height), the ducking
-//       curve of the Space reduction (own dB scale, gaps between peaks, draw order), layers present / absent per view and the width of a narrow per-bin notch,
+//       curve of the Space reduction (own dB scale, gaps between peaks, draw order), the Smooth curve stacked below it, layers present / absent per view and the width of a narrow per-bin notch,
 //       cut and reference positions at 44.1 / 48 / 96 kHz (also after a change of rate), the cut readout beside the view.
 // Why:  the areas between the input outline and their far edge must show exactly what the audio path removes or adds.
 // Run:  jsc test/spectrum_view_test.js -- <project root>. Prints "SPECTRUM VIEW TEST OK".
@@ -28,6 +28,7 @@ eq(V.deltaDb(-20, 0, 0), -120, "nothing removed = floor"); eq(V.deltaDb(-119, 0.
 eq(V.sidechainY(-78, 100), 0, "sc floor"); eq(V.sidechainY(-120, 100), 0, "sc below floor");
 eq(V.sidechainY(-39, 100), 22.5, "sc half"); eq(V.sidechainY(0, 100), 45, "sc 0 dB"); eq(V.sidechainY(12, 100), 45, "sc limited");
 
+var CC = [0.1, 0.2, 0.3, 1];     // theme colour handed to draw() for the Smooth curve
 var W = 360, H = 125, SR = 48000, pxdb = 103 / 66, OFF = 18;
 function y(db) { return 6 + 103 * (-(db + OFF) - 4) / 66; }     // hand form of the level axis at H = 125
 function fftOf(mainDb, scDb) {
@@ -126,20 +127,20 @@ var sil = white(fftOf(-120, -120), -121);
 ok(!sil.has.white && sil.refAlpha.every(function (v) { return v === 0; }), "silence: no white line");
 eq(white(fftOf(-30, -39), -121).refAlpha[150], 0, "engine floor: none");
 // drawing: hidden columns are not in the path, the fade is in the stroke paint
-function whiteDraw(f) { var g = ctx(); var r = reader({}); V.create(layout).draw(g, W, H, r, f, SR, "normal", 0); return g; }
+function whiteDraw(f) { var g = ctx(); var r = reader({}); V.create(layout).draw(g, W, H, r, f, SR, "normal", 0, CC); return g; }
 var gw = whiteDraw(body(-10, -120));
 ok(count(gw, "set_source_rgba") === 0 && count(gw, "stroke") === 2 && gw.stops.length === 2 && count(gw, "line_to") < 344 + 160,
     "faded white line: " + count(gw, "line_to") + " points, " + gw.stops.length + " patterns");
 ok(whiteDraw(body(-10, -30)).cmds.indexOf("set_source_rgba 1 1 1 0.4") >= 0, "signal everywhere: plain white stroke");
 
 // drawing: the outline is a polyline that is stroked and never filled
-function drawn(o, mode) { var g = ctx(); V.create(layout).draw(g, W, H, reader(o), fftOf(-30, -39), SR, mode, 0); return g; }
+function drawn(o, mode) { var g = ctx(); V.create(layout).draw(g, W, H, reader(o), fftOf(-30, -39), SR, mode, 0, CC); return g; }
 function count(g, k) { return g.cmds.filter(function (s) { return s.indexOf(k + " ") === 0; }).length; }
 var go = drawn({ cs: 6, sidechain: true }, "output");
 ok(count(go, "fill") === 0 && count(go, "stroke") === 1 && count(go, "curve_to") === 0, "output: one stroke, no fill, no splines");
 ok(count(go, "line_to") === 344 && count(go, "move_to") === 1, "one point per column: " + count(go, "line_to"));
 var gn = drawn({ cs: 6, cp: 3, sidechain: true }, "normal");
-ok(count(gn, "fill") === 4, "sidechain, ducking, smooth and space fills: " + count(gn, "fill"));
+ok(count(gn, "fill") === 5, "sidechain, ducking, smooth, space and Smooth curve fills: " + count(gn, "fill"));
 ok(gn.stops.every(function (p) { return p.n <= 62; }), "gradient stops limited");
 ok(count(drawn({}, "normal"), "fill") === 0, "empty layers skipped");
 
@@ -173,7 +174,7 @@ ok(cz.has.duck && !cz.has.space && cz.yDuck !== null, "duck layer without a Spac
 function ducked() {
     var r = reader({ sidechain: true });
     for (var i = 30; i <= 90; i++) r.spaceRestDb[i] = r.duck[i] = 6;
-    var g = ctx(); V.create(layout).draw(g, W, H, r, fftOf(-30, -39), SR, "normal", 0); return g;
+    var g = ctx(); V.create(layout).draw(g, W, H, r, fftOf(-30, -39), SR, "normal", 0, CC); return g;
 }
 var gd = ducked(), violet = "set_source_rgba " + [185 / 255, 162 / 255, 230 / 255].join(" ") + " ";
 function at1(c) { return gd.cmds.indexOf(c); }
@@ -192,6 +193,46 @@ for (var j = dLine - 1; j > dFill + 1; j--) {
 var lo = layout.xOfHz(29 * SR / 2048, W), hi = layout.xOfHz(91 * SR / 2048, W);
 ok(pts.length > 20 && pts.every(function (p) { return p[1] > 62.5 + 0.1 && p[0] > lo && p[0] < hi; }),
     "duck outline only where reduced: " + pts.length + " points, x " + lo + ".." + hi);
+
+// Smooth curve: on the ducking curve's scale (centre line 62.5 at H 125, 35 px per 12 dB). The Smooth part is stacked
+// below the ducking curve, so the lower edge is the total reduction; a boost rises above the centre line
+[[{ cs: 6 }, 62.5, 80, "cut alone"],
+ [{ cs: 3, cp: 6, sidechain: true }, 80, 88.75, "cut below Space, edge = 9 dB total"],
+ [{ cs: 9, cp: 3, duck: 8, sidechain: true }, 62.5 + 70 / 3, 97.5, "8 dB ducking, 12 dB total"],
+ [{ bs: 6 }, 62.5, 45, "boost above the centre line"],
+ [{ bs: 6, duck: 4, sidechain: true }, 62.5, 45, "a boost starts at the centre line"],
+ [{ cs: 30 }, 62.5, 115, "cut clamped at 18 dB"],
+ [{ bs: 30 }, 62.5, 10, "boost clamped at 18 dB"]].forEach(function (t) {
+    var m = L(t[0], "normal");
+    ok(m.has.smoothCurve === true && !!m.yCutBase && !!m.yCutEdge, t[3] + ": layer present");
+    if (m.yCutBase) { eq(m.yCutBase[X], t[1], t[3] + ": base"); eq(m.yCutEdge[X], t[2], t[3] + ": edge"); }
+});
+[[{ cs: 0.04 }, "normal", false], [{ cs: 0.06 }, "normal", true], [{ bs: 0.06 }, "normal", true], [{}, "normal", false],
+ [{ cp: 6, sidechain: true }, "normal", false], [{ cs: 6 }, "output", false], [{ cs: 6 }, "delta", false]].forEach(function (t) {
+    var m = L(t[0], t[1]);
+    ok(m.has.smoothCurve === t[2] && !!m.yCutEdge === t[2] && !!m.yCutBase === t[2], "Smooth curve layer " + JSON.stringify(t));
+});
+eq(V.reductionY(-9, 125, layout), 36.25, "signed map: boost"); eq(V.reductionY(9, 125, layout), 88.75, "signed map: cut");
+
+// drawing: the given colour, fill 0.35 and 1.5 px outline 0.95, after the input outline; outline only where Smooth acts
+function curved() {
+    var r = reader({ sidechain: true, cp: 6 });
+    for (var i = 30; i <= 90; i++) r.smoothCutDb[i] = 3;
+    var g = ctx(); V.create(layout).draw(g, W, H, r, fftOf(-30, -39), SR, "normal", 0, CC); return g;
+}
+var gs = curved(), sFill = gs.cmds.indexOf("set_source_rgba 0.1 0.2 0.3 0.35"), sLine = gs.cmds.indexOf("set_source_rgba 0.1 0.2 0.3 0.95");
+var outlineAt = gs.cmds.map(function (s) { return s.split(" ")[0]; }).lastIndexOf("set_source");
+ok(outlineAt >= 0 && sFill > outlineAt && sLine > sFill, "Smooth curve drawn after the input outline " + [outlineAt, sFill, sLine].join(","));
+ok(gs.cmds[sFill + 1] === "fill " && gs.cmds[sLine + 1] === "set_line_width 1.5" && gs.cmds[sLine + 2] === "stroke ", "fill and 1.5 px outline");
+var spts = [];
+for (var j = sLine - 1; j > sFill + 1; j--) {
+    var c = gs.cmds[j].split(" ");
+    if (c[0] !== "move_to" && c[0] !== "line_to") break;
+    spts.push([+c[1], +c[2]]);
+}
+var slo = layout.xOfHz(29 * SR / 2048, W), shi = layout.xOfHz(91 * SR / 2048, W);
+ok(spts.length > 20 && spts.every(function (p) { return p[1] > 80 + 0.1 && p[0] > slo && p[0] < shi; }),
+    "Smooth outline only where Smooth acts: " + spts.length + " points, x " + slo + ".." + shi);
 
 // bell(sr, hz, height): per-bin table (bin k = k x sr / 2048) with a bell about a third of an octave wide at hz
 function bell(sr, hz, height) {
@@ -234,7 +275,7 @@ vc.layers(W, H, re, fftOf(-30, -39), SR, "normal", 0);
 function alphas(v, o) {
     var g = ctx(), seen = [];
     g.pattern_create_linear = function () { return { add_color_stop_rgba: function (at, r, gr, b, a) { seen.push(a); } }; };
-    v.draw(g, W, H, reader(o), fftOf(-30, -39), SR, "normal", 0); return seen.join();
+    v.draw(g, W, H, reader(o), fftOf(-30, -39), SR, "normal", 0, CC); return seen.join();
 }
 [[{ cs: 9, cp: 9 }, { cs: 0.3, cp: 0.3 }], [{ bs: 9 }, { bs: 0.3 }]].forEach(function (t) {
     var used = V.create(layout), clean = V.create(layout); alphas(used, t[0]); alphas(clean, t[1]);    // both have drawn once
