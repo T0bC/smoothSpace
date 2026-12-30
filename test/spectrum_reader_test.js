@@ -64,6 +64,15 @@ ok(c.update(disp(), meta(-20), 0) === true && c.sidechain === false, "no SC sign
     ok(s.sidechain === true, "sidechain " + name + " only: detected"); ok(s.off === 0, "sidechain " + name + " only: no main gain: " + s.off);
     ok(s.update(disp(), [0, 0, 0, 0, 48000], 0.033) === true && s.sidechain === false, "sidechain " + name + " gone: redraw");
 });
+// a quiet sidechain (-60 dB) still counts
+var q = R.create(); q.update(disp(), meta(-20, -60), 0); ok(q.sidechain === true, "sidechain at -60 dB");
+// the moving gain stops at 40 dB as well
+var lim = R.create(); lim.update(disp(), meta(-30), 0);
+for (var j = 0; j < 100; j++) lim.update(disp(), meta(-70), 0.5);
+eq(lim.off, 40, "moving gain limited to 40", 1e-6);
+// back to automatic after a manual offset: the next frame snaps to the input
+g.setOffset(null); g.update(disp(), meta(-20), 0.033);
+ok(g.isAuto(), "automatic again"); eq(g.off, 8, "automatic again: snap", 1e-6);
 // short / missing buffers
 var e = R.create();
 ok(e.update([], meta(-20), 0) === false && e.update(null, meta(-20), 0) === false && e.update([[1], [1], [1], [1]], meta(-20), 0) === false && e.update(disp().slice(0, 3), meta(-20), 0) === false && !e.valid, "no data: nothing");
