@@ -173,6 +173,14 @@ var t = function (hit, over) { return edit.describe(hit, params(over || {})); };
 var texts = [t({ kind: "handle", node: 2 }, { n2Type: 2 }), t({ kind: "range", which: "lo" }), t({ kind: "range", which: "hi" }), t({ kind: "chip" }), t({ kind: "icon" }), t({ kind: "empty" })];
 check(/^Node 2 \(high shelf\)/.test(texts[0]) && /Alt-click/.test(texts[0]), "handle text: " + texts[0]);
 check(/^Range Low/.test(texts[1]) && /^Range High/.test(texts[2]), "range texts");
+var rangeText = function (which, lo, hi) { return t({ kind: "range", which: which }, { rangeLoHz: lo, rangeHiHz: hi }); };
+var BELOW = ": nothing below this frequency is processed. Drag to move, double-click to reset.";
+var ABOVE = ": nothing above this frequency is processed. Drag to move, double-click to reset.";
+[[100, 5000], [1000, 1000]].forEach(function (v) {
+    check(rangeText("lo", v[0], v[1]) === "Range Low" + BELOW && rangeText("hi", v[0], v[1]) === "Range High" + ABOVE, "range texts at " + v);
+});
+check(rangeText("lo", 5000, 1000) === "Range Low" + ABOVE, "crossed Low text: " + rangeText("lo", 5000, 1000));
+check(rangeText("hi", 5000, 1000) === "Range High" + BELOW, "crossed High text: " + rangeText("hi", 5000, 1000));
 check(/gain/i.test(texts[3]) && /project page/i.test(texts[4]) && /Double-click/.test(texts[5]), "chip / icon / empty texts");
 
 if (fails.length) { print("EDIT TEST FAILED: " + fails.join("; ")); quit(1); }
