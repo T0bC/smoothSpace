@@ -113,6 +113,33 @@ param("n1On", 1); assert(sends().length === 0, "no output while colours incomple
 deliver(0.25);
 eq(names(), ALL.slice().sort(), "all resent after theme change");
 assert(sends()[0][5] === 0.25, "new colours used");
+// every colour of every control: the normal token when it works, a dimmed one when it does not
+// wrong(dim): "control attribute" pairs whose last colour does not match; the Space bar dims to the surface colour
+function wrong(dim) {
+    return sends().filter(function (o) {
+        var t = TOKENS[o[6]], dimmed = /zombie/.test(t) || t === "live_surface_bg";
+        return o[4] !== "bgfillcolor" && dimmed !== dim;
+    }).map(function (o) { return o[3] + " " + o[4]; });
+}
+// resend(): every control again, as after a theme change
+function resend() { inlet = COLOR_INLET; bang(); outs = []; deliver(0.5); }
+for (var i = 1; i <= 6; i++) param("n" + i + "On", 1);
+resend();
+eq(names(), ALL.slice().sort(), "all controls resent");
+eq(wrong(false), [], "everything on: normal colours");
+device(0); resend();
+eq(wrong(true), [], "device off: dimmed colours");
+device(1);
+// node 6 has a switch like the others
+outs = []; param("n6On", 0);
+eq(names(), nodeControls(6), "n6 off: node 6 dims");
+param("n6On", 1);
+// the device state may arrive as a float; a number on another inlet is not the device state
+outs = []; inlet = 1; msg_float(0);
+assert(tokenOf("smoothAmt", "activeslidercolor") === "live_value_arc_zombie", "float 0 = device off");
+inlet = 1; msg_float(1);
+outs = []; inlet = 0; msg_int(0);
+eq(names(), [], "int on inlet 0 does not switch the device off");
 // dimmed Space box, both theme polarities: the value text stands out from the fill bar. Values = the Live theme
 // colours in Max's live-dark / live-light theme files.
 var THEMES = {
