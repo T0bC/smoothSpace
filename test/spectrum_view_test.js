@@ -35,10 +35,10 @@ function fftOf(mainDb, scDb) {
     f.main.fill(mainDb); f.sc.fill(scDb); return f;
 }
 function reader(o) {
-    var r = { off: OFF, sidechain: !!o.sidechain, S: new Float64Array(1025).fill(o.S === undefined ? -28 : o.S), sm: new Float64Array(1025), sp: new Float64Array(1025), duck: new Float64Array(1025) };
-    if (o.cs) r.sm.fill(o.cs);
-    if (o.bs) r.sm.fill(-o.bs);
-    if (o.cp) r.sp.fill(o.cp);
+    var r = { displayGainDb: OFF, hasSidechain: !!o.sidechain, referenceDb: new Float64Array(1025).fill(o.S === undefined ? -28 : o.S), smoothCutDb: new Float64Array(1025), spaceRestDb: new Float64Array(1025), duck: new Float64Array(1025) };
+    if (o.cs) r.smoothCutDb.fill(o.cs);
+    if (o.bs) r.smoothCutDb.fill(-o.bs);
+    if (o.cp) r.spaceRestDb.fill(o.cp);
     var dk = o.duck === undefined ? o.cp : o.duck;       // ducking channel: the Space cut unless given
     if (dk) r.duck.fill(dk);
     return r;
@@ -82,7 +82,7 @@ function ctx() {
     return g;
 }
 // narrow cut: one bin of the 2048 FFT at 5 kHz (bin 213) stays about one bin wide
-var rn = reader({}); rn.sm[213] = 9;
+var rn = reader({}); rn.smoothCutDb[213] = 9;
 var V1 = V.create(layout), e = V1.layers(W, H, rn, fftOf(-30, -39), SR, "normal", 0), deep = [];
 for (var x = 0; x < W; x++) if (e.ySmooth[x] - e.yLine[x] > 0.1) deep.push(x);
 var at = layout.xOfHz(213 * SR / 2048, W);
@@ -94,7 +94,7 @@ ok(e.has.smooth, "one bin alone is a layer");
 // two neighbouring bins in one wide column: the shown cut is that of one bin, never a sum of two bins' parts
 function pair(a, b) {
     var r = reader({});
-    r.sm[427] = a[0]; r.sp[427] = a[1]; r.sm[428] = b[0]; r.sp[428] = b[1];
+    r.smoothCutDb[427] = a[0]; r.spaceRestDb[427] = a[1]; r.smoothCutDb[428] = b[0]; r.spaceRestDb[428] = b[1];
     var v = V.create(layout), l = v.layers(W, H, r, fftOf(-30, -39), SR, "normal", 0);
     var x = Math.round(layout.xOfHz(427 * SR / 2048, W));
     return { cut: v.cutAt(x), smooth: (l.ySmooth[x] - l.yLine[x]) / pxdb, space: (l.yOut[x] - l.ySmooth[x]) / pxdb,
@@ -113,18 +113,18 @@ eq(p3.cut, -8, "a boost wins by its size"); eq(p3.boost, 8, "boost area"); eq(p3
 function white(main, S) { return L({ S: S }, "normal", 0, main); }
 function body(top, rest) { var f = fftOf(rest, -39); for (var x = 100; x <= 200; x++) f.main[x] = top; return f; }
 var w1 = white(body(-10, -120), -28);       // signal only in columns 100..200, the engine reference runs on everywhere
-eq(w1.whiteA[150], 1, "full on the signal");
-ok(w1.whiteA[30] === 0 && w1.whiteA[300] === 0, "nothing far from the signal: " + w1.whiteA[30] + " " + w1.whiteA[300]);
-var ramp = [], x; for (x = 200; x <= 240; x++) ramp.push(w1.whiteA[x]);
+eq(w1.refAlpha[150], 1, "full on the signal");
+ok(w1.refAlpha[30] === 0 && w1.refAlpha[300] === 0, "nothing far from the signal: " + w1.refAlpha[30] + " " + w1.refAlpha[300]);
+var ramp = [], x; for (x = 200; x <= 240; x++) ramp.push(w1.refAlpha[x]);
 ok(ramp.every(function (v, i) { return i === 0 || (v <= ramp[i - 1] && ramp[i - 1] - v <= 1 / 12 + 1e-9); }) && ramp[40] === 0,
     "fades out at the end: " + ramp.join(","));
-var w2 = white(body(-10, -64), -28); eq(w2.whiteA[300], 0.5, "54 dB under the strongest: half");
-eq(white(body(-10, -57), -28).whiteA[300], 1, "47 dB under: full");
-eq(white(body(-10, -71), -28).whiteA[300], 0, "61 dB under: none");
-eq(white(body(-10, -30), -75).whiteA[150], 0, "reference 65 dB under the strongest: none");
+var w2 = white(body(-10, -64), -28); eq(w2.refAlpha[300], 0.5, "54 dB under the strongest: half");
+eq(white(body(-10, -57), -28).refAlpha[300], 1, "47 dB under: full");
+eq(white(body(-10, -71), -28).refAlpha[300], 0, "61 dB under: none");
+eq(white(body(-10, -30), -75).refAlpha[150], 0, "reference 65 dB under the strongest: none");
 var sil = white(fftOf(-120, -120), -121);
-ok(!sil.has.white && sil.whiteA.every(function (v) { return v === 0; }), "silence: no white line");
-eq(white(fftOf(-30, -39), -121).whiteA[150], 0, "engine floor: none");
+ok(!sil.has.white && sil.refAlpha.every(function (v) { return v === 0; }), "silence: no white line");
+eq(white(fftOf(-30, -39), -121).refAlpha[150], 0, "engine floor: none");
 // drawing: hidden columns are not in the path, the fade is in the stroke paint
 function whiteDraw(f) { var g = ctx(); var r = reader({}); V.create(layout).draw(g, W, H, r, f, SR, "normal", 0); return g; }
 var gw = whiteDraw(body(-10, -120));
@@ -172,7 +172,7 @@ ok(cz.has.duck && !cz.has.space && cz.yDuck !== null, "duck layer without a Spac
 // drawing: sidechain below the ducking fill and outline, the track outline on top; outline only over the reduced range
 function ducked() {
     var r = reader({ sidechain: true });
-    for (var i = 30; i <= 90; i++) r.sp[i] = r.duck[i] = 6;
+    for (var i = 30; i <= 90; i++) r.spaceRestDb[i] = r.duck[i] = 6;
     var g = ctx(); V.create(layout).draw(g, W, H, r, fftOf(-30, -39), SR, "normal", 0); return g;
 }
 var gd = ducked(), violet = "set_source_rgba " + [185 / 255, 162 / 255, 230 / 255].join(" ") + " ";
@@ -206,18 +206,18 @@ var vr = V.create(layout), flatFft = fftOf(-30, -39), want = layout.xOfHz(3000, 
 [48000, 44100, 96000, 48000].forEach(function (sr) {
     // at(x, what): the column is within 1.5 px of 3 kHz
     function near(x, what) { ok(Math.abs(x - want) <= 1.5, sr + " Hz: " + what + " at column " + x + " != " + want); }
-    var r = reader({}); r.sm = bell(sr, 3000, 6);
+    var r = reader({}); r.smoothCutDb = bell(sr, 3000, 6);
     var l = vr.layers(W, H, r, flatFft, sr, "normal", 0);
     near(deepest(l.yLine, l.ySmooth), "Smooth cut");
     eq(vr.cutAt(Math.round(want)), 6, sr + " Hz: cut readout at 3 kHz", 0.3);
-    r = reader({}); r.sp = bell(sr, 3000, 6); r.duck = bell(sr, 3000, 6);
+    r = reader({}); r.spaceRestDb = bell(sr, 3000, 6); r.duck = bell(sr, 3000, 6);
     l = vr.layers(W, H, r, flatFft, sr, "normal", 0);
     near(deepest(l.ySmooth, l.yOut), "Space cut");
     near(deepest(new Float64Array(W), l.yDuck), "ducking curve");
-    r = reader({}); r.sm = bell(sr, 3000, -6);
+    r = reader({}); r.smoothCutDb = bell(sr, 3000, -6);
     l = vr.layers(W, H, r, flatFft, sr, "normal", 0);
     near(deepest(l.yBoost, l.yLine), "boost");
-    r = reader({}); var rise = bell(sr, 3000, 12); for (var k = 0; k < 1025; k++) r.S[k] = -40 + rise[k];
+    r = reader({}); var rise = bell(sr, 3000, 12); for (var k = 0; k < 1025; k++) r.referenceDb[k] = -40 + rise[k];
     l = vr.layers(W, H, r, flatFft, sr, "normal", 0);
     near(deepest(l.yWhite, new Float64Array(W)), "reference line");
 });
@@ -225,7 +225,7 @@ var vr = V.create(layout), flatFft = fftOf(-30, -39), want = layout.xOfHz(3000, 
 var vc = V.create(layout);
 eq(vc.cutAt(-20), 0, "readout before the first layers()");
 var re = reader({});
-for (var k = 0; k < 1025; k++) re.sm[k] = k * SR / 2048 < 1000 ? 4 : 7;
+for (var k = 0; k < 1025; k++) re.smoothCutDb[k] = k * SR / 2048 < 1000 ? 4 : 7;
 vc.layers(W, H, re, fftOf(-30, -39), SR, "normal", 0);
 [-1, -0.6, -50, -100000].forEach(function (x) { eq(vc.cutAt(x), 4, "readout left of the view at " + x); });
 [W, W - 0.4, W + 50, 100000].forEach(function (x) { eq(vc.cutAt(x), 7, "readout right of the view at " + x); });
@@ -243,7 +243,7 @@ function alphas(v, o) {
 // column arrays and band positions are rebuilt only for a new width (bandAtX runs once per column then)
 var nBandAt = 0, spy = {};
 Object.keys(layout).forEach(function (key) { spy[key] = layout[key]; });
-spy.bandAtX = function (x, w) { nBandAt++; return layout.bandAtX(x, w); };
+spy.stopAtX = function (x, w) { nBandAt++; return layout.stopAtX(x, w); };
 var vs = V.create(spy), wide = fftOf(-30, -39);
 function built(w) { nBandAt = 0; vs.layers(w, H, reader({}), wide, SR, "normal", 0); return nBandAt; }
 ok(built(W) === W, "first frame builds the columns: " + nBandAt);

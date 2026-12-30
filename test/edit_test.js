@@ -190,5 +190,24 @@ check(rangeText("lo", 5000, 1000) === "Range Low" + ABOVE, "crossed Low text: " 
 check(rangeText("hi", 5000, 1000) === "Range High" + BELOW, "crossed High text: " + rangeText("hi", 5000, 1000));
 check(/gain/i.test(texts[3]) && /project page/i.test(texts[4]) && /Double-click/.test(texts[5]), "chip / icon / empty texts");
 
+// ---- the type names of the Info text are the items of the node Type menus of the patch, in the menu order
+// Menu item -> wording in the Info text. They differ in upper / lower case only.
+var TYPE_WORDING = { "Low Shelf": "low shelf", "Bell": "bell", "High Shelf": "high shelf" };
+var menus = {};
+JSON.parse(read(ROOT + "src/patch/sections/10_nodes.json")).boxes.forEach(function (b) {
+    if (/^n[1-6]Type$/.test(b.box.varname)) menus[b.box.varname] = b.box.saved_attribute_attributes.valueof.parameter_enum;
+});
+check(Object.keys(menus).length === 6, "node Type menus found: " + Object.keys(menus));
+Object.keys(menus).forEach(function (name) {
+    var k = Number(name.charAt(1));
+    check(menus[name].length === 3, name + " items: " + menus[name]);
+    menus[name].forEach(function (item, type) {
+        var over = {};
+        over[name] = type;
+        var text = t({ kind: "handle", node: k }, over);
+        check(text.indexOf("Node " + k + " (" + TYPE_WORDING[item] + ").") === 0, name + " item " + type + " is " + item + ", Info text: " + text);
+    });
+});
+
 if (fails.length) { print("EDIT TEST FAILED: " + fails.join("; ")); quit(1); }
 print("EDIT TEST OK (" + n + " checks)");

@@ -88,7 +88,7 @@ VIEW = [
     dict(longname="Selected Node", obj=NB, var="selNode", kind=INT, lo=1, hi=6, default=1, unit=UNIT_INT),
     dict(longname="Output View", obj=TEXT, var="viewOut", kind=ENUM, items=OFF_ON, default=0),
 ]
-# one control for two gen~ Params (spaceLoDb / spaceHiDb, mapping: test_engine.py)
+# one control for two gen~ Params (spaceNoneAtDb / spaceFullAtDb, mapping: test_engine.py)
 SPACE_FOCUS = num("Space Focus", NB, "spaceFocusAmt", 0, 100, 66, PERCENT)
 # names the display / node strip may write back
 SETTABLE = ["n%d%s" % (n, k) for n in range(1, 7) for k in ("On", "Freq", "Amt", "Width")]

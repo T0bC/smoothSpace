@@ -78,7 +78,7 @@ Live parameters (every box with a longname must be in `parameters.json`; n = 1..
 | `Attack`, `Space Attack` | live.numbox | 0.5..500 ms (exponent 4), 5 / 10 |
 | `Release`, `Space Release` | live.numbox | 10..5000 ms (exponent 4), 120 / 100 |
 | `Space` | live.numbox | 0..100 %, 50 |
-| `Space Focus` | live.numbox | 0..100 %, 66 (sends `spaceLoDb` = 18 + 30 (1 - f), `spaceHiDb` = 12 + 12 (1 - f), f = value / 100) |
+| `Space Focus` | live.numbox | 0..100 %, 66 (sends `spaceNoneAtDb` = 18 + 30 (1 - f), `spaceFullAtDb` = 12 + 12 (1 - f), f = value / 100) |
 | `Space Width` | live.numbox | 0..100 %, 0 (sends `spaceWidthOct` = value / 400: reach to each side of a sidechain peak, octaves) |
 | `Max Cut` / `Max Boost` | live.numbox | 1..24 dB, 12 / 0..12 dB, 6 |
 | `Range Low` / `Range High` | live.numbox (never shown) | 20..20000 Hz (exponent 5), 20 / 20000 (limit both cuts; Space also takes the sidechain's loudest level and silence gate from inside them) |

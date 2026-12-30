@@ -72,7 +72,7 @@ def test_the_drawn_power_is_the_power_the_engine_analyses(kind):
     L, R = frame(left), frame(right)
     e = Engine()
     e.frame(L, R, ZERO)
-    engine_db = np.array(e.g.data("lvM"))[1:1024]
+    engine_db = np.array(e.g.data("mainLevelDbTab"))[1:1024]
     p = view(L, R, ZERO, ZERO)[0] ** 2
     detail = (p[:1023] + 2 * p[1:1024] + p[2:1025]) / 4
     view_db = 10 * np.log10(np.maximum(detail / (0.625 * (N / 4) ** 2), 1e-12))

@@ -443,14 +443,14 @@ def check_block_scope(code, label):
     errors, declared, defined, stack, nblk = [], set(), {}, [0], 0
 
     def read(text, line):
-        for m in SCOPE_IDENT.finditer(text):
-            t = m.group(1)
-            rest = text[m.end():].lstrip()
-            if t in SCOPE_KEYWORDS or t in declared or rest.startswith("(") or t not in defined:
+        for match in SCOPE_IDENT.finditer(text):
+            token = match.group(1)
+            rest = text[match.end():].lstrip()
+            if token in SCOPE_KEYWORDS or token in declared or rest.startswith("(") or token not in defined:
                 continue
-            if defined[t][0] not in stack:
-                errors.append(f"{label}: line {line}: '{t}' is read outside the block of its first assignment (line {defined[t][1]})")
-                defined[t] = (stack[-1], line)       # report once
+            if defined[token][0] not in stack:
+                errors.append(f"{label}: line {line}: '{token}' is read outside the block of its first assignment (line {defined[token][1]})")
+                defined[token] = (stack[-1], line)       # report once
 
     def write(var, op, line):
         if op == "=" and (var not in defined or defined[var][0] not in stack):
@@ -460,42 +460,42 @@ def check_block_scope(code, label):
         d = SCOPE_DECL.match(text)
         if d:
             for part in re.split(r",", text.split(None, 1)[1]):
-                m = re.match(r"\s*(\w+)", part)
-                if m:
-                    declared.add(m.group(1))
+                match = re.match(r"\s*(\w+)", part)
+                if match:
+                    declared.add(match.group(1))
             return
-        m = SCOPE_ASSIGN.match(text)
-        if m:
-            read(text[m.end():] if m.group(2) == "=" else text, line)
-            write(m.group(1), m.group(2), line)
+        match = SCOPE_ASSIGN.match(text)
+        if match:
+            read(text[match.end():] if match.group(2) == "=" else text, line)
+            write(match.group(1), match.group(2), line)
         else:
             read(text, line)
 
     for text, term, line in scope_segments(code):
-        t = text.strip()
+        token = text.strip()
         if term == ";":
-            if t:
-                stmt(t, line)
+            if token:
+                stmt(token, line)
         elif term == "{":
             nblk += 1
-            fm = re.match(r"^(?!(?:if|else|for|while)\b)\w+\s*\((.*)\)$", t, re.S)
-            fr = re.match(r"^for\s*\((.*)\)$", t, re.S)
+            funcMatch = re.match(r"^(?!(?:if|else|for|while)\b)\w+\s*\((.*)\)$", token, re.S)
+            forMatch = re.match(r"^for\s*\((.*)\)$", token, re.S)
             outer = stack[-1]
             stack.append(nblk)
-            if fm:
-                for prm in fm.group(1).split(","):
+            if funcMatch:
+                for prm in funcMatch.group(1).split(","):
                     if prm.strip():
                         defined[prm.strip()] = (nblk, line)
-            elif fr:
-                init, cond, step = (fr.group(1).split(";") + ["", "", ""])[:3]
+            elif forMatch:
+                init, cond, step = (forMatch.group(1).split(";") + ["", "", ""])[:3]
                 stmt(init.strip(), line)
                 read(cond, line)
                 stmt(step.strip(), line)
             else:
-                read(t, line)
+                read(token, line)
         elif term == "}":
-            if t:
-                stmt(t, line)
+            if token:
+                stmt(token, line)
             if len(stack) > 1:
                 stack.pop()
     return errors

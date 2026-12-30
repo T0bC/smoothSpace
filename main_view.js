@@ -98,7 +98,7 @@ if (DEBUG && loadedVia.length > 0) post(tag + ": modules loaded via " + loadedVi
 
 // per-view objects made by the modules (null if a module is missing -> paint shows a hint)
 var reader = modulesOk ? mReader.create() : null;
-var fft = modulesOk ? mFft.create(mLayout) : null;
+var columns = modulesOk ? mFft.create(mLayout) : null;
 var gridView = modulesOk ? mGridView.create(mLayout, mPrims) : null;
 var spectrumView = modulesOk ? mSpectrumView.create(mLayout) : null;
 var curveView = modulesOk ? mCurveView.create(mLayout, mNodes, mPrims) : null;
@@ -122,9 +122,9 @@ var params = {
         params["n" + k + "Width"] = 1;
     }
 })();
-var sel = 1;                // selected node 1..6
-var outView = 0;            // 1 = output spectrum view
-var dot = 0;                // newer release exists
+var selectedNode = 1;       // selected node 1..6
+var showOutput = 0;         // 1 = output spectrum view
+var updateAvailable = 0;    // newer release exists
 
 // Theme tokens asked from live.colors, their role and fallback
 var TOKENS = ["live_value_arc", "live_control_selection", "live_control_fg", "live_control_fg_zombie", "live_record"];
@@ -141,9 +141,9 @@ var sampleRate = 48000;
 var DISP_BINS = 1025, VIEW_BINS = 4096;                // frames of the display and view buffers
 var lastMs = null;          // time of the last poll that read the buffers
 var hover = null;           // {x, y} while the mouse is over the view, else null
-var hot = false;            // pointer over the info icon
-var lit = null;             // hovered or dragged range line: "lo", "hi" or null
-var tip = "";               // Info View text last set
+var overIcon = false;       // pointer over the info icon
+var activeRange = null;     // hovered or dragged range line: "lo", "hi" or null
+var infoText = "";          // Info View text last set
 var HIDE_POLLS = 8;         // polls without a paint after a redraw request = the view is hidden (about 0.25 s)
 var PROBE_POLLS = 30;       // polls without a request until one is made anyway (about 1 s)
 var asked = false;          // a redraw requested by bang() has not been painted yet
@@ -200,19 +200,19 @@ function anything() {
 // selNode(n): select a node 1..6.
 function selNode(n) {
     n = Math.max(1, Math.min(6, Math.round(Number(n))));
-    if (n !== sel) { sel = n; mgraphics.redraw(); }
+    if (n !== selectedNode) { selectedNode = n; mgraphics.redraw(); }
 }
 
 // viewOut(v): output spectrum view on / off.
 function viewOut(v) {
     v = Number(v) ? 1 : 0;
-    if (v !== outView) { outView = v; mgraphics.redraw(); }
+    if (v !== showOutput) { showOutput = v; mgraphics.redraw(); }
 }
 
 // updateDot(v): a newer release exists (1) or not (0).
 function updateDot(v) {
     v = Number(v) ? 1 : 0;
-    if (v !== dot) { dot = v; mgraphics.redraw(); }
+    if (v !== updateAvailable) { updateAvailable = v; mgraphics.redraw(); }
 }
 
 // bang(): one poll. Decides from the unpainted polls whether the view is hidden (and mutes / unmutes the display FFT
@@ -240,9 +240,9 @@ function readBuffers(resumed) {
     var disp = [1, 2, 3, 4].map(function (ch) { return toArray(bufDisp.peek(ch, 0, DISP_BINS)); });
     var changed = reader.update(disp, meta, dt);
     if (bufView) {
-        var sc = reader.sidechain ? toArray(bufView.peek(2, 0, VIEW_BINS)) : null;   // no signal: no read
+        var sc = reader.hasSidechain ? toArray(bufView.peek(2, 0, VIEW_BINS)) : null;   // no signal: no read
         // the first frame shows the spectrum at once instead of rising from the floor
-        if (fft.update(toArray(bufView.peek(1, 0, VIEW_BINS)), sc, sampleRate, Math.round(mgraphics.size[0]), first ? 1 : dt)) changed = true;
+        if (columns.update(toArray(bufView.peek(1, 0, VIEW_BINS)), sc, sampleRate, Math.round(mgraphics.size[0]), first ? 1 : dt)) changed = true;
     }
     return changed;
 }
@@ -258,13 +258,13 @@ function overlays() {
 }
 
 // under(x, y): the element under the pointer
-function under(x, y) { return editor.hit(x, y, mgraphics.size[0], mgraphics.size[1], params, sel, overlays()); }
+function under(x, y) { return editor.hit(x, y, mgraphics.size[0], mgraphics.size[1], params, selectedNode, overlays()); }
 
 // setTip(hit): Info View text of the hovered element, sent only when it changes
 function setTip(hit) {
     var text = mEdit.describe(hit, params);
-    if (text === tip) return;
-    tip = text;
+    if (text === infoText) return;
+    infoText = text;
     if (viewBox) viewBox.message("annotation", text);
 }
 
@@ -272,7 +272,7 @@ function setTip(hit) {
 function apply(msgs) {
     for (var i = 0; i < msgs.length; i++) {
         var name = msgs[i][0], v = msgs[i][1];
-        if (name === "selNode") sel = v;
+        if (name === "selNode") selectedNode = v;
         else params[name] = v;
         outlet(1, name, v);
     }
@@ -284,8 +284,8 @@ function onidle(x, y) {
     hover = { x: x, y: y };
     if (modulesOk) {
         var h = under(x, y);
-        hot = h.kind === "icon";
-        lit = h.kind === "range" ? h.which : null;
+        overIcon = h.kind === "icon";
+        activeRange = h.kind === "range" ? h.which : null;
         setTip(h);
     }
     mgraphics.redraw();
@@ -294,49 +294,49 @@ function onidle(x, y) {
 // onidleout(): mouse left the view -> hide the readout and the highlight.
 function onidleout() {
     hover = null;
-    hot = false;
-    lit = null;
+    overIcon = false;
+    activeRange = null;
     mgraphics.redraw();
 }
 
-// onclick(x, y, button, mod1, shift, caps, opt): press on the info icon (outlet 2), a handle or a range line.
-function onclick(x, y, but, mod1, shift, caps, opt) {
-    if (!but || !modulesOk) return;
+// onclick(x, y, button, cmdKey, shift, caps, altKey): press on the info icon (outlet 2), a handle or a range line.
+function onclick(x, y, button, cmdKey, shift, caps, altKey) {
+    if (!button || !modulesOk) return;
     var h = under(x, y);
     if (h.kind === "icon") { outlet(2, "bang"); return; }
-    apply(editor.press(x, y, mgraphics.size[0], mgraphics.size[1], params, sel, overlays(), !!opt));
+    apply(editor.press(x, y, mgraphics.size[0], mgraphics.size[1], params, selectedNode, overlays(), !!altKey));
     var t = editor.target();
-    lit = (t && t.kind === "range") ? t.which : null;
+    activeRange = (t && t.kind === "range") ? t.which : null;
     mgraphics.redraw();
 }
 onclick.local = 1;
 
 // ondrag(x, y, button): mouse moves with a button held, button 0 = release.
-function ondrag(x, y, but) {
+function ondrag(x, y, button) {
     hover = { x: x, y: y };
     if (modulesOk) {
-        if (but) apply(editor.drag(x, y, mgraphics.size[0], mgraphics.size[1], params));
+        if (button) apply(editor.drag(x, y, mgraphics.size[0], mgraphics.size[1], params));
         else editor.release();
     }
     mgraphics.redraw();
 }
 ondrag.local = 1;
 
-// ondblclick(x, y, button, mod1, shift, caps, opt): handle off, range line reset or new node.
-function ondblclick(x, y, but, mod1, shift, caps, opt) {
+// ondblclick(x, y, button, cmdKey, shift, caps, altKey): handle off, range line reset or new node.
+function ondblclick(x, y, button, cmdKey, shift, caps, altKey) {
     if (!modulesOk) return;
-    apply(editor.dblclick(x, y, mgraphics.size[0], mgraphics.size[1], params, sel, overlays(), !!opt));
-    lit = null;
+    apply(editor.dblclick(x, y, mgraphics.size[0], mgraphics.size[1], params, selectedNode, overlays(), !!altKey));
+    activeRange = null;
     mgraphics.redraw();
 }
 ondblclick.local = 1;
 
-// onkeydown(keycode, textchar, updown, mod1, shift): keys while the display has the focus. Returns 1 for the
+// onkeydown(keycode, textchar, updown, cmdKey, shift): keys while the display has the focus. Returns 1 for the
 // editing keys, so Live does not act on them as well (Delete), else 0. Command combinations stay with Live.
-function onkeydown(keycode, textchar, updown, mod1, shift) {
-    var name = (modulesOk && !mod1) ? mEdit.keyName(keycode, textchar) : null;
+function onkeydown(keycode, textchar, updown, cmdKey, shift) {
+    var name = (modulesOk && !cmdKey) ? mEdit.keyName(keycode, textchar) : null;
     if (!name) return 0;
-    apply(editor.key(name, !!shift, params, sel));
+    apply(editor.key(name, !!shift, params, selectedNode));
     return 1;
 }
 onkeydown.local = 1;
@@ -353,19 +353,19 @@ function paint() {
     asked = false; missed = 0;                  // the view is visible; the next bang resumes if it was hidden
     if (!modulesOk) { paintBroken(); return; }
     var g = mgraphics, W = g.size[0], H = g.size[1];
-    var data = reader.valid;
+    var hasData = reader.valid;
     gridView.drawGrid(g, W, H);
-    if (data && fft.main.length === Math.round(W)) {
-        var mode = mSpectrumView.viewMode(params.deltaOn > 0.5, outView);
-        spectrumView.draw(g, Math.round(W), H, reader, fft, sampleRate, mode, params.outGainDb);
+    if (hasData && columns.main.length === Math.round(W)) {
+        var mode = mSpectrumView.viewMode(params.deltaOn > 0.5, showOutput);
+        spectrumView.draw(g, Math.round(W), H, reader, columns, sampleRate, mode, params.outGainDb);
     }
     curveView.drawDim(g, W, H, params);
-    curveView.draw(g, W, H, params, sel, colors, lit);
+    curveView.draw(g, W, H, params, selectedNode, colors, activeRange);
     gridView.drawLabels(g, W, H, colors);
-    if (data) textView.drawStatus(g, W, H, reader, colors);
+    if (hasData) textView.drawStatus(g, W, H, reader, colors);
     else textView.hide();
-    if (hover && !hot) textView.drawHover(g, W, H, reader, hover, colors, data, spectrumView.cutAt(hover.x));
-    infoView.draw(g, W, H, hot, dot, colors);
+    if (hover && !overIcon) textView.drawHover(g, W, H, reader, hover, colors, hasData, spectrumView.cutAt(hover.x));
+    infoView.draw(g, W, H, overIcon, updateAvailable, colors);
 }
 
 // paintBroken(): a module could not be loaded -> background + a hint (details are in the Console).

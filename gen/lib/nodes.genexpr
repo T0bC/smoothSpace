@@ -1,7 +1,7 @@
 // nodes.genexpr  --  gen~ part (functions only): shape of one EQ-node weight curve
 //
-// WHAT   nodeShape(kind, f, freq, width) = 0..1 weight contribution of one node at frequency f (Hz).
-//          kind 0 = low shelf: 1 below the node, smoothstep down to 0 across `width` octaves centred on freq
+// WHAT   nodeShape(kind, hz, nodeHz, width) = 0..1 weight contribution of one node at frequency hz (Hz).
+//          kind 0 = low shelf: 1 below the node, smoothstep down to 0 across `width` octaves centred on nodeHz
 //          kind 1 = bell: Gaussian in octaves, sigma = width / 2
 //          kind 2 = high shelf: mirror of the low shelf
 //        The caller scales it by the node amount, sums the nodes, adds 1 and clamps to 0..2 (see gen/lib/fft_bin.genexpr).
@@ -9,11 +9,11 @@
 // HOW IT IS USED  functions must come before every statement and declaration: gen/fft_engine.genexpr includes this file near its
 //        top, with the line   // @include gen/lib/nodes.genexpr
 
-// shape value 0..1 of one node (kind 0 low shelf, 1 bell, 2 high shelf) at frequency f
-nodeShape(kind, f, freq, width) {
-    d = log2(f / freq);
+// shape value 0..1 of one node (kind 0 low shelf, 1 bell, 2 high shelf) at frequency hz
+nodeShape(kind, hz, nodeHz, width) {
+    d = log2(hz / nodeHz);
     bell = exp(-0.5 * pow(d / (width * 0.5), 2));
     t = clamp(d / width + 0.5, 0, 1);
-    sm = t * t * (3 - 2 * t);
-    return (kind < 0.5) ? 1 - sm : ((kind < 1.5) ? bell : sm);
+    shelf = t * t * (3 - 2 * t);
+    return (kind < 0.5) ? 1 - shelf : ((kind < 1.5) ? bell : shelf);
 }

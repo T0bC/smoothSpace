@@ -177,7 +177,7 @@ check(sent() === "", "nothing sent on / after release");
 onclick(lx(5000), ay(-0.5), 1, 0, 0, 0, 1, 0); check(sent() === "n6On 0", "alt-click");
 ondblclick(lx(1000), ay(0.4), 1, 0, 0, 0, 0, 0);
 check(sent() === "n2Freq 1000|n2Amt 0.4|n2Width 1|n2On 1|selNode 2", "double-click creates node 2");
-check(params.n2On === 1 && sel === 2, "new node applied locally");
+check(params.n2On === 1 && selectedNode === 2, "new node applied locally");
 // keyboard: consumed keys return 1, others 0
 check(onkeydown(0, 30, 1, 0, 0, 0, 0, 0) === 1 && sent() === "n2Amt 0.45", "arrow up");
 check(onkeydown(0, 29, 1, 0, 1, 0, 0, 0) === 1 && sent() === "n2Freq 1259.92", "shift right");

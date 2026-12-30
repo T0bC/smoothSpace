@@ -36,12 +36,12 @@ var ALL = GLOBALS.concat(["deltaOn", "lblSpace", "lblSpAtk", "lblSpRel", "lblSpF
 for (var n = 1; n <= 6; n++) ALL = ALL.concat(["n" + n + "Type", "n" + n + "Freq", "n" + n + "Amt", "n" + n + "Q"]);
 function nodeControls(n) { return ["n" + n + "Amt", "n" + n + "Freq", "n" + n + "Q", "n" + n + "Type"]; }
 function dimmedNames() {
-    var d = dimRules(st);
+    var d = dimRules(dimState);
     return Object.keys(d).filter(function (k) { return d[k]; }).sort();
 }
 
 eq([inlets, outlets, COLOR_INLET], [3, 2, 2], "inlets / outlets");
-eq(Object.keys(dimRules(st)).sort(), ALL.slice().sort(), "controls in the rule table");
+eq(Object.keys(dimRules(dimState)).sort(), ALL.slice().sort(), "controls in the rule table");
 
 // initial state = the parameter defaults: nodes 1 and 6 on, 2..5 off
 var off = [];

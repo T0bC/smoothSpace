@@ -3,7 +3,7 @@
 
  WHAT   create(layout, axes) -> { drawStatus(g, W, H, reader, colors), drawHover(g, W, H, reader, hover, colors, data, cut),
         chipHit(x, y) }.
-        drawStatus: second row, "Auto +18 dB" chip at the left.
+        drawStatus: "Auto +18 dB" chip at the top left (x 24, y 12..22), below the range line labels.
         drawHover: lower left, frequency, note, level and cut at the pointer
         (data false, i.e. nothing analysed: frequency and note only). chipHit: pointer over the chip as
         last drawn.
@@ -27,7 +27,7 @@ function create(layout, axes) {
 
     // drawStatus(g, W, H, r, colors): gain chip
     function drawStatus(g, W, H, r, colors) {
-        var ro = Math.round(r.off);
+        var ro = Math.round(r.displayGainDb);
         var chip = "Auto " + signed(ro) + " dB";
         g.select_font_face("Ableton Sans Medium Regular");
         g.set_font_size(7.5);
@@ -50,7 +50,7 @@ function create(layout, axes) {
     function drawHover(g, W, H, r, hover, colors, data, cut) {
         var f = Math.max(layout.F_MIN, Math.min(layout.F_MAX, layout.hzOfX(hover.x, W)));
         var txt = axes.fmtHz(f) + "  " + layout.noteName(f);
-        if (data) txt += "  " + layout.dbOfY(hover.y, H, r.off).toFixed(1) + " dB  cut " + cut.toFixed(1) + " dB";
+        if (data) txt += "  " + layout.dbOfY(hover.y, H, r.displayGainDb).toFixed(1) + " dB  cut " + cut.toFixed(1) + " dB";
         g.select_font_face("Ableton Sans Medium Regular");
         g.set_font_size(7.5);
         g.set_source_rgba(colors.fg[0], colors.fg[1], colors.fg[2], 0.85);

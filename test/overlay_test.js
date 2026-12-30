@@ -92,7 +92,7 @@ check(Math.abs(far.x + far.w - (xk - 2)) < 1e-6, "label away from the icon stays
 
 // ---- second row: the gain chip is its only text (nothing near the icon)
 g = makeCtx(W, H);
-text.drawStatus(g, W, H, { off: 18 }, colors);
+text.drawStatus(g, W, H, { displayGainDb: 18 }, colors);
 var shown = g.cmds.filter(function (c) { return c.indexOf("show_text ") === 0; });
 check(shown.join("|") === "show_text Auto +18 dB", "second row texts: " + shown.join("|"));
 

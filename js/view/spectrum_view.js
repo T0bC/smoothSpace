@@ -3,8 +3,8 @@
 
  WHAT   create(layout) -> { layers(W, H, reader, fft, sampleRate, mode, outGainDb), draw(g, ...same), cutAt(x) }.
         fft = converter of js/model/fft_columns.js (main / sc = dB per column, engine scale), reader =
-        js/model/spectrum_reader.js (reference S, Smooth cut and Space cut per bin of the 2048-point FFT, sidechain flag,
-        display offset off). layers() returns the y values per column and which layers exist; cutAt(x) = the total cut
+        js/model/spectrum_reader.js (referenceDb, smoothCutDb and spaceRestDb per bin of the 2048-point FFT, hasSidechain,
+        display offset displayGainDb). layers() returns the y values per column and which layers exist; cutAt(x) = the total cut
         in dB of column x as of the last layers() call.
  VIEWS  viewMode(delta, viewOut): Delta wins over the output view.
         normal  bottom to top: sidechain hanging from the top edge (faint violet), violet ducking curve (Space
@@ -67,14 +67,15 @@ function sidechainY(db, H) { return Math.max(0, Math.min(1, 1 - db / SC_FLOOR_DB
 // duckY(db, H, layout): y of the ducking curve for a Space reduction, 0 dB on the centre line, 12 dB at 2/3
 function duckY(db, H, layout) { return layout.yOfAmount(-Math.max(0, Math.min(1, db / DUCK_FULL_DB)), H); }
 
-// create(layout): spectrum drawing with per-width caches (no allocation per frame)
+// create(layout): spectrum drawing; column arrays are allocated once per width (each draw still allocates its gradient
+// patterns)
 function create(layout) {
-    var B = layout.BANDS;
+    var B = layout.ALPHA_STOPS;
     var bandX = new Float64Array(B), bandHue = [], cacheW = -1, hueGrad = null;
-    var band = null, sm = null, cp = null, du = null, red = null, ref = null, near = null, al = null;
-    var alSm = new Float64Array(B), alSp = new Float64Array(B), alBo = new Float64Array(B);
-    var L = {
-        x0: 0, x1: 0, whiteA: null, yLine: null, ySmooth: null, yOut: null, yBoost: null, yWhite: null, ySc: null, yDuck: null,
+    var band = null, smoothCutDb = null, spaceRestDb = null, duckDb = null, totalCutDb = null, ref = null, near = null, refAlpha = null;
+    var smoothAlpha = new Float64Array(B), spaceAlpha = new Float64Array(B), boostAlpha = new Float64Array(B);
+    var layerData = {
+        x0: 0, x1: 0, refAlpha: null, yLine: null, ySmooth: null, yOut: null, yBoost: null, yWhite: null, ySc: null, yDuck: null,
         has: { smooth: false, space: false, boost: false, white: false, sidechain: false, duck: false }
     };
     var scBuf = null, white = null, duckBuf = null;
@@ -85,101 +86,101 @@ function create(layout) {
         cacheW = W;
         hueGrad = null;
         band = new Int32Array(W);
-        sm = new Float64Array(W); cp = new Float64Array(W); du = new Float64Array(W); red = new Float64Array(W);
-        ref = new Float64Array(W); near = new Float64Array(W); al = new Float64Array(W);
-        L.whiteA = al;
-        L.yLine = new Float64Array(W); L.ySmooth = new Float64Array(W); L.yOut = new Float64Array(W);
-        L.yBoost = new Float64Array(W); white = new Float64Array(W); scBuf = new Float64Array(W);
+        smoothCutDb = new Float64Array(W); spaceRestDb = new Float64Array(W); duckDb = new Float64Array(W); totalCutDb = new Float64Array(W);
+        ref = new Float64Array(W); near = new Float64Array(W); refAlpha = new Float64Array(W);
+        layerData.refAlpha = refAlpha;
+        layerData.yLine = new Float64Array(W); layerData.ySmooth = new Float64Array(W); layerData.yOut = new Float64Array(W);
+        layerData.yBoost = new Float64Array(W); white = new Float64Array(W); scBuf = new Float64Array(W);
         duckBuf = new Float64Array(W);
-        L.x0 = layout.PAD; L.x1 = W - layout.PAD;
-        for (var x = 0; x < W; x++) band[x] = layout.bandAtX(x, W);
+        layerData.x0 = layout.PAD; layerData.x1 = W - layout.PAD;
+        for (var x = 0; x < W; x++) band[x] = layout.stopAtX(x, W);
         for (var i = 0; i < B; i++) {
-            bandX[i] = layout.xOfHz(layout.bandHz(i), W);
-            bandHue[i] = hueAt(Math.log(layout.bandHz(i) / layout.F_MIN) / Math.log(layout.F_MAX / layout.F_MIN));
+            bandX[i] = layout.xOfHz(layout.stopHz(i), W);
+            bandHue[i] = hueAt(Math.log(layout.stopHz(i) / layout.F_MIN) / Math.log(layout.F_MAX / layout.F_MIN));
         }
     }
 
     // whiteAlpha(main, W): opacity 0..1 of the reference line per column, from the reference in ref[]; true = any visible
     function whiteAlpha(main, W) {
         var x, k, any = false, top = FLOOR_DB, step = 1 / WHITE_TAPER;
-        var half = Math.max(1, Math.round(WHITE_NEAR_OCT * (L.x1 - L.x0) * Math.LN2 / Math.log(layout.F_MAX / layout.F_MIN)));
-        for (x = L.x0; x <= L.x1; x++) if (main[x] > top) top = main[x];
-        for (x = L.x0; x <= L.x1; x++) {
-            var n = FLOOR_DB, end = Math.min(L.x1, x + half);
-            for (k = Math.max(L.x0, x - half); k <= end; k++) if (main[k] > n) n = main[k];
+        var half = Math.max(1, Math.round(WHITE_NEAR_OCT * (layerData.x1 - layerData.x0) * Math.LN2 / Math.log(layout.F_MAX / layout.F_MIN)));
+        for (x = layerData.x0; x <= layerData.x1; x++) if (main[x] > top) top = main[x];
+        for (x = layerData.x0; x <= layerData.x1; x++) {
+            var n = FLOOR_DB, end = Math.min(layerData.x1, x + half);
+            for (k = Math.max(layerData.x0, x - half); k <= end; k++) if (main[k] > n) n = main[k];
             near[x] = n;
-            al[x] = (n > SIGNAL_DB && ref[x] > ENGINE_FLOOR_DB) ?
+            refAlpha[x] = (n > SIGNAL_DB && ref[x] > ENGINE_FLOOR_DB) ?
                 Math.max(0, Math.min(1, (Math.min(n, ref[x]) - top + WHITE_RANGE_DB) / WHITE_FADE_DB)) : 0;
         }
-        for (x = L.x0 + 1; x <= L.x1; x++) if (al[x] > al[x - 1] + step) al[x] = al[x - 1] + step;
-        for (x = L.x1 - 1; x >= L.x0; x--) if (al[x] > al[x + 1] + step) al[x] = al[x + 1] + step;
-        for (x = L.x0; x <= L.x1; x++) if (al[x] > 0) any = true;
+        for (x = layerData.x0 + 1; x <= layerData.x1; x++) if (refAlpha[x] > refAlpha[x - 1] + step) refAlpha[x] = refAlpha[x - 1] + step;
+        for (x = layerData.x1 - 1; x >= layerData.x0; x--) if (refAlpha[x] > refAlpha[x + 1] + step) refAlpha[x] = refAlpha[x + 1] + step;
+        for (x = layerData.x0; x <= layerData.x1; x++) if (refAlpha[x] > 0) any = true;
         return any;
     }
 
     // layers(...): y values of every column and the layers that exist in this view
     function layers(W, H, r, fft, sampleRate, mode, outGainDb) {
         prepare(W);
-        var normal = mode === "normal", sc = normal && r.sidechain, x, b, yMax = H + 4;
+        var normal = mode === "normal", sc = normal && r.hasSidechain, x, b, yMax = H + 4;
         var maxSm = 0, maxSp = 0, maxBo = 0, maxDuck = 0, anyWhite = false;
-        var binHz = sampleRate / (2 * (r.sm.length - 1));
-        fft.pairToColumns(r.sm, r.sp, binHz, sm, cp, W);       // one bin per column: the sum is a real cut
-        fft.dispToColumns(r.duck, binHz, du, W, true);
-        for (x = 0; x < W; x++) red[x] = sm[x] + cp[x];
+        var binHz = sampleRate / (2 * (r.smoothCutDb.length - 1));
+        fft.pairToColumns(r.smoothCutDb, r.spaceRestDb, binHz, smoothCutDb, spaceRestDb, W);       // one bin per column: the sum is a real cut
+        fft.dispToColumns(r.duck, binHz, duckDb, W, true);
+        for (x = 0; x < W; x++) totalCutDb[x] = smoothCutDb[x] + spaceRestDb[x];
         if (normal) {
-            fft.dispToColumns(r.S, binHz, ref, W, false);
+            fft.dispToColumns(r.referenceDb, binHz, ref, W, false);
             anyWhite = whiteAlpha(fft.main, W);
         }
-        alSm.fill(0); alSp.fill(0); alBo.fill(0);
+        smoothAlpha.fill(0); spaceAlpha.fill(0); boostAlpha.fill(0);
 
         // yOf(db): level axis, held just below the display
-        function yOf(db) { return Math.min(yMax, layout.yOfDb(db, H, r.off)); }
+        function yOf(db) { return Math.min(yMax, layout.yOfDb(db, H, r.displayGainDb)); }
 
-        for (x = L.x0; x <= L.x1; x++) {
+        for (x = layerData.x0; x <= layerData.x1; x++) {
             var input = fft.main[x];
             if (!normal) {
-                L.yLine[x] = yOf(mode === "output" ? outputDb(input, red[x], outGainDb) : deltaDb(input, red[x], outGainDb));
+                layerData.yLine[x] = yOf(mode === "output" ? outputDb(input, totalCutDb[x], outGainDb) : deltaDb(input, totalCutDb[x], outGainDb));
                 continue;
             }
-            var cut = Math.max(red[x], 0), boost = Math.max(-red[x], 0);
-            var smooth = Math.min(cut, Math.max(sm[x], 0)), space = cut - smooth;
-            L.yLine[x] = yOf(input);
-            L.ySmooth[x] = yOf(input - smooth);
-            L.yOut[x] = yOf(input - cut);
-            L.yBoost[x] = yOf(input + boost);
+            var cut = Math.max(totalCutDb[x], 0), boost = Math.max(-totalCutDb[x], 0);
+            var smooth = Math.min(cut, Math.max(smoothCutDb[x], 0)), space = cut - smooth;
+            layerData.yLine[x] = yOf(input);
+            layerData.ySmooth[x] = yOf(input - smooth);
+            layerData.yOut[x] = yOf(input - cut);
+            layerData.yBoost[x] = yOf(input + boost);
             white[x] = yOf(ref[x]);
-            duckBuf[x] = duckY(du[x], H, layout);
-            if (du[x] > maxDuck) maxDuck = du[x];
+            duckBuf[x] = duckY(duckDb[x], H, layout);
+            if (duckDb[x] > maxDuck) maxDuck = duckDb[x];
             b = band[x];
-            if (smooth > alSm[b]) alSm[b] = smooth;
-            if (space > alSp[b]) alSp[b] = space;
-            if (boost > alBo[b]) alBo[b] = boost;
+            if (smooth > smoothAlpha[b]) smoothAlpha[b] = smooth;
+            if (space > spaceAlpha[b]) spaceAlpha[b] = space;
+            if (boost > boostAlpha[b]) boostAlpha[b] = boost;
             if (smooth > maxSm) maxSm = smooth;
             if (space > maxSp) maxSp = space;
             if (boost > maxBo) maxBo = boost;
             if (sc) scBuf[x] = sidechainY(fft.sc[x], H);
         }
-        L.yWhite = normal ? white : null;
-        L.ySc = sc ? scBuf : null;
-        L.has.smooth = maxSm >= SEEN_DB;
-        L.has.space = maxSp >= SEEN_DB;
-        L.has.boost = maxBo >= SEEN_DB;
-        L.has.white = anyWhite;
-        L.has.sidechain = sc;
-        L.has.duck = maxDuck >= SEEN_DB;
-        L.yDuck = L.has.duck ? duckBuf : null;
+        layerData.yWhite = normal ? white : null;
+        layerData.ySc = sc ? scBuf : null;
+        layerData.has.smooth = maxSm >= SEEN_DB;
+        layerData.has.space = maxSp >= SEEN_DB;
+        layerData.has.boost = maxBo >= SEEN_DB;
+        layerData.has.white = anyWhite;
+        layerData.has.sidechain = sc;
+        layerData.has.duck = maxDuck >= SEEN_DB;
+        layerData.yDuck = layerData.has.duck ? duckBuf : null;
         for (b = 0; b < B; b++) {                    // depth per band -> opacity per gradient stop
-            alSm[b] = cutAlpha(alSm[b]);
-            alSp[b] = cutAlpha(alSp[b]);
-            alBo[b] = 0.5 * cutAlpha(alBo[b]);
+            smoothAlpha[b] = cutAlpha(smoothAlpha[b]);
+            spaceAlpha[b] = cutAlpha(spaceAlpha[b]);
+            boostAlpha[b] = 0.5 * cutAlpha(boostAlpha[b]);
         }
-        return L;
+        return layerData;
     }
 
     // line(g, ys): polyline through the columns
     function line(g, ys) {
-        g.move_to(L.x0, ys[L.x0]);
-        for (var x = L.x0 + 1; x <= L.x1; x++) g.line_to(x, ys[x]);
+        g.move_to(layerData.x0, ys[layerData.x0]);
+        for (var x = layerData.x0 + 1; x <= layerData.x1; x++) g.line_to(x, ys[x]);
     }
 
     // area(g, W, top, bottom, al, rgb): area between two column curves, one gradient with alpha per band;
@@ -193,7 +194,7 @@ function create(layout) {
         }
         p.add_color_stop_rgba(1, c[0], c[1], c[2], al[B - 1]);
         line(g, top);
-        for (x = L.x1; x >= L.x0; x--) g.line_to(x, bottom[x]);
+        for (x = layerData.x1; x >= layerData.x0; x--) g.line_to(x, bottom[x]);
         g.close_path();
         g.set_source(p);
         g.fill();
@@ -201,16 +202,16 @@ function create(layout) {
 
     // whiteLine(g, W): the reference line; columns without signal are left out, the fade sits in the stroke paint
     function whiteLine(g, W) {
-        var ys = L.yWhite, x, on = false, solid = true;
-        for (x = L.x0; x <= L.x1; x++) if (al[x] < 1) { solid = false; break; }
+        var ys = layerData.yWhite, x, on = false, solid = true;
+        for (x = layerData.x0; x <= layerData.x1; x++) if (refAlpha[x] < 1) { solid = false; break; }
         if (solid) {
             line(g, ys);
             g.set_source_rgba(1, 1, 1, 0.4);
         } else {
             var grad = g.pattern_create_linear(0, 0, W, 0);
-            for (x = L.x0; x <= L.x1; x++) {
-                if (x === L.x0 || x === L.x1 || al[x] !== al[x - 1] || al[x] !== al[x + 1]) grad.add_color_stop_rgba(x / W, 1, 1, 1, 0.4 * al[x]);
-                if (al[x] > 0 || (x > L.x0 && al[x - 1] > 0) || (x < L.x1 && al[x + 1] > 0)) {
+            for (x = layerData.x0; x <= layerData.x1; x++) {
+                if (x === layerData.x0 || x === layerData.x1 || refAlpha[x] !== refAlpha[x - 1] || refAlpha[x] !== refAlpha[x + 1]) grad.add_color_stop_rgba(x / W, 1, 1, 1, 0.4 * refAlpha[x]);
+                if (refAlpha[x] > 0 || (x > layerData.x0 && refAlpha[x - 1] > 0) || (x < layerData.x1 && refAlpha[x + 1] > 0)) {
                     if (on) g.line_to(x, ys[x]); else g.move_to(x, ys[x]);
                     on = true;
                 } else on = false;
@@ -223,14 +224,14 @@ function create(layout) {
 
     // sidechain(g): light violet fill from the top edge and an outline where there is signal
     function sidechain(g) {
-        var ys = L.ySc, x, on = false;
-        g.move_to(L.x0, 0);
-        for (x = L.x0; x <= L.x1; x++) g.line_to(x, ys[x]);
-        g.line_to(L.x1, 0);
+        var ys = layerData.ySc, x, on = false;
+        g.move_to(layerData.x0, 0);
+        for (x = layerData.x0; x <= layerData.x1; x++) g.line_to(x, ys[x]);
+        g.line_to(layerData.x1, 0);
         g.close_path();
         g.set_source_rgba(VIOLET[0], VIOLET[1], VIOLET[2], 0.10);
         g.fill();
-        for (x = L.x0; x <= L.x1; x++) {
+        for (x = layerData.x0; x <= layerData.x1; x++) {
             if (ys[x] > 0) {
                 if (on) g.line_to(x, ys[x]); else g.move_to(x, ys[x]);
                 on = true;
@@ -243,14 +244,14 @@ function create(layout) {
 
     // ducking(g, H): violet area from the centre line down to the curve, outline only where something is reduced
     function ducking(g, H) {
-        var ys = L.yDuck, y0 = duckY(0, H, layout), seen = duckY(SEEN_DB, H, layout), x, on = false;
-        g.move_to(L.x0, y0);
-        for (x = L.x0; x <= L.x1; x++) g.line_to(x, ys[x]);
-        g.line_to(L.x1, y0);
+        var ys = layerData.yDuck, y0 = duckY(0, H, layout), seen = duckY(SEEN_DB, H, layout), x, on = false;
+        g.move_to(layerData.x0, y0);
+        for (x = layerData.x0; x <= layerData.x1; x++) g.line_to(x, ys[x]);
+        g.line_to(layerData.x1, y0);
         g.close_path();
         g.set_source_rgba(VIOLET[0], VIOLET[1], VIOLET[2], 0.35);
         g.fill();
-        for (x = L.x0; x <= L.x1; x++) {
+        for (x = layerData.x0; x <= layerData.x1; x++) {
             if (ys[x] >= seen) {
                 if (on) g.line_to(x, ys[x]); else g.move_to(x, ys[x]);
                 on = true;
@@ -266,19 +267,19 @@ function create(layout) {
         layers(W, H, r, fft, sampleRate, mode, outGainDb);
         g.set_line_join("round");
         g.set_line_cap("round");
-        if (L.has.sidechain) sidechain(g);
-        if (L.has.duck) ducking(g, H);
-        if (L.has.smooth) area(g, W, L.yLine, L.ySmooth, alSm, null);
-        if (L.has.space) area(g, W, L.ySmooth, L.yOut, alSp, VIOLET);
-        if (L.has.boost) area(g, W, L.yBoost, L.yLine, alBo, null);
-        if (L.has.white) whiteLine(g, W);
+        if (layerData.has.sidechain) sidechain(g);
+        if (layerData.has.duck) ducking(g, H);
+        if (layerData.has.smooth) area(g, W, layerData.yLine, layerData.ySmooth, smoothAlpha, null);
+        if (layerData.has.space) area(g, W, layerData.ySmooth, layerData.yOut, spaceAlpha, VIOLET);
+        if (layerData.has.boost) area(g, W, layerData.yBoost, layerData.yLine, boostAlpha, null);
+        if (layerData.has.white) whiteLine(g, W);
         if (!hueGrad) {
             hueGrad = g.pattern_create_linear(layout.xOfHz(layout.F_MIN, W), 0, layout.xOfHz(layout.F_MAX, W), 0);
             for (var i = 0; i < HUE_RGB.length; i++) {
                 hueGrad.add_color_stop_rgba(i / (HUE_RGB.length - 1), HUE_RGB[i][0], HUE_RGB[i][1], HUE_RGB[i][2], 0.9);
             }
         }
-        line(g, L.yLine);
+        line(g, layerData.yLine);
         g.set_source(hueGrad);
         g.set_line_width(1.3);
         g.stroke();
@@ -286,7 +287,7 @@ function create(layout) {
     }
 
     // cutAt(x): total cut of column x in dB (negative = boost), 0 before the first layers()
-    function cutAt(x) { return red ? red[Math.max(0, Math.min(red.length - 1, Math.round(x)))] : 0; }
+    function cutAt(x) { return totalCutDb ? totalCutDb[Math.max(0, Math.min(totalCutDb.length - 1, Math.round(x)))] : 0; }
 
     return { layers: layers, draw: draw, cutAt: cutAt };
 }

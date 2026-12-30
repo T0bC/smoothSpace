@@ -16,7 +16,7 @@
  *
  * HOW TO ADD A RULE
  *   1. Give the box a scripting name (varname) in the patch.
- *   2. If the rule needs a new state value: add a key to `st` and store it in anything() (parameter stream) or
+ *   2. If the rule needs a new state value: add a key to `dimState` and store it in anything() (parameter stream) or
  *      msg_int (a new inlet; keep the colour inlet LAST and update COLOR_INLET).
  *   3. Add a row to CONTROLS with addControls([varname, ...], kind, function (s) { return <true when dimmed>; }).
  *      `kind` is a key of KINDS (dial, numbox, scNumbox, menu, text, label) = which colour attributes are switched.
@@ -52,7 +52,7 @@ var KINDS = {
 };
 
 // State (defaults = the parameters' initial values: nodes 1 and 6 on; device is on until told otherwise)
-var st = { device: 1, nodeOn: [1, 0, 0, 0, 0, 1], sel: 1, sc: 0 };
+var dimState = { device: 1, nodeOn: [1, 0, 0, 0, 0, 1], sel: 1, sc: 0 };
 
 var COLOR_INLET = 2;   // inlet of the live.colors replies (the last one)
 
@@ -86,7 +86,7 @@ function addNode(n) {
 for (var node = 1; node <= 6; node++) addNode(node);
 
 var colors = {};      // token -> [r, g, b, a] (current theme)
-var got = {};         // tokens received since the last request
+var receivedTokens = {};         // tokens received since the last request
 var ready = false;    // all colours of the current theme known
 var sent = {};        // varname -> "0" / "1" last dim state sent (cleared on theme change)
 
@@ -100,7 +100,7 @@ function dimRules(s) {
 // Asks live.colors for all tokens (also called on theme change; the old colours stay until replaced).
 function requestColors() {
     ready = false;
-    got = {};
+    receivedTokens = {};
     sent = {};
     for (var i = 0; i < TOKENS.length; i++) outlet(0, TOKENS[i]);
 }
@@ -108,7 +108,7 @@ function requestColors() {
 // Sends the colour attributes of every control whose dim state changed since the last send.
 function refresh() {
     if (!ready) return;
-    var d = dimRules(st);
+    var d = dimRules(dimState);
     for (var i = 0; i < CONTROLS.length; i++) {
         var name = CONTROLS[i][0], dim = d[name] ? "1" : "0";
         if (sent[name] === dim) continue;
@@ -124,7 +124,7 @@ function refresh() {
 
 // Integer on inlet 1 = device on / off.
 function msg_int(v) {
-    if (inlet === 1) { st.device = Number(v); refresh(); }
+    if (inlet === 1) { dimState.device = Number(v); refresh(); }
 }
 
 // Float on inlet 1 (live.thisdevice outputs may arrive as floats).
@@ -137,15 +137,15 @@ function bang() { if (inlet === COLOR_INLET) requestColors(); }
 function anything() {
     if (inlet === 0) {
         var m = /^n([1-6])On$/.exec(messagename);
-        if (m) st.nodeOn[m[1] - 1] = Number(arguments[0]);
-        else if (messagename === "selNode") st.sel = Number(arguments[0]);
-        else if (messagename === "scOn") st.sc = Number(arguments[0]);
+        if (m) dimState.nodeOn[m[1] - 1] = Number(arguments[0]);
+        else if (messagename === "selNode") dimState.sel = Number(arguments[0]);
+        else if (messagename === "scOn") dimState.sc = Number(arguments[0]);
         else return;
         refresh();
         return;
     }
     if (inlet !== COLOR_INLET || arguments.length < 4 || TOKENS.indexOf(messagename) < 0) return;
     colors[messagename] = [Number(arguments[0]), Number(arguments[1]), Number(arguments[2]), Number(arguments[3])];
-    got[messagename] = true;
-    if (!ready && Object.keys(got).length >= TOKENS.length) { ready = true; refresh(); }
+    receivedTokens[messagename] = true;
+    if (!ready && Object.keys(receivedTokens).length >= TOKENS.length) { ready = true; refresh(); }
 }

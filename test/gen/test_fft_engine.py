@@ -193,7 +193,7 @@ def test_space_zero_skips_the_sidechain_analysis():
     def tables(sc):
         for _ in range(4):
             e.frame(L, R, sc)
-        return np.array(e.g.data("lvSc")), np.array(e.g.data("envSc"))
+        return np.array(e.g.data("scWeightedDbTab")), np.array(e.g.data("envSc"))
 
     lv, env = tables(loud)
     assert not lv.any() and not env.any()
@@ -425,7 +425,7 @@ def test_duck_channel_is_zero_outside_range():
 
 
 # Space compares the sidechain with a line that falls 3 dB per octave. FOCUS66 = what the patch sends at Space Focus 66 %.
-FOCUS66 = dict(spaceLoDb=28.2, spaceHiDb=16.08)
+FOCUS66 = dict(spaceNoneAtDb=28.2, spaceFullAtDb=16.08)
 
 
 def smooth3(t):
@@ -447,7 +447,7 @@ def test_a_bass_saw_ducks_its_upper_harmonics():
 def test_sines_on_the_falling_line_are_ducked_equally(width):
     # bins 43 and 344 are 3 octaves apart, the upper sine 9 dB weaker: both on the line, both get the full cut.
     # No tolerance band (none from 6 dB under the line, full only on it), so any other slope shows.
-    got = steady_space(lambda n: on_bins(n, (43, -6), (344, -15)), width, spaceLoDb=6, spaceHiDb=0)
+    got = steady_space(lambda n: on_bins(n, (43, -6), (344, -15)), width, spaceNoneAtDb=6, spaceFullAtDb=0)
     assert got[43] == pytest.approx(12.0, abs=0.05) and got[344] == pytest.approx(got[43], abs=0.05)
 
 
@@ -485,7 +485,7 @@ def test_the_weight_follows_hz_not_the_bin_number(sr):
         e.g.data("metaBuf")[4] = float(new_sr)
         for _ in range(2):
             e.frame(L, L, L)
-            assert np.allclose(e.g.data("lvSc"), level + weights(new_sr), atol=1e-9), new_sr
+            assert np.allclose(e.g.data("scWeightedDbTab"), level + weights(new_sr), atol=1e-9), new_sr
 
 
 @pytest.mark.parametrize("who", ["smooth", "space"])
@@ -503,7 +503,7 @@ def test_range_limits_smooth_and_space_each_on_its_own(who):
 
 
 # The loudest sidechain level (line and silence gate) is searched between the two range lines only.
-NARROW = dict(spaceLoDb=12, spaceHiDb=6)
+NARROW = dict(spaceNoneAtDb=12, spaceFullAtDb=6)
 LOUD_LOW = (55.0, 0.5)                                    # -6 dB
 SOFT_MID = (1000.0, 10 ** (-39 / 20))                     # about 20 dB under the line through the 55 Hz sine
 
@@ -571,7 +571,7 @@ def test_a_range_narrower_than_one_bin_ducks_nothing():
     L, Sc = spectra(x)[0][4], spectra(s)[0][4]
     for _ in range(3):
         e.frame(L, L, Sc)
-    assert e.g.history("scRef") == -120 and e.g.history("rawRef") == -120
+    assert e.g.history("scMaxPrev") == -120 and e.g.history("rawMaxPrev") == -120
 
 
 def test_smooth_inside_a_narrowed_range_is_the_same_as_with_the_full_range():
@@ -665,7 +665,7 @@ def test_bad_bins_are_silenced_and_forgotten(bad, which, space):
     assert_recovers(e, clean, frame)
 
 
-@pytest.mark.parametrize("table", ["rsSt", "rpSt"])
+@pytest.mark.parametrize("table", ["smoothCutState", "spaceCutState"])
 def test_a_nan_in_a_cut_state_is_dropped(table):
     e, clean, frame = warm_engine(0.5)
     state = e.g.data(table)
@@ -775,7 +775,7 @@ def test_the_grid_width_is_zero_while_space_is_off(space, width):
     L = spectra(noise_main(4096))[0][4]
     e = Engine(spaceAmt=space, spaceWidthOct=0.1)
     e.frame(L, L, L)
-    assert e.g.history("gridW") == width
+    assert e.g.history("envWidthOct") == width
 
 
 # ---- changes while the engine runs, limits and thresholds
@@ -988,7 +988,7 @@ def test_a_sample_rate_of_zero_counts_as_48000():
 
 
 def test_space_stays_a_threshold_when_full_is_set_beyond_none():
-    """With spaceHiDb above spaceLoDb the two thresholds meet 0.1 dB apart: full above, nothing below."""
+    """With spaceFullAtDb above spaceNoneAtDb the two thresholds meet 0.1 dB apart: full above, nothing below."""
     levels = [(k, -6 - d - 3 * np.log2(k / 100)) for k, d in ((100, 0), (200, 6), (300, 18))]
-    got = steady_space(lambda n: on_bins(n, *levels), 0.0, spaceLoDb=12, spaceHiDb=24)
+    got = steady_space(lambda n: on_bins(n, *levels), 0.0, spaceNoneAtDb=12, spaceFullAtDb=24)
     assert got[100] == pytest.approx(12.0) and got[200] == pytest.approx(12.0) and got[300] == 0.0

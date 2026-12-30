@@ -53,7 +53,7 @@ var params = {};
     var on = [1, 0, 0, 0, 0, 1];
     for (var k = 1; k <= 6; k++) params["n" + k + "On"] = on[k - 1];
 })();
-var sel = 1;                    // selected node 1..6
+var selectedNode = 1;                    // selected node 1..6
 var hover = null;               // hit() result under the pointer, or null
 var infoText = "";              // Info View text last sent
 
@@ -88,7 +88,7 @@ function anything() {
 // selNode(n): select a node 1..6 (no message out)
 function selNode(n) {
     n = Math.max(1, Math.min(6, Math.round(Number(n))));
-    if (n !== sel) { sel = n; mgraphics.redraw(); }
+    if (n !== selectedNode) { selectedNode = n; mgraphics.redraw(); }
 }
 
 // hitAt(x, y): the element at a pointer position, or null
@@ -156,5 +156,5 @@ function paint() {
         g.show_text(tag + ": module load failed - see Max Console");
         return;
     }
-    mStrip.draw(g, g.size[0], g.size[1], { params: params, sel: sel, colors: colors, hover: hover });
+    mStrip.draw(g, g.size[0], g.size[1], { params: params, sel: selectedNode, colors: colors, hover: hover });
 }

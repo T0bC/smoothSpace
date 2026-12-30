@@ -1,62 +1,64 @@
 // fft_bin.genexpr  --  gen~ part: analysis and cut of one bin (runs at bins 0..1025, one sample per bin)
 //
-// WHAT   At bin k:
-//        1. detail level of bin k-1: [1 2 1] / 4 over the mean of the left and right power, dB, full-scale sine = 0 dB
+// WHAT   At bin index `bin`:
+//        1. detail level at bin-1: [1 2 1] / 4 over the mean of the left and right power, dB, full-scale sine = 0 dB
 //           (bin 1025 of the full spectrum mirrors bin 1023). It overwrites the table of the previous frame behind the read position; the
 //           sidechain level is stored with its weight scTilt (built in step 2 at least one sample before). The loudest
 //           weighted and unweighted sidechain level are collected from the bins binLo..binHi (inside the range lines).
-//        2. targets of bin j = k+1 (and 0 at k = 0) from the previous frame: knee of level - reference times Smooth and
+//        2. targets of bin j = bin+1 (and 0 at bin = 0) from the previous frame: knee of level - reference times Smooth and
 //           node weight, clamped; Space = activity x presence of the main bin x Space x Max Cut; activity = smoothstep of
-//           the compared weighted sidechain level's distance under that weighted maximum (none at spaceLoDb, full at
-//           spaceHiDb) x gate on the unweighted maximum (-70..-40 dB). lvSc[j] is read ahead of the write position: previous frame.
-//        3. for bin k: Smooth target widened to the largest of bins k-1..k+1, attack / release per hop for both paths,
+//           the compared weighted sidechain level's distance under that weighted maximum (none at spaceNoneAtDb, full at
+//           spaceFullAtDb) x gate on the unweighted maximum (-70..-40 dB). scWeightedDbTab[j] is read ahead of the write
+//           position: previous frame.
+//        3. for bin `bin`: Smooth target widened to the largest of bins bin-1..bin+1, attack / release per
+//           hop for both paths,
 //           total = clamp(sum, -Max Boost, Max Cut) x Mix, 0 outside Range (the band between Range Low and Range High,
 //           whichever of the two is lower); Space reduction present in the
-//           total = the Space cut, not above the total before Mix and not below 0, x Mix; gain into gTab, values into dispBuf
+//           total = the Space cut, not above the total before Mix and not below 0, x Mix; gain into gainTab, values into dispBuf
 // HOW IT IS USED  included by gen/fft_engine.genexpr after its frame-start block.
 //        Needs in the including file: the cleaned inputs lRe, lIm, rRe, rIm, scLRe, scLIm, scRRe, scRIm.
 
 fullScale = 163840;        // 0.625 (2048 / 4)^2: detail power of a full-scale sine at its peak bin
-if (k <= 1025) {
+if (bin <= 1025) {
     // mean of left and right power: no phase relation between the sides cancels anything
-    pm0 = 0.5 * (lRe * lRe + lIm * lIm + rRe * rRe + rIm * rIm);
-    ps0 = 0.5 * (scLRe * scLRe + scLIm * scLIm + scRRe * scRRe + scRIm * scRIm);
-    if (k >= 1) {
+    mainPow0 = 0.5 * (lRe * lRe + lIm * lIm + rRe * rRe + rIm * rIm);
+    scPow0 = 0.5 * (scLRe * scLRe + scLIm * scLIm + scRRe * scRRe + scRIm * scRIm);
+    if (bin >= 1) {
         // bin 0 mirrors bin 1 on its left
-        pmL = (k == 1) ? pm0 : pm2;
-        lv = 10 * log10(max((0.25 * pmL + 0.5 * pm1 + 0.25 * pm0) / fullScale, 0.000000000001));
-        poke(lvM, lv, k - 1);
+        mainPowLeft = (bin == 1) ? mainPow0 : mainPow2;
+        mainLevelDb = 10 * log10(max((0.25 * mainPowLeft + 0.5 * mainPow1 + 0.25 * mainPow0) / fullScale, 0.000000000001));
+        poke(mainLevelDbTab, mainLevelDb, bin - 1);
         if (scOn) {
-            psL = (k == 1) ? ps0 : ps2;
-            lv = 10 * log10(max((0.25 * psL + 0.5 * ps1 + 0.25 * ps0) / fullScale, 0.000000000001));
-            wlv = lv + peek(scTilt, k - 1);
-            poke(lvSc, wlv, k - 1);
+            scPowLeft = (bin == 1) ? scPow0 : scPow2;
+            scLevelDb = 10 * log10(max((0.25 * scPowLeft + 0.5 * scPow1 + 0.25 * scPow0) / fullScale, 0.000000000001));
+            wlv = scLevelDb + peek(scTilt, bin - 1);
+            poke(scWeightedDbTab, wlv, bin - 1);
             // the two maxima: bins inside the range lines only
-            if (k - 1 >= binLo && k - 1 <= binHi) {
-                rawMax = max(rawMax, lv);
+            if (bin - 1 >= binLo && bin - 1 <= binHi) {
+                rawMax = max(rawMax, scLevelDb);
                 scMax = max(scMax, wlv);
             }
         }
     }
-    pm2 = pm1;
-    pm1 = pm0;
-    ps2 = ps1;
-    ps1 = ps0;
+    mainPow2 = mainPow1;
+    mainPow1 = mainPow0;
+    scPow2 = scPow1;
+    scPow1 = scPow0;
 }
 
-if (k < nBins) {
-    if (k == 0) {
-        a1 = 0;
-        a2 = 0;
+if (bin < nBins) {
+    if (bin == 0) {
+        targetAbsHere = 0;
+        targetAbsNext = 0;
     }
-    jFrom = (k == 0) ? 0 : k + 1;
-    for (j = jFrom; j <= k + 1; j += 1) {
-        tS = 0;
-        tP = 0;
+    jFrom = (bin == 0) ? 0 : bin + 1;
+    for (j = jFrom; j <= bin + 1; j += 1) {
+        smoothTargetDb = 0;
+        spaceTargetDb = 0;
         sRef = 0;
         if (j < nBins) {
             hz = j * fsHz / 2048;
-            if (build) {
+            if (rebuildTables) {
                 poke(gridPos, clamp(log2(max(hz, 0.001) / 20) * 12, 0, nG - 1), j);
                 poke(scTilt, TILT_DB * log2(max(hz, 40) / 1000), j);
                 wAcc = 0;
@@ -77,66 +79,66 @@ if (k < nBins) {
             u = peek(gridPos, j);
             gLo = min(floor(u), nG - 2);
             fr = u - gLo;
-            sRef = peek(refG, gLo) * (1 - fr) + peek(refG, gLo + 1) * fr;
-            lv = peek(lvM, j);
+            sRef = peek(refGrid, gLo) * (1 - fr) + peek(refGrid, gLo + 1) * fr;
+            binLevelDb = peek(mainLevelDbTab, j);
             // digital silence gives no cut
-            if (ready && lv > -110) {
-                over = lv - sRef;
+            if (ready && binLevelDb > -110) {
+                over = binLevelDb - sRef;
                 kn = kneeDb(over, thrDb);
                 wj = peek(wnode, j);
-                tS = clamp(smoothAmt * wj * kn, -maxBoostDb, maxCutDb);
+                smoothTargetDb = clamp(smoothAmt * wj * kn, -maxBoostDb, maxCutDb);
             }
             if (ready && scOn) {
-                lvS = peek(lvSc, j);
-                if (gridW > 0) {
-                    lvS = max(lvS, peek(envSc, gLo) * (1 - fr) + peek(envSc, gLo + 1) * fr);
+                scCompareDb = peek(scWeightedDbTab, j);
+                if (envWidthOct > 0) {
+                    scCompareDb = max(scCompareDb, peek(envSc, gLo) * (1 - fr) + peek(envSc, gLo + 1) * fr);
                 }
-                full = min(spaceHiDb, spaceLoDb - 0.1);
-                act = ramp01((spaceLoDb - (scRef - lvS)) / (spaceLoDb - full)) * ramp01((rawRef + 70) / 30);
-                tP = spaceAmt * maxCutDb * act * ramp01((lv + 85) / 15);
+                fullAtDb = min(spaceFullAtDb, spaceNoneAtDb - 0.1);
+                activity = smooth01((spaceNoneAtDb - (scMaxPrev - scCompareDb)) / (spaceNoneAtDb - fullAtDb)) * smooth01((rawMaxPrev + 70) / 30);
+                spaceTargetDb = spaceAmt * maxCutDb * activity * smooth01((binLevelDb + 85) / 15);
             }
         }
-        a0 = a1;
-        a1 = a2;
-        a2 = abs(tS);
-        tp1 = tp2;
-        tp2 = tP;
-        ref1 = ref2;
-        ref2 = sRef;
+        targetAbsPrev = targetAbsHere;
+        targetAbsHere = targetAbsNext;
+        targetAbsNext = abs(smoothTargetDb);
+        spaceTargetHere = spaceTargetNext;
+        spaceTargetNext = spaceTargetDb;
+        refHere = refNext;
+        refNext = sRef;
     }
 
-    wide = max(a0, max(a1, a2)) * sign(smoothAmt);
-    sm = 0;
-    sp = 0;
-    r = 0;
-    pubS = 0;
-    pubD = 0;
-    hzK = k * fsHz / 2048;
+    wide = max(targetAbsPrev, max(targetAbsHere, targetAbsNext)) * sign(smoothAmt);
+    smoothCutDb = 0;
+    spaceCutDb = 0;
+    appliedCutDb = 0;
+    shownSmoothDb = 0;
+    shownDuckDb = 0;
+    hzK = bin * fsHz / 2048;
     if (hzK >= min(rangeLoHz, rangeHiHz) && hzK <= max(rangeLoHz, rangeHiHz)) {
-        sm = fixnan(peek(rsSt, k));    // a NaN in the state is dropped, not kept for ever
-        sm += ((abs(wide) > abs(sm)) ? aaCo : arCo) * (wide - sm);
-        if (abs(wide - sm) < 0.0001) {
-            sm = wide;
+        smoothCutDb = fixnan(peek(smoothCutState, bin)); // a NaN in the state is dropped, not kept for ever
+        smoothCutDb += ((abs(wide) > abs(smoothCutDb)) ? smoothAttackCoef : smoothReleaseCoef) * (wide - smoothCutDb);
+        if (abs(wide - smoothCutDb) < 0.0001) {
+            smoothCutDb = wide;
         }
-        sp = fixnan(peek(rpSt, k));
-        sp += ((tp1 > sp) ? saCo : srCo) * (tp1 - sp);
-        if (abs(tp1 - sp) < 0.0001) {
-            sp = tp1;
+        spaceCutDb = fixnan(peek(spaceCutState, bin));
+        spaceCutDb += ((spaceTargetHere > spaceCutDb) ? spaceAttackCoef : spaceReleaseCoef) * (spaceTargetHere - spaceCutDb);
+        if (abs(spaceTargetHere - spaceCutDb) < 0.0001) {
+            spaceCutDb = spaceTargetHere;
         }
-        tot = clamp(sm + sp, -maxBoostDb, maxCutDb);
-        r = tot * mixAmt;
-        pubD = max(0, min(sp, tot)) * mixAmt;
-        pubS = clamp(sm, -maxBoostDb, maxCutDb) * mixAmt;
+        limitedCutDb = clamp(smoothCutDb + spaceCutDb, -maxBoostDb, maxCutDb);
+        appliedCutDb = limitedCutDb * mixAmt;
+        shownDuckDb = max(0, min(spaceCutDb, limitedCutDb)) * mixAmt;
+        shownSmoothDb = clamp(smoothCutDb, -maxBoostDb, maxCutDb) * mixAmt;
     }
-    poke(rsSt, sm, k);
-    poke(rpSt, sp, k);
+    poke(smoothCutState, smoothCutDb, bin);
+    poke(spaceCutState, spaceCutDb, bin);
     gNew = 1;
-    if (r != 0) {
-        gNew = dbtoa(-r);
+    if (appliedCutDb != 0) {
+        gNew = dbtoa(-appliedCutDb);
     }
-    poke(gTab, gNew, k);
-    poke(dispBuf, ref1, k, 0);
-    poke(dispBuf, pubS, k, 1);
-    poke(dispBuf, r - pubS, k, 2);
-    poke(dispBuf, pubD, k, 3);
+    poke(gainTab, gNew, bin);
+    poke(dispBuf, refHere, bin, 0);
+    poke(dispBuf, shownSmoothDb, bin, 1);
+    poke(dispBuf, appliedCutDb - shownSmoothDb, bin, 2);
+    poke(dispBuf, shownDuckDb, bin, 3);
 }

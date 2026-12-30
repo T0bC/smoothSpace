@@ -162,7 +162,7 @@ def test_space_focus_mapping(value, lo, hi):
         (name,) = re.fullmatch(r"prepend (\w+)", BOXES[pre]["text"]).groups()
         assert texts(dests(pre)) == ["send ---param"]
         got[name] = eval(text[5:].replace("$f1", "(%r)" % float(value)))
-    assert got == {"spaceLoDb": pytest.approx(lo), "spaceHiDb": pytest.approx(hi)}
+    assert got == {"spaceNoneAtDb": pytest.approx(lo), "spaceFullAtDb": pytest.approx(hi)}
     for name in got:
         assert re.search(r"Param %s\(" % name, (ROOT / "gen" / "fft_engine.genexpr").read_text())
 

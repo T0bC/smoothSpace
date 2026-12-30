@@ -2,8 +2,8 @@
  * update_check.js - classic js: asks GitHub once per Live session whether a newer smotheSpace release exists.
  *
  * What: the first device that is ready sends ONE plain GET to the GitHub releases API (no identifiers,
- *       no cookies, nothing about the user or the set) and reads `tag_name` (MAJOR.MINOR[.PATCH], e.g.
- *       0.2 or v1.0.1). Every other device in the same Max process reuses the result through the
+ *       no cookies, nothing about the user or the set) and reads `tag_name` (YYYY.N, e.g. 2026.1;
+ *       a leading "v" and a third number are tolerated). Every other device in the same Max process reuses the result through the
  *       shared js `Global` "smotheSpace_update".
  *       Devices loaded while the request runs wait for the result (polled every 2 s, at most 60 s).
  * Why:  the release number lives only here (VERSION). Offline, 404 (no public release), bad JSON or
@@ -38,7 +38,7 @@ function parseVersion(tag) {
     return m ? [parseInt(m[1], 10), parseInt(m[2], 10), m[3] ? parseInt(m[3], 10) : 0] : null;
 }
 
-// Returns true when version tag `a` is newer than `b` (major, then minor, then patch).
+// Returns true when version tag `a` is newer than `b` (year, then release number, then the third number).
 function isNewer(a, b) {
     var x = parseVersion(a), y = parseVersion(b);
     if (!x || !y) return false;

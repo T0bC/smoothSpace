@@ -35,7 +35,7 @@ var RESULTS = {};
 var LOADER = {};         // distinct "modules loaded via ..." Console lines seen (not part of the golden)
 var cur = null;          // current scenario record
 
-// begin(): fresh buffers + a freshly loaded entry file, size 420 x 169
+// begin(): fresh buffers + a freshly loaded entry file, size 360 x 133
 function begin() {
     FX.reset();
     TEST.cache = {}; TEST.reqLog = []; TEST.posts = [];

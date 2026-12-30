@@ -10,8 +10,8 @@
 "use strict";
 
 var VERT = [];                                                          // 20, 30 .. 90, 100, 200 .. 10k, 20k
-for (var d = 10; d <= 10000; d *= 10) {
-    for (var m = 1; m <= 9; m++) if (d * m >= 20 && d * m <= 20000) VERT.push(d * m);
+for (var decade = 10; decade <= 10000; decade *= 10) {
+    for (var step = 1; step <= 9; step++) if (decade * step >= 20 && decade * step <= 20000) VERT.push(decade * step);
 }
 var WEIGHTS = [[1, "+100"], [0.5, "+50"], [0, "0"], [-0.5, "-50"], [-1, "-100"]];
 var FREQS = [[100, "100"], [1000, "1k"], [10000, "10k"]];

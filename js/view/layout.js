@@ -9,7 +9,7 @@
 
 "use strict";
 
-var F_MIN = 20, F_MAX = 20000, PAD = 8, BANDS = 60;
+var F_MIN = 20, F_MAX = 20000, PAD = 8, ALPHA_STOPS = 60;
 var NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 
 // xOfHz(f, W): x pixel of frequency f
@@ -33,7 +33,7 @@ function yOfAmount(a, H) { return H / 2 - a * weightAmp(H); }
 // amountOfY(y, H): inverse of yOfAmount
 function amountOfY(y, H) { return (H / 2 - y) / weightAmp(H); }
 
-// yOfWeight(w, H): y of a band weight 0..2 (1 = neutral, centre line)
+// yOfWeight(w, H): y of a node weight 0..2 (1 = neutral, centre line)
 function yOfWeight(w, H) { return yOfAmount(w - 1, H); }
 
 // handlePos(node, W, H): centre of a node handle
@@ -42,13 +42,13 @@ function handlePos(node, W, H) { return { x: xOfHz(node.freq, W), y: yOfAmount(n
 // rangeX(hz, W): x of a range line
 function rangeX(hz, W) { return xOfHz(hz, W); }
 
-// bandHz(i): frequency of colour stop i of the hue gradient (BANDS stops, log spaced)
-function bandHz(i) { return F_MIN * Math.pow(F_MAX / F_MIN, (i + 0.5) / BANDS); }
+// stopHz(i): frequency of colour stop i of the hue gradient (ALPHA_STOPS stops, log spaced)
+function stopHz(i) { return F_MIN * Math.pow(F_MAX / F_MIN, (i + 0.5) / ALPHA_STOPS); }
 
-// bandAtX(x, W): index of the colour stop nearest to pixel x
-function bandAtX(x, W) {
-    var u = Math.log(hzOfX(x, W) / F_MIN) / Math.log(F_MAX / F_MIN) * BANDS - 0.5;
-    return Math.max(0, Math.min(BANDS - 1, Math.round(u)));
+// stopAtX(x, W): index of the colour stop nearest to pixel x
+function stopAtX(x, W) {
+    var u = Math.log(hzOfX(x, W) / F_MIN) / Math.log(F_MAX / F_MIN) * ALPHA_STOPS - 0.5;
+    return Math.max(0, Math.min(ALPHA_STOPS - 1, Math.round(u)));
 }
 
 // noteName(f): nearest note, C3 = MIDI note 60 (Live's naming)
@@ -65,8 +65,8 @@ function fmtShort(f) {
 
 if (typeof module !== "undefined") {
     module.exports = {
-        F_MIN: F_MIN, F_MAX: F_MAX, PAD: PAD, BANDS: BANDS, xOfHz: xOfHz, hzOfX: hzOfX, yOfDb: yOfDb, dbOfY: dbOfY,
+        F_MIN: F_MIN, F_MAX: F_MAX, PAD: PAD, ALPHA_STOPS: ALPHA_STOPS, xOfHz: xOfHz, hzOfX: hzOfX, yOfDb: yOfDb, dbOfY: dbOfY,
         yOfAmount: yOfAmount, amountOfY: amountOfY, yOfWeight: yOfWeight, handlePos: handlePos, rangeX: rangeX,
-        bandHz: bandHz, bandAtX: bandAtX, noteName: noteName, fmtShort: fmtShort
+        stopHz: stopHz, stopAtX: stopAtX, noteName: noteName, fmtShort: fmtShort
     };
 }

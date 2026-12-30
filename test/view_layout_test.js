@@ -24,9 +24,9 @@ var h = L.handlePos({ freq: 200, amt: -0.5 }, 360, 125);
 eq(h.x, 8 + 344 / 3, "handle x"); eq(h.y, 88.75, "handle y");
 eq(L.rangeX(2000, 360), 8 + 344 * 2 / 3, "range x");
 // colour stop i = 20 * 1000^((i + 0.5) / 60); bandAtX picks the nearest stop
-eq(L.bandHz(0), 20 * Math.pow(1000, 0.5 / 60), "band 0"); eq(L.bandHz(59), 20 * Math.pow(1000, 59.5 / 60), "band 59");
-eq(L.bandAtX(0, 360), 0, "band left"); eq(L.bandAtX(360, 360), 59, "band right");
-eq(L.bandAtX(L.xOfHz(L.bandHz(31), 360) + 1, 360), 31, "band mid");
+eq(L.stopHz(0), 20 * Math.pow(1000, 0.5 / 60), "band 0"); eq(L.stopHz(59), 20 * Math.pow(1000, 59.5 / 60), "band 59");
+eq(L.stopAtX(0, 360), 0, "band left"); eq(L.stopAtX(360, 360), 59, "band right");
+eq(L.stopAtX(L.xOfHz(L.stopHz(31), 360) + 1, 360), 31, "band mid");
 // note names, C3 = MIDI 60 (261.63 Hz), A3 = 440 Hz
 if (L.noteName(440) !== "A3" || L.noteName(261.63) !== "C3" || L.noteName(27.5) !== "A-1") fails.push("notes " + [L.noteName(440), L.noteName(261.63), L.noteName(27.5)]);
 if (L.fmtShort(80) !== "80 Hz" || L.fmtShort(9000) !== "9.0 k" || L.fmtShort(12000) !== "12 k") fails.push("range text " + [L.fmtShort(80), L.fmtShort(9000), L.fmtShort(12000)]);

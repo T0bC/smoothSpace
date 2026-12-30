@@ -952,7 +952,7 @@ class Translator:
         child = Scope(scope, "block")
         before = len(self.lines)
         for x in (s[1] if s[0] == "block" else [s]):
-            self.st(x, child, ind)
+            self.statement(x, child, ind)
         if len(self.lines) == before:
             self.emit(ind, "pass")
 
@@ -971,59 +971,59 @@ class Translator:
         self.emit(ind, "else:")
         self.emit(ind + 1, f"if {cond}: raise GenError('line {line}: too many iterations (runaway loop?)')")
 
-    def st(self, s, scope, ind):
+    def statement(self, node, scope, ind):
         """Emit the Python lines of one statement."""
-        k = s[0]
-        if k == "assign":
-            self.assign(s, scope, ind)
-        elif k == "expr":
-            self.expr_stmt(s, scope, ind)
-        elif k == "block":
-            self.body(s, scope, ind) if s[1] else None
-        elif k == "if":
-            self.emit(ind, f"if {self.cond(s[1], scope)}:")
-            self.body(s[2], scope, ind + 1)
-            if s[3] is not None:
+        kind = node[0]
+        if kind == "assign":
+            self.assign(node, scope, ind)
+        elif kind == "expr":
+            self.expr_stmt(node, scope, ind)
+        elif kind == "block":
+            self.body(node, scope, ind) if node[1] else None
+        elif kind == "if":
+            self.emit(ind, f"if {self.cond(node[1], scope)}:")
+            self.body(node[2], scope, ind + 1)
+            if node[3] is not None:
                 self.emit(ind, "else:")
-                self.body(s[3], scope, ind + 1)
-        elif k == "while":
-            c = self.cond(s[1], scope)
+                self.body(node[3], scope, ind + 1)
+        elif kind == "while":
+            c = self.cond(node[1], scope)
             self.loop_head(ind, c)
             self.loops.insert(0, lambda i: None)
-            self.body(s[2], scope, ind + 1)
+            self.body(node[2], scope, ind + 1)
             self.loops.pop(0)
-            self.loop_tail(ind, c, s[-1])
-        elif k == "dowhile":
+            self.loop_tail(ind, c, node[-1])
+        elif kind == "dowhile":
             self.loop_head(ind, None)
-            self.loops.insert(0, lambda i, c=s[1]: self.emit(i, f"if not {self.cond(c, scope)}: break"))
-            self.body(s[2], scope, ind + 1)
+            self.loops.insert(0, lambda i, c=node[1]: self.emit(i, f"if not {self.cond(c, scope)}: break"))
+            self.body(node[2], scope, ind + 1)
             self.loops.pop(0)
-            self.emit(ind + 1, f"if not {self.cond(s[1], scope)}: break")
-            self.loop_tail(ind, "True", s[-1])
-        elif k == "for":
+            self.emit(ind + 1, f"if not {self.cond(node[1], scope)}: break")
+            self.loop_tail(ind, "True", node[-1])
+        elif kind == "for":
             inner = Scope(scope, "block")
-            self.st(s[1], inner, ind)
-            c = self.cond(s[2], inner)
+            self.statement(node[1], inner, ind)
+            c = self.cond(node[2], inner)
             self.loop_head(ind, c)
-            upd = s[3]
-            self.loops.insert(0, (lambda i: self.st(upd, inner, i)) if upd else (lambda i: None))
-            self.body(s[4], inner, ind + 1)
+            upd = node[3]
+            self.loops.insert(0, (lambda i: self.statement(upd, inner, i)) if upd else (lambda i: None))
+            self.body(node[4], inner, ind + 1)
             self.loops.pop(0)
             if upd:
-                self.st(upd, inner, ind + 1)
-            self.loop_tail(ind, c, s[-1])
-        elif k in ("break", "continue"):
+                self.statement(upd, inner, ind + 1)
+            self.loop_tail(ind, c, node[-1])
+        elif kind in ("break", "continue"):
             if not self.loops:
-                raise GenError(f"line {s[1]}: '{k}' outside a loop")
-            if k == "continue":
+                raise GenError(f"line {node[1]}: '{kind}' outside a loop")
+            if kind == "continue":
                 self.loops[0](ind)
-            self.emit(ind, k)
-        elif k == "return":
-            self.ret(s, scope, ind)
-        elif k == "decl":
-            raise GenError(f"line {s[3]}: declarations are only allowed at the top level")
+            self.emit(ind, kind)
+        elif kind == "return":
+            self.ret(node, scope, ind)
+        elif kind == "decl":
+            raise GenError(f"line {node[3]}: declarations are only allowed at the top level")
         else:
-            raise GenError(f"unsupported statement {k}")
+            raise GenError(f"unsupported statement {kind}")
 
     def ret(self, s, scope, ind):
         """Emit a `return` of the current function (all returns must give the same number of values)."""
@@ -1112,7 +1112,7 @@ class Translator:
         self.cur_arity = -1
         n0 = len(self.lines)
         for x in body[1]:
-            self.st(x, scope, 1)
+            self.statement(x, scope, 1)
         arity = 1 if self.cur_arity == -1 else self.cur_arity
         self.emit(1, "return " + ("0.0" if arity == 1 else "(" + "0.0, " * arity + ")"))
         self.cur_arity = None
@@ -1160,7 +1160,7 @@ class Translator:
         saved, self.lines = self.lines, []
         for it in self.items:
             if it[0] != "decl":
-                self.st(it, main, 2)
+                self.statement(it, main, 2)
         body, self.lines = self.lines, saved
         self.emit(0, "def _run(n, ins, outs, P, H, D, DL):")
         self.emit(1, "samplerate = SR")

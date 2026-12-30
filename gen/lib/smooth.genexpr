@@ -2,8 +2,8 @@
 //
 // WHAT   kneeDb(ov, thr): soft threshold on the overshoot ov (dB): 0 for ov <= 0, quadratic ov^2 / (4 thr) up to ov = 2 thr, then
 //        ov - thr (continuous in value and slope).
-//        arCoef(ms, fs, k): one-pole coefficient 1 - exp(-k / (fs * ms)) for a time constant of ms milliseconds that is
-//        stepped once every k samples.
+//        arCoef(ms, fs, hopSamples): one-pole coefficient 1 - exp(-hopSamples / (fs * ms * 0.001)) for a time
+//        constant of ms milliseconds that is stepped once every hopSamples samples.
 // WHY    Small pure functions keep the engine code readable and testable on their own.
 // HOW IT IS USED  functions must come before every statement and declaration: gen/fft_engine.genexpr includes this file near its
 //        top, with the line   // @include gen/lib/smooth.genexpr
@@ -11,11 +11,11 @@
 // soft threshold on the overshoot ov: 0 at ov <= 0, ov^2 / (2 * 2 thr) up to ov = 2 thr, ov - thr above
 // (the argument must not be called e: gen~ reads e as the constant 2.718...)
 kneeDb(ov, thr) {
-    k = 2 * thr;
-    return (ov <= 0) ? 0 : ((ov >= k) ? ov - thr : ov * ov / (2 * max(k, 0.000000000001)));
+    kneeEnd = 2 * thr;
+    return (ov <= 0) ? 0 : ((ov >= kneeEnd) ? ov - thr : ov * ov / (2 * max(kneeEnd, 0.000000000001)));
 }
 
-// one-pole coefficient for time constant ms, updated every k samples at sample rate fs
-arCoef(ms, fs, k) {
-    return 1 - exp(-k / (fs * ms * 0.001));
+// one-pole coefficient for time constant ms, updated every hopSamples samples at sample rate fs
+arCoef(ms, fs, hopSamples) {
+    return 1 - exp(-hopSamples / (fs * ms * 0.001));
 }

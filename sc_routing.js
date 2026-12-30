@@ -38,13 +38,13 @@ var SET_FORMS = ["object", "json", "key-value"];
 var REFRESH_MS = 100;     // notifications within this time share one refresh
 
 var ready = false;        // true after init() set up the Device I/O object
-var scIo = null;          // LiveAPI Device I/O of the sidechain input
+var sidechainIo = null;          // LiveAPI Device I/O of the sidechain input
 var observers = [];       // LiveAPI observers (kept referenced so they stay alive)
 var refreshTask = null;   // Task of the scheduled refresh (created on first use)
 var pending = false;      // refreshTask is scheduled
 var thisDev = null;       // LiveAPI "this_device" (created once)
 var setApi = null;        // LiveAPI "live_set" (created once)
-var masterApi = null;     // LiveAPI "live_set master_track" (created once)
+var mainTrackApi = null;     // LiveAPI "live_set master_track" (created once)
 var objs = Object.create(null);   // id -> LiveAPI of tracks and return tracks
 var shown = [[], []];     // per outlet: list of {display_name, identifier} currently in the menu
 var filling = false;      // true while fillMenu() sends to a menu: its output is not a user pick
@@ -53,7 +53,7 @@ var shownKey = ["", ""];  // per outlet: items signature, to skip re-filling an 
 var shownSel = [-1, -1];  // per outlet: index last sent with `set` (re-sent after an ignored "-" pick)
 var scanKey = null;       // available types of the last successful scan (null = scan)
 var scanNames = null;     // allowed From names of that scan
-var setForm = -1;         // index into SET_FORMS that worked, -1 = unknown yet
+var workingSetForm = -1;         // index into SET_FORMS that worked, -1 = unknown yet
 
 // log(text): one Max Console line, only for problems and the one-time set-form note.
 function log(text) {
@@ -171,15 +171,15 @@ function sourceNames(types) {
             seen[tracks[i]] = 1;
             names[nameOf(apiFor(tracks[i]))] = 1;
         }
-        var rets = idsOf(setApi.get("return_tracks"));
-        for (var r = 0; r < rets.length; r++) {
-            seen[rets[r]] = 1;
-            var n = nameOf(apiFor(rets[r]));
+        var returnTracks = idsOf(setApi.get("return_tracks"));
+        for (var r = 0; r < returnTracks.length; r++) {
+            seen[returnTracks[r]] = 1;
+            var n = nameOf(apiFor(returnTracks[r]));
             names[n] = 1;
             names[String.fromCharCode(65 + r) + "-" + n] = 1;
         }
-        if (!masterApi) masterApi = new LiveAPI("live_set master_track");
-        names[nameOf(masterApi)] = 1;
+        if (!mainTrackApi) mainTrackApi = new LiveAPI("live_set master_track");
+        names[nameOf(mainTrackApi)] = 1;
         for (var id in objs) {   // release the objects of deleted tracks
             if (!seen[id]) delete objs[id];
         }
@@ -214,16 +214,16 @@ function sendScOn(type) {
 // refresh(): show the sidechain input's types (From) and channels (Tap) with their selection.
 function refresh() {
     if (!ready) return;
-    if (!scIo) {
+    if (!sidechainIo) {
         fillMenu(0, [], null);
         fillMenu(1, [], null);
         sendScOn(null);
         return;
     }
-    var curType = readProp(scIo, "routing_type");
-    fillMenu(0, tracksOnly(readRaw(scIo, "available_routing_types")), curType);
+    var curType = readProp(sidechainIo, "routing_type");
+    fillMenu(0, tracksOnly(readRaw(sidechainIo, "available_routing_types")), curType);
     sendScOn(curType);
-    fillMenu(1, readProp(scIo, "available_routing_channels"), readProp(scIo, "routing_channel"));
+    fillMenu(1, readProp(sidechainIo, "available_routing_channels"), readProp(sidechainIo, "routing_channel"));
 }
 
 // onLiveChange(): observer callback (track added / renamed / routing changed) -> schedule one refresh.
@@ -281,10 +281,10 @@ function init() {
     scanKey = null;
     try {
         var dev = thisDevice();
-        var ain = idsOf(dev.get("audio_inputs"));
-        scIo = ain.length > AUDIO_SC_INDEX ? ioApi(scIo, ain[AUDIO_SC_INDEX]) : null;
-        if (!scIo) log("no audio sidechain input (audio_inputs count " + ain.length + ")");
-        if (scIo) observe(ain[AUDIO_SC_INDEX]);
+        var audioInputs = idsOf(dev.get("audio_inputs"));
+        sidechainIo = audioInputs.length > AUDIO_SC_INDEX ? ioApi(sidechainIo, audioInputs[AUDIO_SC_INDEX]) : null;
+        if (!sidechainIo) log("no audio sidechain input (audio_inputs count " + audioInputs.length + ")");
+        if (sidechainIo) observe(audioInputs[AUDIO_SC_INDEX]);
         cancelRefresh();   // setting `property` fired the observers once; init refreshes itself
         ready = true;
         refresh();
@@ -301,7 +301,7 @@ function notifydeleted() {
     stopObservers();
     cancelRefresh();
     objs = Object.create(null);
-    thisDev = setApi = masterApi = scIo = null;
+    thisDev = setApi = mainTrackApi = sidechainIo = null;
     scanKey = scanNames = null;
 }
 
@@ -316,8 +316,8 @@ function trySet(api, prop, id, form) {
 // verified by reading it back. Tries the known-good form first, then the others.
 function setRouting(api, prop, id) {
     var order = [];
-    if (setForm >= 0) order.push(setForm);
-    for (var f = 0; f < SET_FORMS.length; f++) if (f !== setForm) order.push(f);
+    if (workingSetForm >= 0) order.push(workingSetForm);
+    for (var f = 0; f < SET_FORMS.length; f++) if (f !== workingSetForm) order.push(f);
     for (var i = 0; i < order.length; i++) {
         try {
             trySet(api, prop, id, order[i]);
@@ -326,9 +326,9 @@ function setRouting(api, prop, id) {
         }
         var now = readProp(api, prop);
         if (now && now.identifier === id) {
-            if (setForm !== order[i]) {
-                setForm = order[i];
-                if (DEBUG) log("routing set via " + SET_FORMS[setForm] + " form");
+            if (workingSetForm !== order[i]) {
+                workingSetForm = order[i];
+                if (DEBUG) log("routing set via " + SET_FORMS[workingSetForm] + " form");
             }
             return true;
         }
@@ -345,8 +345,8 @@ function pick(out, prop, idx) {
         if (shownSel[out] >= 0) outlet(out, "set", shownSel[out]);
         return;
     }
-    if (!scIo || !item) return;
-    setRouting(scIo, prop, item.identifier);
+    if (!sidechainIo || !item) return;
+    setRouting(sidechainIo, prop, item.identifier);
     refresh();
 }
 

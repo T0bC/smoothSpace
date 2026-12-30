@@ -43,7 +43,7 @@
 // @include gen/lib/smooth.genexpr
 
 // smoothstep 0..1 of t
-ramp01(t) {
+smooth01(t) {
     c = clamp(t, 0, 1);
     return c * c * (3 - 2 * c);
 }
@@ -57,8 +57,8 @@ Param spaceAmt(0.5, min=0, max=1);          // Space amount
 Param spaceAttackMs(10, min=0.5, max=500);  // Space attack
 Param spaceReleaseMs(100, min=10, max=5000);// Space release
 Param spaceWidthOct(0, min=0, max=0.25);    // Space reach to each side of a sidechain peak (octaves), 0 = none
-Param spaceLoDb(18, min=6, max=48);         // no Space where the sidechain is this far under the falling line
-Param spaceHiDb(12, min=0, max=42);         // full Space where it is within this of the line
+Param spaceNoneAtDb(18, min=6, max=48);     // no Space where the sidechain is this far under the falling line
+Param spaceFullAtDb(12, min=0, max=42);     // full Space where it is within this of the line
 Param maxCutDb(12, min=1, max=24);          // Max Cut (also scales Space)
 Param maxBoostDb(6, min=0, max=12);         // Max Boost (limit for negative Smooth)
 Param mixAmt(1, min=0, max=2);              // Mix (above 1 = exaggerate)
@@ -77,20 +77,20 @@ Buffer metaBuf;
 Buffer dispBuf;
 
 // per bin
-Data lvM(1025);            // main detail level, dB
-Data lvSc(1025);           // sidechain detail level plus its weight, dB
+Data mainLevelDbTab(1025); // main detail level, dB
+Data scWeightedDbTab(1025); // sidechain detail level plus its weight, dB
 Data scTilt(1025);         // weight of the sidechain level: TILT_DB per octave from 1 kHz
 Data gridPos(1025);        // position of the bin on the 1/12 octave grid
 Data wnode(1025);          // node weight
-Data rsSt(1025);           // Smooth cut after attack / release
-Data rpSt(1025);           // Space cut after attack / release
-Data gTab(1025);           // gain, read back for the mirrored upper half
+Data smoothCutState(1025); // Smooth cut after attack / release
+Data spaceCutState(1025);  // Space cut after attack / release
+Data gainTab(1025);        // gain, read back for the mirrored upper half
 // per grid point (120 = 10 octaves from 20 Hz)
 Data envM(120);            // main peak envelope
 Data envSc(120);           // sidechain peak envelope, dB (built only with a width)
-Data envC(120);            // main envelope limited to 3 dB over its mean
-Data envX(120);            // exp(0.8 (envC - max)) for the soft peak top
-Data refG(120);            // reference S
+Data envLimited(120);      // main envelope limited to 3 dB over its mean
+Data envSoftExp(120);      // exp(0.8 (envLimited - max)) for the soft peak top
+Data refGrid(120);         // reference S
 Data kern(120);            // Gaussian weight over the grid distance
 Data kRow(120);            // row sums of the kernel
 Data ndLast(30);           // node Params the weights were built from
@@ -98,28 +98,28 @@ Data ndNow(30);
 
 History fsHz(48000);         // audio sample rate
 History srTab(-1);         // rate the per-bin tables were built for
-History build(0);          // 1 = rebuild grid positions and node weights during this frame
+History rebuildTables(0);  // 1 = rebuild grid positions and node weights during this frame
 History scOn(0);           // Space is running this frame
 History ready(0);          // 1 once the grid holds a result
-History job(6);            // grid job: 0 kernel, 1 kernel rows, 2 envelopes, 3 mean, 4 soft-top terms, 5 reference, 6 idle
-History jIdx(0);
+History gridJob(6);        // grid job: 0 kernel, 1 kernel rows, 2 envelopes, 3 mean, 4 soft-top terms, 5 reference, 6 idle
+History gridIdx(0);
 History kRad(1);           // kernel radius in grid points
-History spLast(-1);
+History spreadBuilt(-1);
 History envMax(-120);
 History envTop(-120);
 History scMax(-120);       // loudest weighted sidechain bin of the frame, collected during bins 0..1025
-History scRef(-120);       // loudest weighted sidechain bin of the previous frame
+History scMaxPrev(-120);   // loudest weighted sidechain bin of the previous frame
 History rawMax(-120);      // the same two for the unweighted level (silence gate)
-History rawRef(-120);
+History rawMaxPrev(-120);
 History binLo(0), binHi(1024);     // first and last bin inside Range Low .. Range High
-History gridW(0);          // width the sidechain envelope was built with (0 = not built)
-History aaCo(0), arCo(0), saCo(0), srCo(0);
-History atL(-1), reL(-1), satL(-1), sreL(-1), arSr(-1);
-History pm1(0), pm2(0);    // main power of the last two bins
-History ps1(0), ps2(0);    // sidechain power of the last two bins
-History a0(0), a1(0), a2(0);       // |Smooth cut target| of bins k-1, k, k+1
-History tp1(0), tp2(0);            // Space target of bins k, k+1
-History ref1(0), ref2(0);          // reference of bins k, k+1
+History envWidthOct(0);    // width the sidechain envelope was built with (0 = not built)
+History smoothAttackCoef(0), smoothReleaseCoef(0), spaceAttackCoef(0), spaceReleaseCoef(0);
+History attackMsBuilt(-1), releaseMsBuilt(-1), spaceAttackMsBuilt(-1), spaceReleaseMsBuilt(-1), coefRateHz(-1);
+History mainPow1(0), mainPow2(0);                                // main power of the last two bins
+History scPow1(0), scPow2(0);                                    // sidechain power of the last two bins
+History targetAbsPrev(0), targetAbsHere(0), targetAbsNext(0);    // |Smooth cut target| of bins bin-1, bin, bin+1
+History spaceTargetHere(0), spaceTargetNext(0);                  // Space target of bins bin, bin+1
+History refHere(0), refNext(0);                                  // reference of bins bin, bin+1
 
 nBins = 1025;
 nG = 120;
@@ -139,33 +139,33 @@ scLIm = clean(in6);
 scRRe = clean(in7);
 scRIm = clean(in8);
 
-k = in9;
-if (k == 0) {
+bin = in9;
+if (bin == 0) {
     // once per frame: sample rate, node Params, attack / release
     fsHz = peek(metaBuf, 4, 0);
     if (fsHz <= 0) {
         fsHz = 48000;
     }
     scOn = spaceAmt > 0;
-    scRef = scMax;
+    scMaxPrev = scMax;
     scMax = -120;
-    rawRef = rawMax;
+    rawMaxPrev = rawMax;
     rawMax = -120;
     binLo = ceil(min(rangeLoHz, rangeHiHz) * 2048 / fsHz);
     binHi = floor(max(rangeLoHz, rangeHiHz) * 2048 / fsHz);
-    build = (fsHz != srTab);
+    rebuildTables = (fsHz != srTab);
     srTab = fsHz;
     // @include gen/lib/fft_nodes.genexpr
-    if (attackMs != atL || releaseMs != reL || spaceAttackMs != satL || spaceReleaseMs != sreL || fsHz != arSr) {
-        aaCo = arCoef(attackMs, fsHz, hop);
-        arCo = arCoef(releaseMs, fsHz, hop);
-        saCo = arCoef(spaceAttackMs, fsHz, hop);
-        srCo = arCoef(spaceReleaseMs, fsHz, hop);
-        atL = attackMs;
-        reL = releaseMs;
-        satL = spaceAttackMs;
-        sreL = spaceReleaseMs;
-        arSr = fsHz;
+    if (attackMs != attackMsBuilt || releaseMs != releaseMsBuilt || spaceAttackMs != spaceAttackMsBuilt || spaceReleaseMs != spaceReleaseMsBuilt || fsHz != coefRateHz) {
+        smoothAttackCoef = arCoef(attackMs, fsHz, hop);
+        smoothReleaseCoef = arCoef(releaseMs, fsHz, hop);
+        spaceAttackCoef = arCoef(spaceAttackMs, fsHz, hop);
+        spaceReleaseCoef = arCoef(spaceReleaseMs, fsHz, hop);
+        attackMsBuilt = attackMs;
+        releaseMsBuilt = releaseMs;
+        spaceAttackMsBuilt = spaceAttackMs;
+        spaceReleaseMsBuilt = spaceReleaseMs;
+        coefRateHz = fsHz;
     }
 }
 
@@ -173,7 +173,7 @@ if (k == 0) {
 // @include gen/lib/fft_grid.genexpr
 
 // gain of this bin (mirrored above Nyquist); Delta = what the gain removes
-g = (k < nBins) ? peek(gTab, k) : peek(gTab, 2048 - k);
+g = (bin < nBins) ? peek(gainTab, bin) : peek(gainTab, 2048 - bin);
 mul = (deltaOn > 0.5) ? 1 - g : g;
 out1 = lRe * mul;
 out2 = lIm * mul;

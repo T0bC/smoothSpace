@@ -10,13 +10,13 @@
         place are told apart by the side of the pointer. A drag keeps the lines 1/6 octave apart; lines that are
         closer or crossed move from where they are and can only get less so.
  WHY    The editing rules are testable without Max; the entry file only forwards events and sends the list on.
- opt    { icon: function(x, y), chip: function(x, y) } tell hit() where the overlays are (both optional).
+ overlayHits  { icon: function(x, y), chip: function(x, y) } tell hit() where the overlays are (both optional).
 */
 
 "use strict";
 
 var HANDLE_R = 9, LINE_PX = 4;
-var GAP = Math.pow(2, 1 / 6);                 // smallest band between Range Low and Range High
+var MIN_RANGE_RATIO = Math.pow(2, 1 / 6);     // smallest band between Range Low and Range High
 var HZ_EPS = 0.005;                           // frequency differences below this are float noise
 var SAME_PX = 0.5;                            // range lines closer than this are at the same place
 var TYPE_NAMES = ["low shelf", "bell", "high shelf"];
@@ -56,8 +56,8 @@ function create(layout) {
     // clampHz(f): f limited to the display range
     function clampHz(f) { return clamp(f, layout.F_MIN, layout.F_MAX); }
 
-    // pos(p, k, W, H): centre of the handle of node k
-    function pos(p, k, W, H) { return layout.handlePos({ freq: p["n" + k + "Freq"], amt: p["n" + k + "Amt"] }, W, H); }
+    // handleCentre(p, k, W, H): centre of the handle of node k
+    function handleCentre(p, k, W, H) { return layout.handlePos({ freq: p["n" + k + "Freq"], amt: p["n" + k + "Amt"] }, W, H); }
 
     // dist(x, y, q): distance of the pointer from point q
     function dist(x, y, q) { return Math.sqrt((x - q.x) * (x - q.x) + (y - q.y) * (y - q.y)); }
@@ -65,44 +65,44 @@ function create(layout) {
     // rangeAt(x, W, p): "lo" / "hi" for the range line under the pointer, or null (see RANGE above)
     function rangeAt(x, W, p) {
         var lo = p.rangeLoHz, hi = p.rangeHiHz, xl = layout.rangeX(lo, W), xh = layout.rangeX(hi, W);
-        var dl = Math.abs(x - xl), dh = Math.abs(x - xh);
-        if (Math.min(dl, dh) > LINE_PX) return null;
-        if (Math.max(dl, dh) <= LINE_PX) {
-            var loMoves = lo > layout.F_MIN + HZ_EPS || hi / GAP > layout.F_MIN + HZ_EPS;
-            var hiMoves = hi < layout.F_MAX - HZ_EPS || lo * GAP < layout.F_MAX - HZ_EPS;
+        var lowDist = Math.abs(x - xl), highDist = Math.abs(x - xh);
+        if (Math.min(lowDist, highDist) > LINE_PX) return null;
+        if (Math.max(lowDist, highDist) <= LINE_PX) {
+            var loMoves = lo > layout.F_MIN + HZ_EPS || hi / MIN_RANGE_RATIO > layout.F_MIN + HZ_EPS;
+            var hiMoves = hi < layout.F_MAX - HZ_EPS || lo * MIN_RANGE_RATIO < layout.F_MAX - HZ_EPS;
             if (loMoves !== hiMoves) return loMoves ? "lo" : "hi";
         }
         if (Math.abs(xl - xh) < SAME_PX) return x > xl ? "hi" : "lo";
-        return dl <= dh ? "lo" : "hi";
+        return lowDist <= highDist ? "lo" : "hi";
     }
 
-    // hit(x, y, W, H, p, sel, opt): the element under the pointer
-    function hit(x, y, W, H, p, sel, opt) {
-        opt = opt || {};
+    // hit(x, y, W, H, p, sel, overlayHits): the element under the pointer
+    function hit(x, y, W, H, p, sel, overlayHits) {
+        overlayHits = overlayHits || {};
         var best = 0, bestD = Infinity, k, d;
         for (k = 1; k <= 6; k++) {
             if (!(p["n" + k + "On"] > 0.5)) continue;
-            d = dist(x, y, pos(p, k, W, H));
+            d = dist(x, y, handleCentre(p, k, W, H));
             if (d > HANDLE_R) continue;
             if (k === sel) return { kind: "handle", node: k };
             if (d < bestD) { bestD = d; best = k; }
         }
         if (best) return { kind: "handle", node: best };
-        if (opt.icon && opt.icon(x, y)) return { kind: "icon" };
+        if (overlayHits.icon && overlayHits.icon(x, y)) return { kind: "icon" };
         var which = rangeAt(x, W, p);
         if (which) return { kind: "range", which: which };
-        if (opt.chip && opt.chip(x, y)) return { kind: "chip" };
+        if (overlayHits.chip && overlayHits.chip(x, y)) return { kind: "chip" };
         return { kind: "empty" };
     }
 
-    // press(x, y, W, H, p, sel, opt, alt): mouse down; starts a drag on a handle or range line
-    function press(x, y, W, H, p, sel, opt, alt) {
-        var h = hit(x, y, W, H, p, sel, opt), out = [];
+    // press(x, y, W, H, p, sel, overlayHits, alt): mouse down; starts a drag on a handle or range line
+    function press(x, y, W, H, p, sel, overlayHits, alt) {
+        var h = hit(x, y, W, H, p, sel, overlayHits), out = [];
         state = null;
         if (h.kind === "handle") {
             var k = h.node;
             if (alt) return [["n" + k + "On", 0]];
-            var c = pos(p, k, W, H);
+            var c = handleCentre(p, k, W, H);
             state = { kind: "handle", node: k, x: x, y: y, dx: c.x - x, dy: c.y - y,
                       freq: p["n" + k + "Freq"], amt: p["n" + k + "Amt"] };
             state.sentFreq = state.freq;
@@ -128,9 +128,9 @@ function create(layout) {
         } else {
             var lo = state.which === "lo";
             var v = x === state.x ? state.start : clampHz(layout.hzOfX(x + state.dx, W));
-            // ratchet: the value last sent is allowed too, so lines that start closer than GAP do not jump
-            if (x !== state.x) v = lo ? Math.max(layout.F_MIN, Math.min(v, Math.max(p.rangeHiHz / GAP, state.sent)))
-                                      : Math.min(layout.F_MAX, Math.max(v, Math.min(p.rangeLoHz * GAP, state.sent)));
+            // ratchet: the value last sent is allowed too, so lines that start closer than MIN_RANGE_RATIO do not jump
+            if (x !== state.x) v = lo ? Math.max(layout.F_MIN, Math.min(v, Math.max(p.rangeHiHz / MIN_RANGE_RATIO, state.sent)))
+                                      : Math.min(layout.F_MAX, Math.max(v, Math.min(p.rangeLoHz * MIN_RANGE_RATIO, state.sent)));
             if (Math.abs(v - state.sent) > 0.005) { state.sent = v; out.push([lo ? "rangeLoHz" : "rangeHiHz", v]); }
         }
         return out;
@@ -139,11 +139,11 @@ function create(layout) {
     // release(): end of the drag
     function release() { state = null; }
 
-    // dblclick(x, y, W, H, p, sel, opt, alt): handle off, range line reset or next free node on
-    function dblclick(x, y, W, H, p, sel, opt, alt) {
+    // dblclick(x, y, W, H, p, sel, overlayHits, alt): handle off, range line reset or next free node on
+    function dblclick(x, y, W, H, p, sel, overlayHits, alt) {
         state = null;
         if (alt) return [];                    // Alt-click already acted on each press
-        var h = hit(x, y, W, H, p, sel, opt);
+        var h = hit(x, y, W, H, p, sel, overlayHits);
         if (h.kind === "handle") return [["n" + h.node + "On", 0]];
         if (h.kind === "range") {
             var name = h.which === "lo" ? "rangeLoHz" : "rangeHiHz", def = h.which === "lo" ? layout.F_MIN : layout.F_MAX;
@@ -152,28 +152,28 @@ function create(layout) {
         if (h.kind !== "empty") return [];
         for (var k = 1; k <= 6; k++) {
             if (p["n" + k + "On"] > 0.5) continue;
-            var pre = "n" + k;
-            return [[pre + "Freq", Math.round(clampHz(layout.hzOfX(x, W)) * 100) / 100],
-                    [pre + "Amt", percent(layout.amountOfY(y, H))],
-                    [pre + "Width", Math.round(p[pre + "Type"]) === 1 ? 1 : 1.2],
-                    [pre + "On", 1], ["selNode", k]];
+            var nodePrefix = "n" + k;
+            return [[nodePrefix + "Freq", Math.round(clampHz(layout.hzOfX(x, W)) * 100) / 100],
+                    [nodePrefix + "Amt", percent(layout.amountOfY(y, H))],
+                    [nodePrefix + "Width", Math.round(p[nodePrefix + "Type"]) === 1 ? 1 : 1.2],
+                    [nodePrefix + "On", 1], ["selNode", k]];
         }
         return [];
     }
 
     // key(name, shift, p, sel): keyboard step of the selected node
     function key(name, shift, p, sel) {
-        var pre = "n" + sel;
-        if (!(p[pre + "On"] > 0.5)) return [];
-        if (name === "delete") return [[pre + "On", 0]];
+        var nodePrefix = "n" + sel;
+        if (!(p[nodePrefix + "On"] > 0.5)) return [];
+        if (name === "delete") return [[nodePrefix + "On", 0]];
         if (name === "left" || name === "right") {
             var oct = (shift ? 1 / 3 : 1 / 12) * (name === "left" ? -1 : 1);
-            var f = clampHz(p[pre + "Freq"] * Math.pow(2, oct));
-            return Math.abs(f - p[pre + "Freq"]) > 0.005 ? [[pre + "Freq", f]] : [];
+            var f = clampHz(p[nodePrefix + "Freq"] * Math.pow(2, oct));
+            return Math.abs(f - p[nodePrefix + "Freq"]) > 0.005 ? [[nodePrefix + "Freq", f]] : [];
         }
         if (name === "up" || name === "down") {
-            var a = percent(p[pre + "Amt"] + (name === "up" ? 0.05 : -0.05));
-            return Math.abs(a - p[pre + "Amt"]) > 0.0005 ? [[pre + "Amt", a]] : [];
+            var a = percent(p[nodePrefix + "Amt"] + (name === "up" ? 0.05 : -0.05));
+            return Math.abs(a - p[nodePrefix + "Amt"]) > 0.0005 ? [[nodePrefix + "Amt", a]] : [];
         }
         return [];
     }
