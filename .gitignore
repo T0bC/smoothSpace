@@ -1,4 +1,4 @@
-# Device repo ignore (installed by tools/new_device.py as .gitignore): docs stay private, README.md is public.
+# Device repo ignore: docs stay private, README.md is public.
 *.md
 !README.md
 .DS_Store
