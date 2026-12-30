@@ -409,6 +409,59 @@ fresh("dot"); bind(); FX.setMeta({ mainL: -30, mainR: -30 }); FX.setSpec({}); TE
 });
 onidleout();
 
+// the sidechain channel of the view buffer is read only while the sidechain sounds (one peek per poll saved)
+fresh("dot"); bind();
+var viewPeeks = [], realPeek = bufView.peek;
+bufView.peek = function (ch, start, count) { viewPeeks.push(ch); return realPeek(ch, start, count); };
+function viewRead() { viewPeeks = []; frame(); return viewPeeks.join(); }
+FX.setMeta({ mainL: -30, mainR: -30 });
+check(viewRead() === "1" && viewRead() === "1", "silent sidechain: main channel only, got " + viewPeeks.join());
+FX.setMeta({ mainL: -30, mainR: -30, scL: -20 });
+check(viewRead() === "2,1" || viewPeeks.join() === "1,2", "sidechain sounds: both channels read, got " + viewPeeks.join());
+FX.setMeta({ mainL: -30, mainR: -30 });
+check(viewRead() === "1", "silent again: no sidechain read, got " + viewPeeks.join());
+
+// ---------------- selection limits, presses and releases, highlight, chip hit area, readout at the edges
+// litLines(): number of highlighted (white, opaque) lines in the last picture
+function litLines() { return mgraphics.cmds.filter(function (c) { return c === "set_source_rgba 1 1 1 1"; }).length; }
+fresh("dot"); bind();
+// no data yet: no chip on screen, so its left edge is plain display
+TEST.annot = []; onidle(24, 17);
+check(TEST.annot.length === 1 && /^Spectrum display/.test(TEST.annot[0]), "no chip before data: " + TEST.annot.join("|"));
+onidleout(); FX.setMeta({ mainL: -30, mainR: -30 }); FX.setSpec({ peak: 30, cut: 7 }); frame();
+// a selNode outside 1..6 lands on the first / last node
+TEST.out = []; selNode(9); onkeydown(127, 127, 1, 0, 0);
+check(sent() === "n6On 0", "selNode 9 selects node 6");
+selNode(0); onkeydown(127, 127, 1, 0, 0);
+check(sent() === "n1On 0", "selNode 0 selects node 1");
+echo("n1On", 1); echo("n6On", 1);
+// a release is no click, and a drag after the release moves nothing
+onclick(lx(16000), ay(0), 0, 0, 0, 0, 0, 0);
+check(sent() === "", "onclick without button does nothing");
+onclick(lx(16000), ay(0), 1, 0, 0, 0, 0, 0); ondrag(lx(16000), ay(0), 0); sent();
+ondrag(lx(5000), 30, 1);
+check(sent() === "", "drag after release sends nothing");
+// range line highlight: on press, gone when the mouse leaves or after a double-click
+onidleout(); echo("rangeLoHz", 100); frame();
+check(litLines() === 0, "no highlight at rest");
+onclick(lx(100), 80, 1, 0, 0, 0, 0, 0); frame();
+check(litLines() === 1, "pressed range line is highlighted");
+ondrag(lx(100), 80, 0); onidle(lx(100), 80); onidleout(); frame();
+check(litLines() === 0, "highlight gone after the mouse left");
+onidle(lx(100), 80); frame(); check(litLines() === 1, "hovered again");
+ondblclick(lx(100), 80, 1, 0, 0, 0, 0, 0); frame();
+check(litLines() === 0, "highlight gone after the reset");
+// the chip reacts over its own width only
+TEST.annot = []; onidle(40, 17); onidle(100, 17);
+check(/gain/i.test(TEST.annot[0]) && /^Spectrum display/.test(TEST.annot[1]), "right of the chip is plain display: " + TEST.annot.join("|"));
+// freqAt(x): frequency and note of the pointer readout at column x
+function freqAt(x) { onidle(x, 60); frame(); return texts().filter(function (s) { return / dB  cut /.test(s); }).join().replace(/  -?[\d.]+ dB.*/, ""); }
+check(freqAt(0) === freqAt(lx(20)) && freqAt(360) === freqAt(lx(20000)), "readout stops at 20 Hz / 20 kHz: " + freqAt(0) + " | " + freqAt(360));
+onidleout();
+// a curve colour too dark for the canvas keeps the fallback
+messagename = "live_value_arc"; anything(0.05, 0.05, 0.05, 1); frame();
+check(!cmds("set_source_rgba 0.05 0.05 0.05").length && cmds("set_source_rgba 0.31 0.765 0.851").length > 0, "dark curve colour not used");
+
 // loader failure
 fresh("none");
 check(modulesOk === false, "none: modulesOk false");
