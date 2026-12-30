@@ -36,7 +36,7 @@ Commands (run from the project root):
                                               parameters, patchlines), menus of project.json "runtime_menus" present
                                               (items left in them are only noted: refilled when the device loads)
     python3 tools/amxd.py lock-params         write src/patch/released_params.json (every Live parameter
-                                              longname + enum items); run it when a version is released.
+                                              longname + enum items, stored-only pattr ones included); run it when a version is released.
                                               Afterwards lint fails if a frozen longname disappears or a
                                               frozen enum's items are reordered / removed (appending is ok).
                                               Versions are YYYY.N, YYYY.0 = not yet released: for any
@@ -650,10 +650,11 @@ def lint_version():
 
 
 def collect_params(patch):
-    """{parameter_longname: enum items list or None} of every Live parameter box in the patch."""
+    """{parameter_longname: enum items list or None} of every Live parameter in the patch: boxes with
+    parameter_enable 1, stored-only ones (pattr, the flag is in saved_object_attributes) included."""
     out = {}
     for _, box in iter_boxes(patch["patcher"]):
-        if box.get("parameter_enable") == 1:
+        if box.get("parameter_enable", box.get("saved_object_attributes", {}).get("parameter_enable")) == 1:
             vo = box.get("saved_attribute_attributes", {}).get("valueof", {})
             if vo.get("parameter_longname"):
                 out[vo["parameter_longname"]] = vo.get("parameter_enum")
