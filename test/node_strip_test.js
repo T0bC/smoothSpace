@@ -79,6 +79,10 @@ echo("n2Freq", 500); echo("n2Amt", 0.6); echo("n2Width", 2);
 check(TEST.nRedraw === n0, "no redraw without a visible change");
 echo("n4On", 1);
 check(TEST.nRedraw === n0 + 1, "redraw on visible changes");
+echo("n4On", 1); echo("n1On", 1);                // the same values again
+check(TEST.nRedraw === n0 + 1, "no redraw for an echo with the same value: " + (TEST.nRedraw - n0));
+echo("n4On", 0);
+check(TEST.nRedraw === n0 + 2, "redraw for a new value: " + (TEST.nRedraw - n0));
 check(TEST.out.length === 0 && TEST.posts.length === 0, "echoes send and print nothing");
 
 // clicks
@@ -123,5 +127,16 @@ messagename = "live_surface_bg"; anything(0.75, 0.75, 0.75, 1); messagename = "l
 check(colorOf("rectangle 0 0 360 11") === "0.75 0.75 0.75 1", "device background from the theme");
 check(colorOf("show_text 1") === "0.05 0.05 0.05 1", "light theme: dark text used");
 
+
+// a selNode outside 1..6 outlines the last / first cell
+fresh("dot"); selNode(9); frame();
+check(colorOf("rectangle 302.5 0.5 57 10") === ACCENT, "selNode 9 selects cell 6");
+selNode(0); frame();
+check(colorOf("rectangle 0.5 0.5 57 10") === ACCENT, "selNode 0 selects cell 1");
+
+// cell background and cell border each follow their own theme colour (cell 6: on, not selected)
+messagename = "live_control_bg"; anything(0.2, 0.3, 0.4, 1); messagename = "live_contrast_frame"; anything(0.6, 0.7, 0.8, 1); frame();
+check(colorOf("rectangle 302 0 58 11") === "0.2 0.3 0.4 1", "cell background: " + colorOf("rectangle 302 0 58 11"));
+check(colorOf("rectangle 302.5 0.5 57 10") === "0.6 0.7 0.8 1", "cell border: " + colorOf("rectangle 302.5 0.5 57 10"));
 if (fails.length) { print("NODE STRIP TEST FAILED (" + fails.length + "/" + nChecks + ")\n  " + fails.join("\n  ")); quit(1); }
 print("NODE STRIP TEST OK (" + nChecks + " checks)");
