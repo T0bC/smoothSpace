@@ -3,7 +3,7 @@
 
  WHAT   create(layout, axes) -> { drawStatus(g, W, H, reader, colors), drawHover(g, W, H, reader, hover, colors, data, cut),
         chipHit(x, y) }.
-        drawStatus: second row, "Auto +18 dB" chip at the left ("Offset +x dB" for a manual offset).
+        drawStatus: second row, "Auto +18 dB" chip at the left.
         drawHover: lower left, frequency, note, level and cut at the pointer
         (data false, i.e. nothing analysed: frequency and note only). chipHit: pointer over the chip as
         last drawn.
@@ -28,7 +28,7 @@ function create(layout, axes) {
     // drawStatus(g, W, H, r, colors): gain chip
     function drawStatus(g, W, H, r, colors) {
         var ro = Math.round(r.off);
-        var chip = (r.isAuto() ? "Auto " : "Offset ") + signed(ro) + " dB";
+        var chip = "Auto " + signed(ro) + " dB";
         g.select_font_face("Ableton Sans Medium Regular");
         g.set_font_size(7.5);
         var cw = g.text_measure(chip)[0] + 8;
