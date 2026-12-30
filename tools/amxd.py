@@ -7,7 +7,7 @@ Editing the JSON as a normal text file lets us diff, review and script patch
 changes. This tool is the only thing that should ever write <name>.amxd (<name> = "name" in project.json).
 
 Project settings come from project.json (project root): name, device_type, version, urls, network_files,
-instances. Nothing device-specific is hardcoded in this file.
+instances, runtime_menus. Nothing device-specific is hardcoded in this file.
 
 File layout of an (unfrozen) .amxd, all integers little-endian uint32:
 
@@ -15,8 +15,9 @@ File layout of an (unfrozen) .amxd, all integers little-endian uint32:
     b"meta"  u32=4  u32=<meta value>  meta block (value preserved as read)
     b"ptch"  u32=N  <N bytes>         patch: UTF-8 JSON + one trailing b"\\x00"
 
-Frozen devices store "mx@c" (compressed container) after "ptch" instead of JSON.
-Those are NOT supported — freeze only release copies, never the dev device.
+Frozen devices store a "mx@c" container after "ptch" instead of JSON: the patch and the files it needs, plus a
+directory (layout above read_frozen). They are only read, by check-frozen; freeze only release copies, never the
+dev device.
 
 Commands (run from the project root):
 
@@ -29,11 +30,17 @@ Commands (run from the project root):
                                               pack in memory must give the same .amxd bytes (writes only the sync
                                               record); warns if src/header.json disagrees with project.json
                                               device_type. With another FILE.amxd: the roundtrip only.
+    python3 tools/amxd.py check-frozen FILE.amxd
+                                              read-only check of a frozen release copy: every needed file embedded
+                                              and equal to its source, main patch as the source (boxes, texts,
+                                              parameters, patchlines), menus of project.json "runtime_menus" present
+                                              (items left in them are only noted: refilled when the device loads)
     python3 tools/amxd.py lock-params         write src/patch/released_params.json (every Live parameter
                                               longname + enum items); run it when a version is released.
                                               Afterwards lint fails if a frozen longname disappears or a
                                               frozen enum's items are reordered / removed (appending is ok).
-                                              No released_params.json = no check (pre-release).
+                                              Versions are YYYY.N, YYYY.0 = not yet released: for any
+                                              other version lint (and pack) fail without released_params.json.
 
 Not losing work. Every successful pack / unpack / check (of <name>.amxd) records hashes of the .amxd, of the patch
 source (patcher / parameters / sections.json, sections/*.json, src/header.json) and of the gen~ code in each
@@ -232,7 +239,7 @@ def read_amxd(path):
     length = struct.unpack("<I", data[28:32])[0]
     payload = data[32:32 + length]
     if payload[:4] == b"mx@c":
-        sys.exit(f"{path}: frozen device (mx@c) — not supported")
+        sys.exit(f"{path}: frozen device (mx@c), check it with: python3 tools/amxd.py check-frozen {path}")
     if len(payload) != length or not payload.endswith(b"\x00"):
         sys.exit(f"{path}: patch length mismatch or missing null terminator")
     return device_type, meta_value, payload[:-1].decode("utf-8")
@@ -655,9 +662,13 @@ def collect_params(patch):
 
 def lint_released(current):
     """Compare the current parameters with released_params.json (written by `lock-params`): a frozen longname must
-    still exist and a frozen enum's items must keep their order (items may only be appended). No file = no check."""
+    still exist and a frozen enum's items must keep their order (items may only be appended). The file is required
+    unless the version ends in ".0" (not yet released)."""
     if not RELEASED_FILE.exists():
-        return []
+        if str(PROJECT["version"]).endswith(".0"):
+            return []
+        return [f"{RELEASED_FILE.name} is missing although version {PROJECT['version']} is a release: "
+                f"run python3 tools/amxd.py lock-params"]
     frozen = json.loads(RELEASED_FILE.read_text()).get("params", {})
     errors = []
     for name, items in frozen.items():
@@ -1158,6 +1169,202 @@ def cmd_lock_params():
     print(f"froze {len(params)} parameter(s) of version {PROJECT['version']} -> {RELEASED_FILE.relative_to(ROOT)}")
 
 
+# ================================================================ frozen release copies
+# A frozen device holds a "mx@c" container after "ptch": all integers big-endian, offsets relative to its start.
+#     b"mx@c"  u32=16 (header size)  u32=0  u32=<directory offset>  <file bytes ...>
+#     b"dlst"  u32=size  { b"dire" u32=size { tag(4) u32=size <value> } ... }        every size includes its 8 bytes
+# Fields read: "fnam" (NUL-padded name), "sz32" (size), "of32" (offset). The entry "<name>.amxd" is the main patch
+# (JSON + NUL); every other file is stored flat under its base name.
+MODULE_CALL = re.compile(r"""\bloadModule\(\s*["'][^"'\n]*["']\s*,\s*["']([\w./-]+)["']|\brequire\(\s*["']([\w./-]+)["']\s*\)""")
+NAMED_KEYS = ("annotation", "hint", "annotation_name", "filename")     # box keys that Max saves unchanged
+
+
+class FrozenError(ValueError):
+    """The file cannot be read as a frozen device."""
+
+
+def records(data, start, end):
+    """(tag, value) of every record in data[start:end]; a record is tag, size (incl. these 8 bytes), value."""
+    while start < end:
+        size = struct.unpack(">I", data[start + 4:start + 8])[0] if start + 8 <= end else 0
+        if size < 8 or start + size > end:
+            raise FrozenError(f"broken frozen file: bad record size at offset {start}")
+        yield data[start:start + 4], data[start + 8:start + size]
+        start += size
+
+
+def read_frozen(path):
+    """{embedded file name: bytes} of a frozen .amxd, in directory order. Raises FrozenError / OSError."""
+    data = Path(path).read_bytes()
+    if len(data) < 32 or data[0:4] != b"ampf" or data[12:16] != b"meta" or data[24:28] != b"ptch":
+        raise FrozenError("not a frozen device (no .amxd header)")
+    length = struct.unpack("<I", data[28:32])[0]
+    payload = data[32:32 + length]
+    if len(payload) != length:
+        raise FrozenError("broken frozen file: truncated")
+    if payload[:4] != b"mx@c":
+        raise FrozenError("not a frozen device (freeze it in the Max editor, then save)")
+    start = struct.unpack(">I", payload[12:16])[0] if length >= 16 else length
+    if start + 8 > length or payload[start:start + 4] != b"dlst":
+        raise FrozenError("broken frozen file: no file directory")
+    files = {}
+    size = struct.unpack(">I", payload[start + 4:start + 8])[0]
+    if size < 8 or start + size > length:
+        raise FrozenError("broken frozen file: the file directory is cut off")
+    for _, body in records(payload, start + 8, start + size):
+        fields = dict(records(body, 0, len(body)))
+        if any(len(fields.get(tag, b"")) != 4 for tag in (b"sz32", b"of32")) or b"fnam" not in fields:
+            raise FrozenError("broken frozen file: incomplete directory entry")
+        name = fields[b"fnam"].rstrip(b"\x00").decode("utf-8", "replace")
+        size, offset = (struct.unpack(">I", fields[tag])[0] for tag in (b"sz32", b"of32"))
+        if offset + size > length:
+            raise FrozenError(f"broken frozen file: '{name}' lies outside the file")
+        files[name] = payload[offset:offset + size]
+    return files
+
+
+def source_files():
+    """{base name: path} of the files that freezing can take from the project (root first, then js/)."""
+    out = {}
+    for path in sorted((ROOT / "js").rglob("*")) + sorted(ROOT.iterdir()):
+        if path.is_file():
+            out[path.name] = path
+    return out
+
+
+def needed_files(patches, sources):
+    """Names a freeze must embed: files named by boxes, and the modules the scripts load (transitively)."""
+    todo = [Path(n).name for patch in patches for _, box in iter_boxes(patch["patcher"]) for n in box_files(box)]
+    needed = {}
+    while todo:
+        name = todo.pop(0)
+        if name in needed:
+            continue
+        needed[name] = True
+        if name.endswith(".js") and name in sources:
+            for found in MODULE_CALL.findall(sources[name].read_text(encoding="utf-8")):
+                module = Path(found[0] or found[1]).name
+                todo.append(module if module.endswith(".js") else module + ".js")
+    return list(needed)
+
+
+def same_file(name, frozen, path):
+    """True if an embedded file holds its source: a .maxpat parsed (Max reformats it), anything else by bytes."""
+    if not name.endswith(".maxpat"):
+        return frozen == path.read_bytes()
+    try:
+        return json.loads(frozen.rstrip(b"\x00")) == json.loads(path.read_bytes())
+    except ValueError:
+        return False
+
+
+def box_index(patch):
+    """{path + box id: box} of a patch, subpatchers included."""
+    return {prefix + box["id"]: box for prefix, box in iter_boxes(patch["patcher"])}
+
+
+def line_sets(patch):
+    """{path: set of patchlines "obj:outlet -> obj:inlet"} of every patcher level."""
+    levels = [("", patch["patcher"])] + [(prefix + box["id"] + "::", box["patcher"])
+                                         for prefix, box in iter_boxes(patch["patcher"])
+                                         if isinstance(box.get("patcher"), dict)]
+    out = {}
+    for prefix, patcher in levels:
+        ends = [(w["patchline"]["source"], w["patchline"]["destination"]) for w in patcher.get("lines", [])]
+        out[prefix] = {f"{s[0]}:{s[1]} -> {d[0]}:{d[1]}" for s, d in ends}
+    return out
+
+
+def saved_values(box, menus):
+    """{what: value} of the parts of a box that saving in Max keeps (rects, colours, inlet counts etc. it changes)."""
+    values = {key: box.get(key) or "" for key in NAMED_KEYS}
+    values["text"] = "".join(box.get("text", "").split())              # Max turns "; max" into ";max"
+    values["code"] = box.get("code", "").replace("\r\n", "\n")
+    values["autowatch"] = box.get("textfile", {}).get("autowatch", 0)
+    param = box.get("saved_attribute_attributes", {}).get("valueof", {})
+    values["parameter longname"] = param.get("parameter_longname")
+    values["parameter enum"] = None if param.get("parameter_longname") in menus else param.get("parameter_enum")
+    return values
+
+
+def compare_patches(frozen, source, menus):
+    """Differences that show the frozen main patch is not the one of the current source."""
+    problems = []
+    old, new = box_index(frozen), box_index(source)
+    problems += [f"main patch: box {key} is missing" for key in new if key not in old]
+    problems += [f"main patch: extra box {key}" for key in old if key not in new]
+    for key in (k for k in new if k in old):
+        was, now = saved_values(old[key], menus), saved_values(new[key], menus)
+        problems += [f"main patch: box {key}: {what} differs from the source" for what in now if was[what] != now[what]]
+    old, new = line_sets(frozen), line_sets(source)
+    for prefix in sorted(set(old) | set(new)):
+        was, now = old.get(prefix, set()), new.get(prefix, set())
+        problems += [f"main patch: patchline {prefix}{line} is missing" for line in sorted(now - was)]
+        problems += [f"main patch: extra patchline {prefix}{line}" for line in sorted(was - now)]
+    return problems
+
+
+def check_menus(patch, menus):
+    """(problems, notes) of the menus filled at run time: each must exist; items left over from the freezing set are
+    harmless (the device refills them when it loads) and only noted."""
+    found = {}
+    for _, box in iter_boxes(patch["patcher"]):
+        param = box.get("saved_attribute_attributes", {}).get("valueof", {})
+        found[param.get("parameter_longname")] = param.get("parameter_enum")
+    problems, notes = [], []
+    for name in menus:
+        if name not in found:
+            problems.append(f"runtime menu '{name}' is not in the frozen patch")
+        elif found[name] != ["-", "-"]:
+            items = json.dumps(found[name], ensure_ascii=False)
+            notes.append(f"note: runtime menu '{name}' holds {items} (refilled when the device loads)")
+    return problems, notes
+
+
+def frozen_problems(files):
+    """(problems, notes): every reason why the embedded files are not a release of the current source, and what is
+    only worth telling."""
+    source = merge_patch()
+    apply_includes(source)
+    genpatches = [json.loads((ROOT / rel).read_text()) for rel in PROJECT.get("genpatchers", [])]
+    sources, menus = source_files(), PROJECT.get("runtime_menus", [])
+    main = next((name for name in files if name.endswith(".amxd")), None)
+    notes = []
+    problems = [] if main else [f"main patch {DEFAULT_AMXD.name} is not embedded"]
+    for name, data in files.items():
+        if name == main:
+            continue
+        if name not in sources:
+            problems.append(f"embedded file '{name}' has no source file in the project root or js/")
+        elif not same_file(name, data, sources[name]):
+            problems.append(f"embedded file '{name}' differs from {sources[name].relative_to(ROOT)}")
+    problems += [f"file '{name}' is not embedded" for name in needed_files([source] + genpatches, sources)
+                 if name not in files]
+    if main:
+        try:
+            patch = json.loads(files[main].rstrip(b"\x00"))
+            menu_problems, notes = check_menus(patch, menus)
+            problems += menu_problems + compare_patches(patch, source, menus)
+        except (ValueError, KeyError, TypeError, AttributeError, IndexError) as e:
+            problems.append(f"main patch {main} cannot be read ({type(e).__name__}: {e})")
+    return problems, notes
+
+
+def cmd_check_frozen(path):
+    """Compare a frozen release copy with the current source (read-only); exit 1 and list every problem (notes are not problems)."""
+    try:
+        files = read_frozen(path)
+    except (FrozenError, OSError) as e:
+        sys.exit(f"{path}: {e}")
+    problems, notes = frozen_problems(files)
+    for note in notes:
+        print(note)
+    if problems:
+        print("\n".join(problems))
+        sys.exit(f"check-frozen FAILED: {path}, {len(problems)} problem(s)")
+    print(f"check-frozen ok: {path} ({len(files)} embedded files match the source)")
+
+
 def parse_args(command, args, low, high, takes_force):
     """(positional arguments, keyword arguments) of one command; exits on an unknown option or a wrong count."""
     options = [a for a in args if a.startswith("-")]
@@ -1173,7 +1380,7 @@ if __name__ == "__main__":
     # command: (function, fewest and most positional arguments, takes --force)
     COMMANDS = {"unpack": (cmd_unpack, 0, 1, True), "pack": (cmd_pack, 0, 0, True), "lint": (cmd_lint, 0, 1, False),
                 "roundtrip": (cmd_roundtrip, 1, 1, False), "check": (cmd_check, 0, 1, False),
-                "lock-params": (cmd_lock_params, 0, 0, False)}
+                "lock-params": (cmd_lock_params, 0, 0, False), "check-frozen": (cmd_check_frozen, 1, 1, False)}
     args = sys.argv[1:]
     if not args or args[0] in ("-h", "--help") or args[0] not in COMMANDS:
         print(__doc__)
