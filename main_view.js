@@ -10,6 +10,7 @@
           js/model/spectrum_reader.js      buffer values -> drawable arrays, change detection, display gain
           js/model/fft_columns.js          FFT bin magnitudes and per-bin engine tables -> one value per pixel column
           js/model/nodes.js                node weight formula
+          js/view/theme.js                 canvas grey and fallback theme colours
           js/view/layout.js                pure position maps (used for mouse editing too)
           js/view/edit.js                  hit test, drags, double-click and keyboard rules, Info View texts
           js/view/grid_view.js, spectrum_view.js, curve_view.js, text_view.js, info_view.js
@@ -81,6 +82,7 @@ function loadModule(sub, name) {
     return null;
 }
 
+var mTheme = loadModule("js/view", "theme.js");
 var mPrims = loadModule("js/core", "prims.js");
 var mAxes = loadModule("js/core", "axes.js");
 var mReader = loadModule("js/model", "spectrum_reader.js");
@@ -93,28 +95,30 @@ var mCurveView = loadModule("js/view", "curve_view.js");
 var mTextView = loadModule("js/view", "text_view.js");
 var mInfoView = loadModule("js/view", "info_view.js");
 var mEdit = loadModule("js/view", "edit.js");
-var modulesOk = !!(mPrims && mAxes && mReader && mFft && mNodes && mLayout && mGridView && mSpectrumView && mCurveView && mTextView && mInfoView && mEdit);
+var modulesOk = !!(mTheme && mPrims && mAxes && mReader && mFft && mNodes && mLayout && mGridView && mSpectrumView && mCurveView && mTextView && mInfoView && mEdit);
 if (DEBUG && loadedVia.length > 0) post(tag + ": modules loaded via " + loadedVia.join(", ") + "\n");
 
 // per-view objects made by the modules (null if a module is missing -> paint shows a hint)
 var reader = modulesOk ? mReader.create() : null;
 var columns = modulesOk ? mFft.create(mLayout) : null;
-var gridView = modulesOk ? mGridView.create(mLayout, mPrims) : null;
+var gridView = modulesOk ? mGridView.create(mLayout, mPrims, mTheme.CANVAS) : null;
 var spectrumView = modulesOk ? mSpectrumView.create(mLayout) : null;
-var curveView = modulesOk ? mCurveView.create(mLayout, mNodes, mPrims) : null;
+var curveView = modulesOk ? mCurveView.create(mLayout, mNodes, mPrims, mTheme.CANVAS) : null;
 var textView = modulesOk ? mTextView.create(mLayout, mAxes) : null;
-var infoView = modulesOk ? mInfoView.create() : null;
+var infoView = modulesOk ? mInfoView.create(mTheme.CANVAS) : null;
 var editor = modulesOk ? mEdit.create(mLayout) : null;
 var viewBox = (this && this.box) ? this.box : null;   // for the Info View text (`this` is undefined inside functions)
 
 // ---------------------------------------------------------------- state
+var NODE_COUNT = 6;                                        // EQ nodes, numbered from 1
+
 // The parameters the picture or the editing reads, in gen~ units; the defaults are the gen~ Param defaults until the echoes arrive.
 var params = {
     rangeLoHz: 20, rangeHiHz: 20000, deltaOn: 0, outGainDb: 0
 };
 (function () {
     var on = [1, 0, 0, 0, 0, 1], type = [0, 1, 1, 1, 1, 2], freq = [60, 200, 800, 3000, 8000, 16000], amt = [0, 0, 0, 0, 0, 0];
-    for (var k = 1; k <= 6; k++) {
+    for (var k = 1; k <= NODE_COUNT; k++) {
         params["n" + k + "On"] = on[k - 1];
         params["n" + k + "Type"] = type[k - 1];
         params["n" + k + "Freq"] = freq[k - 1];
@@ -130,8 +134,9 @@ var updateAvailable = 0;    // newer release exists
 var TOKENS = ["live_value_arc", "live_control_selection", "live_control_fg", "live_control_fg_zombie", "live_record"];
 var ROLES = { live_value_arc: "curve", live_control_selection: "accent", live_control_fg: "fg", live_control_fg_zombie: "dim", live_record: "record" };
 var MIN_LUMA = { curve: 0.3, accent: 0.3, fg: 0.5, dim: 0.3, record: 0.2 };   // readable on the dark canvas
+var shared = mTheme ? mTheme.FALLBACK : {};     // without the module nothing is painted in these colours
 var FALLBACK = {
-    curve: [0.31, 0.765, 0.851, 1], accent: [1, 0.655, 0.2, 1], fg: [0.878, 0.878, 0.878, 1], dim: [0.541, 0.541, 0.541, 1],
+    curve: [0.31, 0.765, 0.851, 1], accent: shared.accent, fg: shared.fg, dim: shared.dim,
     record: [1, 0.333, 0.349, 1]
 };
 var colors = { curve: FALLBACK.curve, accent: FALLBACK.accent, fg: FALLBACK.fg, dim: FALLBACK.dim, record: FALLBACK.record };
@@ -139,6 +144,7 @@ var colors = { curve: FALLBACK.curve, accent: FALLBACK.accent, fg: FALLBACK.fg, 
 var bufMeta = null, bufDisp = null, bufView = null;    // Buffer objects, null = not bound
 var sampleRate = 48000;
 var DISP_BINS = 1025, VIEW_BINS = 4096;                // frames of the display and view buffers
+var META_RATE = 4;                                     // meta buffer frame of the sample rate (the last one read)
 var lastMs = null;          // time of the last poll that read the buffers
 var hover = null;           // {x, y} while the mouse is over the view, else null
 var overIcon = false;       // pointer over the info icon
@@ -199,7 +205,7 @@ function anything() {
 
 // selNode(n): select a node 1..6.
 function selNode(n) {
-    n = Math.max(1, Math.min(6, Math.round(Number(n))));
+    n = Math.max(1, Math.min(NODE_COUNT, Math.round(Number(n))));
     if (n !== selectedNode) { selectedNode = n; mgraphics.redraw(); }
 }
 
@@ -235,8 +241,8 @@ function readBuffers(resumed) {
     var first = lastMs === null;
     var dt = first ? 0 : Math.max(0, Math.min(resumed ? 10 : 1, (now - lastMs) / 1000));    // the clock can be set back
     lastMs = now;
-    var meta = toArray(bufMeta.peek(1, 0, 5));
-    if (meta[4] > 0) sampleRate = meta[4];
+    var meta = toArray(bufMeta.peek(1, 0, META_RATE + 1));
+    if (meta[META_RATE] > 0) sampleRate = meta[META_RATE];
     var disp = [1, 2, 3, 4].map(function (ch) { return toArray(bufDisp.peek(ch, 0, DISP_BINS)); });
     var changed = reader.update(disp, meta, dt);
     if (bufView) {
@@ -368,10 +374,12 @@ function paint() {
     infoView.draw(g, W, H, overIcon, updateAvailable, colors);
 }
 
-// paintBroken(): a module could not be loaded -> background + a hint (details are in the Console).
+// paintBroken(): a module could not be loaded -> background (canvas grey, black without theme.js) + a hint (details
+// are in the Console).
 function paintBroken() {
     var w = mgraphics.size[0], h = mgraphics.size[1];
-    mgraphics.set_source_rgba(0.118, 0.118, 0.118, 1);
+    var grey = mTheme ? mTheme.CANVAS : 0;
+    mgraphics.set_source_rgba(grey, grey, grey, 1);
     mgraphics.rectangle(0, 0, w, h);
     mgraphics.fill();
     mgraphics.select_font_face("Ableton Sans Medium Regular");
