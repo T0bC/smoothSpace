@@ -2,7 +2,7 @@
  curve_view.js  --  range dimming, node weight curve, range lines and handles
 
  WHAT   create(layout, nodes, prims) -> { drawDim(g, W, H, p), draw(g, W, H, p, sel, colors, hl) }. drawDim darkens the
-        area outside Range Low / High (below the curve). draw: guide line of the selected node, weight fill and
+        area outside the band between Range Low and Range High, whichever is lower (below the curve). draw: guide line of the selected node, weight fill and
         curve (141 points, rebuilt only when a node parameter or the width changes), the two range lines with their
         value labels (kept clear of the info icon at the top right; hl = "lo" / "hi": that line white 1.5 px) and the numbered handles of the On nodes, the selected one last.
  WHY    Weight curve and handles stay bright on top of the dimmed spectrum; handles lie above the range lines.
@@ -44,10 +44,11 @@ function create(layout, nodes, prims) {
 
     // drawDim(g, W, H, p): dim what lies outside the processed range
     function drawDim(g, W, H, p) {
+        var lo = Math.min(p.rangeLoHz, p.rangeHiHz), hi = Math.max(p.rangeLoHz, p.rangeHiHz);
         g.set_source_rgba(0.031, 0.031, 0.031, 0.45);
-        if (p.rangeLoHz > layout.F_MIN + 0.001) { g.rectangle(0, 0, layout.rangeX(p.rangeLoHz, W), H); g.fill(); }
-        if (p.rangeHiHz < layout.F_MAX - 0.001) {
-            var x = layout.rangeX(p.rangeHiHz, W);
+        if (lo > layout.F_MIN + 0.001) { g.rectangle(0, 0, layout.rangeX(lo, W), H); g.fill(); }
+        if (hi < layout.F_MAX - 0.001) {
+            var x = layout.rangeX(hi, W);
             g.rectangle(x, 0, W - x, H);
             g.fill();
         }
