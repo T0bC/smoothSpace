@@ -20,18 +20,34 @@ Those are NOT supported — freeze only release copies, never the dev device.
 
 Commands (run from the project root):
 
-    python3 tools/amxd.py unpack [FILE.amxd]  <name>.amxd -> src/patch/ (split source) + src/header.json
-    python3 tools/amxd.py pack                src/patch/ -> <name>.amxd (runs lint first)
+    python3 tools/amxd.py unpack [FILE.amxd] [--force]
+                                              <name>.amxd -> src/patch/ (split source) + src/header.json
+    python3 tools/amxd.py pack [--force]      src/patch/ -> <name>.amxd (all checks run before anything is written)
     python3 tools/amxd.py lint [file.json]    check the patch (default: merged src/patch/), exit 1 on any error
     python3 tools/amxd.py roundtrip FILE.amxd binary unpack + rebuild in memory, must be byte-identical
-    python3 tools/amxd.py check [FILE.amxd]   source roundtrip: split + merge + pack in memory, must give
-                                              the same .amxd bytes (touches no files); warns if
-                                              src/header.json disagrees with project.json device_type
+    python3 tools/amxd.py check [FILE.amxd]   <name>.amxd must hold what pack would write now, and split + merge +
+                                              pack in memory must give the same .amxd bytes (writes only the sync
+                                              record); warns if src/header.json disagrees with project.json
+                                              device_type. With another FILE.amxd: the roundtrip only.
     python3 tools/amxd.py lock-params         write src/patch/released_params.json (every Live parameter
                                               longname + enum items); run it when a version is released.
                                               Afterwards lint fails if a frozen longname disappears or a
                                               frozen enum's items are reordered / removed (appending is ok).
                                               No released_params.json = no check (pre-release).
+
+Not losing work. Every successful pack / unpack / check (of <name>.amxd) records hashes of the .amxd, of the patch
+source (patcher / parameters / sections.json, sections/*.json, src/header.json) and of the gen~ code in each
+genpatcher file in .amxd_state.json (git-ignored). With that record:
+  * pack refuses to overwrite an .amxd that changed since (e.g. saved in the Max editor), and to replace gen~ code
+    that was edited in a genpatcher file;
+  * unpack refuses to overwrite patch source that changed since;
+  * without a record both refuse whenever they would change something.
+--force overrides. unpack stores gen~ code that differs from gen/ in dropped_gen/*.genexpr before dropping it.
+All files are written to a temporary file first and then moved into place.
+
+Checks of pack and of lint without a file argument, besides the rules below: every gen file that a gen~ codebox
+includes passes tools/genexpr_run.py, and every js / v8ui / jsui / pfft~ / poly~ / svg / png file named in the
+patch or in a genpatcher exists in the project root.
 
 Other lint rules: patchlines connect existing boxes, unique varnames / parameter longnames, every parameter in
 the "parameters" table, gen~ block scope, no tracking code (URLs and network words only in the files that
@@ -99,10 +115,16 @@ gen~ code includes (pack time only; Max never sees the part files):
     (check_instance_names), so a suffix collision cannot slip through.
 """
 
+import contextlib
+import hashlib
+import io
 import json
+import os
 import re
+import stat
 import struct
 import sys
+import tempfile
 from pathlib import Path
 
 # ---------------------------------------------------------------- paths
@@ -133,7 +155,8 @@ DEFAULT_AMXD = ROOT / f"{PROJECT['name']}.amxd"
 SRC_HEADER = ROOT / "src" / "header.json"
 SRC_PATCH = ROOT / "src" / "patch"                  # split source (see module doc)
 RELEASED_FILE = SRC_PATCH / "released_params.json"  # frozen parameter table written by `lock-params`
-SECTIONS_DIR = SRC_PATCH / "sections"
+STATE_FILE = ROOT / ".amxd_state.json"              # hashes of the last sync of device and source (git-ignored)
+DROPPED_DIR = ROOT / "dropped_gen"                  # gen~ code that unpack did not keep in the source (git-ignored)
 UNASSIGNED = "unassigned"                           # section for boxes missing from the manifest
 ABOUT_KEY = "_about"                                # one-sentence explanation at the top of sections / order.json
 ABOUT_SECTIONS = ("Which patch section each Max box belongs to (obj-N = box id from Max, no meaning of its own; "
@@ -172,6 +195,30 @@ INSTANCES = {"main": {"suffix": "", "words": {}}}
 INSTANCES.update({k: {"suffix": v.get("suffix", ""), "words": v.get("words", {})}
                   for k, v in PROJECT.get("instances", {}).items() if k != "main"})
 SUFFIX_TOKEN = "@@"
+
+
+# ================================================================ file writing
+def write_file(path, data):
+    """Replace a file in one step (temporary file in the same folder, then os.replace). A symlink's target is
+    replaced, the permission bits of an existing file are kept, and no temporary file stays behind on failure."""
+    target = Path(os.path.realpath(path))
+    if isinstance(data, str):
+        data = data.encode("utf-8")
+    if target.exists():
+        mode = stat.S_IMODE(target.stat().st_mode)
+    else:
+        umask = os.umask(0)
+        os.umask(umask)
+        mode = 0o666 & ~umask
+    handle, tmp = tempfile.mkstemp(dir=target.parent, prefix="." + target.name + ".", suffix=".tmp")
+    try:
+        with os.fdopen(handle, "wb") as f:
+            f.write(data)
+        os.chmod(tmp, mode)
+        os.replace(tmp, target)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
 
 
 # ================================================================ binary I/O
@@ -314,23 +361,39 @@ def load_genpatcher(rel):
 
 
 def stale_genpatchers():
+    """The listed patcher files whose gen~ code is out of date."""
     return [rel for rel in PROJECT.get("genpatchers", []) if load_genpatcher(rel)[1]]
 
 
-def expand_genpatchers():
-    """Regenerate stale gen~ code in the listed patcher files; exit 1 on a lint error in one."""
+def plan_genpatchers():
+    """(lint errors, [(rel, patch, stale)]) of the listed patcher files, includes expanded in memory only."""
+    errors, plan = [], []
     for rel in PROJECT.get("genpatchers", []):
+        if not (ROOT / rel).exists():
+            errors.append(f"project.json genpatchers: file '{rel}' not found")
+            continue
         patch, stale = load_genpatcher(rel)
-        errors = []
         lint_patcher(patch["patcher"], errors, rel + "::")
         for prefix, box in iter_boxes(patch["patcher"]):
             if box.get("maxclass") == "codebox":
                 errors += check_block_scope(box["code"], rel + "::" + prefix + box["id"])
-        if errors:
-            sys.exit("LINT FAILED:\n  " + "\n  ".join(errors))
+        plan.append((rel, patch, stale))
+    return errors, plan
+
+
+def write_genpatchers(plan):
+    """Write the stale patcher files of a plan_genpatchers() result."""
+    for rel, patch, stale in plan:
         if stale:
-            (ROOT / rel).write_text(json.dumps(patch, indent=4, ensure_ascii=False) + "\n")
+            write_file(ROOT / rel, json.dumps(patch, indent=4, ensure_ascii=False) + "\n")
             print(f"expanded gen~ code -> {rel}")
+
+
+def expand_genpatchers():
+    """Regenerate stale gen~ code in the listed patcher files; exit 1 on a lint error in one."""
+    errors, plan = plan_genpatchers()
+    exit_on_errors(errors)
+    write_genpatchers(plan)
 
 
 # ================================================================ gen~ block-scope check
@@ -502,6 +565,70 @@ def lint(patch, raw_text):
     return errors
 
 
+def patch_sources(patch, plan):
+    """[(label, patch)] of the device patch and the genpatcher files of a plan_genpatchers() result."""
+    return [("", patch)] + [(rel + "::", p) for rel, p, _ in plan]
+
+
+def lint_gen(sources):
+    """Run the GenExpr check (tools/genexpr_run.py) on every gen file that a codebox includes."""
+    from genexpr_run import GenError, GenProgram       # here: genexpr_run loads this file itself
+    files = []
+    for _, patch in sources:
+        for _, box in iter_boxes(patch["patcher"]):
+            m = INCLUDE_PATTERN.match(box.get("code") or "") if box.get("maxclass") == "codebox" else None
+            if m and m.group(1) not in files:
+                files.append(m.group(1))
+    errors = []
+    for rel in files:
+        try:
+            GenProgram.from_file(rel, root=ROOT)
+        except GenError as e:
+            errors.append(f"{rel}: {e}")
+    return errors
+
+
+def asset_names(value):
+    """Every string ending in .svg / .png inside a box attribute value."""
+    if isinstance(value, str):
+        if value.lower().endswith((".svg", ".png")):
+            yield value
+    elif isinstance(value, dict):
+        for v in value.values():
+            yield from asset_names(v)
+    elif isinstance(value, list):
+        for v in value:
+            yield from asset_names(v)
+
+
+def box_files(box):
+    """Names of the project files a box needs: its script, subpatcher file and pictures."""
+    words = box.get("text", "").split() if box.get("maxclass") == "newobj" else []
+    args = [w for w in words[1:] if not w.startswith("@")]
+    if args and words[0] in ("js", "v8"):
+        yield args[0] if args[0].endswith(".js") else args[0] + ".js"
+    if args and words[0] in ("pfft~", "poly~"):
+        yield args[0] if args[0].endswith(".maxpat") else args[0] + ".maxpat"
+    if box.get("maxclass") in ("v8ui", "jsui"):
+        for name in (box.get("filename"), box.get("textfile", {}).get("filename")):
+            if name and name != "none":
+                yield name
+    for key, value in box.items():
+        if key not in ("text", "code", "patcher"):
+            yield from asset_names(value)
+
+
+def lint_files(sources):
+    """Every file named by a box of the patch or of a genpatcher must exist in the project root."""
+    errors = []
+    for label, patch in sources:
+        for prefix, box in iter_boxes(patch["patcher"]):
+            for name in dict.fromkeys(box_files(box)):
+                if not (ROOT / name).exists():
+                    errors.append(f"{label}{prefix}{box['id']}: file '{name}' not found")
+    return errors
+
+
 def lint_version():
     """update_check.js (if present) must carry the release number of project.json."""
     path = ROOT / UPDATE_FILE
@@ -579,9 +706,9 @@ def lint_network_files():
 # ================================================================ codebox collapse
 def collapse_includes(patch):
     """Inverse of apply_includes, used by unpack: cut every codebox that starts with
-    '// @include X.genexpr' back to that one line (pack re-expands it). Returns the box paths whose
-    stored code differs from what the current gen/*.genexpr files expand to (the .amxd was packed
-    from other gen sources; the gen files win, so the caller only warns)."""
+    '// @include X.genexpr' back to that one line (pack re-expands it). Returns (box path, stored code) of the
+    boxes whose code differs from what the current gen/*.genexpr files expand to (edited in Max, or packed
+    from other gen sources; the gen files win)."""
     stale = []
     for prefix, box in iter_boxes(patch["patcher"]):
         code = box.get("code")
@@ -590,11 +717,24 @@ def collapse_includes(patch):
         m = INCLUDE_PATTERN.match(code)
         if not m:
             continue
-        head = m.group(0).rstrip("\n")
-        if code != head + "\n" + expand_genexpr(m.group(1)):
-            stale.append(prefix + box["id"])
+        head = m.group(0).rstrip("\r\n")
+        if code.replace("\r\n", "\n") != head + "\n" + expand_genexpr(m.group(1)):
+            stale.append((prefix + box["id"], code))
         box["code"] = head
     return stale
+
+
+def save_dropped_code(box_path, code):
+    """Store gen~ code under DROPPED_DIR without overwriting a different earlier file; returns the file."""
+    stem = re.sub(r"[^\w.-]", "_", box_path.replace("::", "__"))
+    data = code.encode("utf-8")
+    path, n = DROPPED_DIR / f"{stem}.genexpr", 1
+    while path.exists() and path.read_bytes() != data:
+        n += 1
+        path = DROPPED_DIR / f"{stem}_{n}.genexpr"
+    DROPPED_DIR.mkdir(exist_ok=True)
+    write_file(path, data)
+    return path
 
 
 # ================================================================ split source
@@ -618,13 +758,13 @@ def write_items_file(path, groups):
             continue
         body = ",\n".join("    " + compact(item) for item in items)
         parts.append(f"  {compact(key)}: [\n{body}\n  ]" if items else f"  {compact(key)}: []")
-    path.write_text("{\n" + ",\n".join(parts) + "\n}\n")
+    write_file(path, "{\n" + ",\n".join(parts) + "\n}\n")
 
 
 def write_keys_file(path, obj):
     """Write a dict with one compact top-level key per line."""
     body = ",\n".join(f"  {compact(k)}: {compact(v)}" for k, v in obj.items())
-    path.write_text("{\n" + body + "\n}\n")
+    write_file(path, "{\n" + body + "\n}\n")
 
 
 def section_files(base=SRC_PATCH):
@@ -646,15 +786,20 @@ def load_manifest(base=SRC_PATCH):
     return manifest
 
 
-def split_patch(patch, manifest, base):
+def split_patch(patch, manifest, base, save_dropped=False):
     """Write the patch dict as split source into directory `base` (patcher / parameters / order /
     sections.json + sections/NN_<name>.json). Collapses gen~ includes first. Manifest ids that no
     longer exist are dropped, boxes missing from the manifest go to section 'unassigned'.
+    save_dropped: gen~ code that the collapse loses is stored in a side file first.
     Returns a list of warning strings."""
     if list(patch) != ["patcher"]:
         sys.exit(f"unexpected top-level keys {list(patch)} (only 'patcher' is supported)")
-    warnings = [f"{p}: gen~ code in the .amxd differs from gen/*.genexpr (the gen files win on pack)"
-                for p in collapse_includes(patch)]
+    warnings = []
+    for box_path, code in collapse_includes(patch):
+        warning = f"{box_path}: gen~ code in the .amxd differs from gen/*.genexpr (the gen files win on pack)"
+        if save_dropped:
+            warning += f"; the code of the .amxd is in {save_dropped_code(box_path, code).relative_to(ROOT)}"
+        warnings.append(warning)
     top = patch["patcher"]
     boxes = [w for w in top.get("boxes", [])]
     ids = [w["box"]["id"] for w in boxes]
@@ -788,56 +933,174 @@ def build_text(patch):
     return json.dumps(patch, indent=4, ensure_ascii=False) + "\n"
 
 
-def fail_on_lint(patch, text):
+def exit_on_errors(errors):
     """Print lint errors and exit 1, if any."""
-    errors = lint(patch, text)
     if errors:
         print("LINT FAILED:\n  " + "\n  ".join(errors))
         sys.exit(1)
 
 
+# ================================================================ sync record
+def digest(data):
+    """sha256 hex digest of bytes."""
+    return hashlib.sha256(data).hexdigest()
+
+
+def source_hash():
+    """One hash over the names and bytes of the patch source files and src/header.json."""
+    files = [SRC_PATCH / n for n in ("patcher.json", "parameters.json", "sections.json")]
+    files += sorted((SRC_PATCH / "sections").glob("*.json")) + [SRC_HEADER]
+    parts = [(str(f.relative_to(ROOT)), digest(f.read_bytes())) for f in files if f.exists()]
+    return digest(json.dumps(parts).encode("utf-8"))
+
+
+def gen_code_hash(patch):
+    """Hash of the gen~ codebox texts of a patch (line ending style ignored)."""
+    codes = [box.get("code", "").replace("\r\n", "\n")
+             for _, box in iter_boxes(patch["patcher"]) if box.get("maxclass") == "codebox"]
+    return digest(json.dumps(codes).encode("utf-8"))
+
+
+def genpatcher_hashes(plan):
+    """{rel: gen code hash} of the patcher files in a plan that are up to date (or about to be written)."""
+    return {rel: gen_code_hash(patch) for rel, patch, _ in plan}
+
+
+def read_state():
+    """The sync record; an empty record if there is none or it cannot be read."""
+    try:
+        state = json.loads(STATE_FILE.read_text())
+        return {**state, "genpatchers": dict(state.get("genpatchers", {}))}
+    except (OSError, ValueError, TypeError):
+        return {"genpatchers": {}}
+
+
+def write_state(amxd, genpatchers):
+    """Record the .amxd hash (None = unknown), the current source hash and the genpatcher hashes."""
+    state = {"amxd": amxd, "source": source_hash(), "genpatchers": genpatchers}
+    write_file(STATE_FILE, json.dumps({k: v for k, v in state.items() if v is not None}, indent=2) + "\n")
+
+
+def amxd_text(path):
+    """Patch text of a device file, None if it cannot be read."""
+    try:
+        return read_amxd(path)[2]
+    except (SystemExit, ValueError):
+        return None
+
+
+def source_text():
+    """What pack would write from the current source, None if the source is broken."""
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            return build_text(merge_patch())
+    except (Exception, SystemExit):
+        return None
+
+
+def guard_device(state, text):
+    """Exit if pack would overwrite an .amxd that was changed since the last sync."""
+    if not DEFAULT_AMXD.exists() or digest(DEFAULT_AMXD.read_bytes()) == state.get("amxd") or amxd_text(DEFAULT_AMXD) == text:
+        return
+    if "amxd" not in state:
+        sys.exit(f"pack REFUSED: cannot tell whether {DEFAULT_AMXD.name} was changed (no record of a pack / unpack).\n"
+                 "If it is in sync run: python3 tools/amxd.py check (records the state). If it was saved in the Max "
+                 "editor run: python3 tools/amxd.py unpack. To overwrite it: python3 tools/amxd.py pack --force")
+    both = ("\nThe patch source changed too: both changed, unpack would refuse as well - compare before you choose."
+            if source_hash() != state.get("source") else "")
+    sys.exit(f"pack REFUSED: {DEFAULT_AMXD.name} changed since the last pack / unpack (saved in Max?). "
+             "Run: python3 tools/amxd.py unpack, or pack --force to overwrite it." + both)
+
+
+def guard_genpatchers(state, plan):
+    """Exit if pack would replace gen~ code that was edited in a patcher file."""
+    edited = [rel for rel, _, stale in plan
+              if stale and gen_code_hash(json.loads((ROOT / rel).read_text())) != state["genpatchers"].get(rel)]
+    if edited:
+        sys.exit(f"pack REFUSED: the gen~ code in {', '.join(edited)} was changed since the last pack / unpack (or there "
+                 "is no record of it) and would be lost. Copy any edits made in Max into gen/ first, "
+                 "or use: python3 tools/amxd.py pack --force")
+
+
+def sync_problem(state):
+    """Message for a device that does not hold what pack would write: which command is next."""
+    head = f"source check FAILED: {DEFAULT_AMXD.name} differs from what pack would write. "
+    pack, unpack = "run: python3 tools/amxd.py pack", "run: python3 tools/amxd.py unpack"
+    if "amxd" not in state:
+        return head + f"{pack} (if the device was saved in the Max editor, {unpack} instead)"
+    if digest(DEFAULT_AMXD.read_bytes()) == state["amxd"]:
+        return head + pack
+    if source_hash() == state.get("source"):
+        return head + f"The device was saved in the Max editor: {unpack}"
+    return head + ("CONFLICT: the device and the patch source both changed since the last pack / unpack. Keep one side: "
+                   "pack --force (source wins) or unpack --force (device wins).")
+
+
 # ================================================================ commands
-def cmd_unpack(amxd=DEFAULT_AMXD):
+def cmd_unpack(amxd=DEFAULT_AMXD, force=False):
     """<name>.amxd -> src/patch/ + src/header.json, then check that pack would give the same bytes."""
     if not Path(amxd).exists():
         sys.exit(f"{amxd} not found")
     device_type, meta, text = read_amxd(amxd)
+    state = read_state()
+    if (not force and (SRC_PATCH / "sections.json").exists() and source_hash() != state.get("source")
+            and source_text() != text):
+        sys.exit("unpack REFUSED: the patch source changed since the last pack / unpack (or there is no record of it) "
+                 "and would be overwritten. Keep it with: python3 tools/amxd.py pack, "
+                 "or use: python3 tools/amxd.py unpack --force")
     SRC_PATCH.mkdir(parents=True, exist_ok=True)
-    for w in split_patch(json.loads(text), load_manifest(), SRC_PATCH):
+    for w in split_patch(json.loads(text), load_manifest(), SRC_PATCH, save_dropped=True):
         print("WARNING: " + w)
     SRC_HEADER.parent.mkdir(parents=True, exist_ok=True)
-    SRC_HEADER.write_text(json.dumps({"device_type": device_type.decode(), "meta": meta}, indent=2) + "\n")
+    write_file(SRC_HEADER, json.dumps({"device_type": device_type.decode(), "meta": meta}, indent=2) + "\n")
     check_device_type()
     print(f"unpacked {amxd} -> {SRC_PATCH.relative_to(ROOT)}/")
     if not load_manifest().get(UNASSIGNED):
         same = build_text(merge_patch()) == text
         print("source check: pack rebuilds the same .amxd" if same else
               "note: pack will reformat the patch JSON (device saved by the Max editor?) - content is equal")
+    if Path(amxd).resolve() == DEFAULT_AMXD.resolve():
+        current = [(rel, patch, stale) for rel, patch, stale in plan_genpatchers()[1] if not stale]
+        write_state(digest(Path(amxd).read_bytes()), {**state["genpatchers"], **genpatcher_hashes(current)})
+    else:                                      # the default device is not in sync with this source
+        write_state(state.get("amxd"), state["genpatchers"])
 
 
-def cmd_pack():
-    """src/patch/ -> <name>.amxd (includes expanded, lint must pass)."""
+def cmd_pack(force=False):
+    """src/patch/ -> <name>.amxd (includes expanded). Every check runs before the first write."""
     if not SRC_HEADER.exists():
         sys.exit(f"{SRC_HEADER} missing (e.g. {{\"device_type\": \"{DEVICE_CODE}\", \"meta\": 0}})")
     header = json.loads(SRC_HEADER.read_text())
     check_device_type()
-    expand_genpatchers()
     patch = merge_patch()
     text = build_text(patch)
-    fail_on_lint(patch, text)
-    DEFAULT_AMXD.write_bytes(build_amxd(header["device_type"].encode(), header["meta"], text))
+    errors, plan = plan_genpatchers()
+    sources = patch_sources(patch, plan)
+    exit_on_errors(errors + lint(patch, text) + lint_gen(sources) + lint_files(sources))
+    data = build_amxd(header["device_type"].encode(), header["meta"], text)
+    if not force:
+        state = read_state()
+        guard_device(state, text)
+        guard_genpatchers(state, plan)
+    write_genpatchers(plan)
+    write_file(DEFAULT_AMXD, data)
+    write_state(digest(data), genpatcher_hashes(plan))
     print(f"packed {SRC_PATCH.relative_to(ROOT)}/ -> {DEFAULT_AMXD.name} (lint ok)")
 
 
 def cmd_lint(path=None):
-    """Lint a patch JSON file, or (default) the merged + expanded src/patch/ source."""
+    """Lint a patch JSON file, or (default) the merged + expanded src/patch/ source with its gen and file checks."""
     if path:
         text = Path(path).read_text()
         patch = json.loads(text)
+        errors = lint(patch, text)
     else:
         patch = merge_patch()
         text = build_text(patch)
-    fail_on_lint(patch, text)
+        plan_errors, plan = plan_genpatchers()
+        sources = patch_sources(patch, plan)
+        errors = plan_errors + lint(patch, text) + lint_gen(sources) + lint_files(sources)
+    exit_on_errors(errors)
     print(f"lint ok: {path or SRC_PATCH.relative_to(ROOT)}")
 
 
@@ -852,17 +1115,20 @@ def cmd_roundtrip(path):
 
 
 def cmd_check(path=DEFAULT_AMXD):
-    """Source roundtrip in a temp dir: split (with the current manifest) + merge + pack must
-    rebuild the .amxd byte for byte. Touches no project files."""
-    import tempfile
+    """For <name>.amxd: it holds what pack would write now. For any .amxd: split (with the current manifest) +
+    merge + pack in a temp dir rebuilds it byte for byte. Writes nothing but the sync record."""
     if not Path(path).exists():
         sys.exit(f"{path} not found (run: python3 tools/amxd.py pack)")
     check_device_type()
-    stale = stale_genpatchers()
-    if stale:
-        sys.exit(f"source check FAILED: gen~ code out of date in {', '.join(stale)} (run: python3 tools/amxd.py pack)")
+    default = Path(path).resolve() == DEFAULT_AMXD.resolve()
     original = Path(path).read_bytes()
     device_type, meta, text = read_amxd(path)
+    if default:
+        stale = stale_genpatchers()
+        if stale:
+            sys.exit(f"source check FAILED: gen~ code out of date in {', '.join(stale)} (run: python3 tools/amxd.py pack)")
+        if build_text(merge_patch()) != text:
+            sys.exit(sync_problem(read_state()))
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp)
         for w in split_patch(json.loads(text), load_manifest(), base):
@@ -870,6 +1136,8 @@ def cmd_check(path=DEFAULT_AMXD):
         rebuilt = build_amxd(device_type, meta, build_text(merge_patch(base)))
     if rebuilt != original:
         sys.exit(f"source check FAILED: split + merge + pack of {path} gives other bytes")
+    if default:
+        write_state(digest(original), genpatcher_hashes(plan_genpatchers()[1]))
     print(f"source check ok: {path} ({len(original)} bytes, split + merge + pack identical)")
 
 
@@ -886,15 +1154,30 @@ def cmd_lock_params():
                        "appending is allowed. Re-run lock-params for every release; edit by hand only for a BREAKING release.",
             "version": PROJECT["version"],
             "params": {k: params[k] for k in sorted(params)}}
-    RELEASED_FILE.write_text(json.dumps(body, indent=1, ensure_ascii=False) + "\n")
+    write_file(RELEASED_FILE, json.dumps(body, indent=1, ensure_ascii=False) + "\n")
     print(f"froze {len(params)} parameter(s) of version {PROJECT['version']} -> {RELEASED_FILE.relative_to(ROOT)}")
 
 
+def parse_args(command, args, low, high, takes_force):
+    """(positional arguments, keyword arguments) of one command; exits on an unknown option or a wrong count."""
+    options = [a for a in args if a.startswith("-")]
+    values = [a for a in args if not a.startswith("-")]
+    bad = [o for o in options if not (takes_force and o == "--force")]
+    if bad or not low <= len(values) <= high:
+        problem = f"unknown option {bad[0]}" if bad else "wrong number of arguments"
+        sys.exit(f"amxd.py {command}: {problem}\nusage: see python3 tools/amxd.py --help")
+    return values, {"force": True} if options else {}
+
+
 if __name__ == "__main__":
-    COMMANDS = {"unpack": cmd_unpack, "pack": cmd_pack, "lint": cmd_lint,
-                "roundtrip": cmd_roundtrip, "check": cmd_check, "lock-params": cmd_lock_params}
+    # command: (function, fewest and most positional arguments, takes --force)
+    COMMANDS = {"unpack": (cmd_unpack, 0, 1, True), "pack": (cmd_pack, 0, 0, True), "lint": (cmd_lint, 0, 1, False),
+                "roundtrip": (cmd_roundtrip, 1, 1, False), "check": (cmd_check, 0, 1, False),
+                "lock-params": (cmd_lock_params, 0, 0, False)}
     args = sys.argv[1:]
     if not args or args[0] in ("-h", "--help") or args[0] not in COMMANDS:
         print(__doc__)
         sys.exit(0 if args and args[0] in ("-h", "--help") else 1)
-    COMMANDS[args[0]](*args[1:])
+    function, *shape = COMMANDS[args[0]]
+    values, options = parse_args(args[0], args[1:], *shape)
+    function(*values, **options)
