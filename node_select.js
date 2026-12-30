@@ -21,12 +21,14 @@ var PARK_X = 2000;       // off the device: a hidden box alone can keep its hit 
 var selected = 1;        // node whose dials are shown (parameter default)
 var sent = {};           // node number -> shown state last sent (0 / 1); empty = send everything
 
-// Shows or parks the three dials of node n.
+// Shows or parks the three dials of node n. A dial is visible only while it is in place: moved before it is shown,
+// hidden before it is parked.
 function place(n, show) {
     for (var k = 0; k < KNOBS.length; k++) {
         var name = "n" + n + KNOBS[k];
-        outlet(0, "script", "sendbox", name, "hidden", show ? 0 : 1);
+        if (!show) outlet(0, "script", "sendbox", name, "hidden", 1);
         outlet(0, "script", "sendbox", name, "presentation_rect", show ? SLOT_X : PARK_X, SLOT_Y[k], SLOT_W, SLOT_H);
+        if (show) outlet(0, "script", "sendbox", name, "hidden", 0);
     }
     sent[n] = show;
 }
