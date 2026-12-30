@@ -1,0 +1,20 @@
+// fft_funcs.genexpr  --  gen~ part (functions only): detail level and attack / release step of the FFT engine
+//
+// WHAT   detailDb(left, centre, right, fullScale): [1 2 1] / 4 over the power of three neighbouring bins, in dB relative
+//        to fullScale, floored at -120 dB.
+//        followStep(state, target, rising, attackCoef, releaseCoef): one hop of a cut state towards its target, with the
+//        attack coefficient if rising is true, else the release coefficient; within 0.0001 dB it lands on the target.
+// WHY    Both are used for two signal paths (main / sidechain, Smooth / Space).
+// HOW IT IS USED  functions must come before every statement and declaration: gen/fft_engine.genexpr includes this file near
+//        its top, with the line   // @include gen/lib/fft_funcs.genexpr
+
+// level in dB of the bin in the middle of three neighbouring bin powers
+detailDb(left, centre, right, fullScale) {
+    return 10 * log10(max((0.25 * left + 0.5 * centre + 0.25 * right) / fullScale, 0.000000000001));
+}
+
+// the cut state after one attack or release step; snapping makes a release end at exactly the target
+followStep(state, target, rising, attackCoef, releaseCoef) {
+    next = state + (rising ? attackCoef : releaseCoef) * (target - state);
+    return (abs(target - next) < 0.0001) ? target : next;
+}
