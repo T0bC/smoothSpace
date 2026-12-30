@@ -73,6 +73,12 @@ e.press(lx(200), ay(0.503), W, H, p, 1, OPT, false);
 msgs = e.drag(lx(400), ay(0.503), W, H, p);
 check(msgs.length === 1 && msgs[0][0] === "n1Freq", "untouched axis keeps its value: " + str(msgs));
 
+// a new press on the empty display ends a drag whose release never arrived
+e = edit.create(layout); p = params(two);
+e.press(lx(200), ay(0.5), W, H, p, 1, OPT, false);
+e.press(lx(2000), 30, W, H, p, 1, OPT, false);
+check(e.dragging() === false && str(e.drag(lx(400), 30, W, H, p)) === "", "press on empty ends the old drag");
+
 // ---- alt-click, double-click on a handle
 p = params(two); e = edit.create(layout);
 check(str(e.press(lx(210), ay(0.5), W, H, p, 3, OPT, true)) === "n3On 0" && e.dragging() === false, "alt-click turns Off, no drag");
