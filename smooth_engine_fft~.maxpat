@@ -660,7 +660,7 @@
                         620,
                         80
                     ],
-                    "text": "Engine of smotheSpace (pfft~ 2048 4 0 1, full spectrum, Hann in and out): inlet 1 / 2 = main left / right, inlet 3 / 4 = sidechain left / right. gen~ (gen/fft_engine.genexpr, generated into this file by tools/amxd.py pack) gets re / im of all four per bin and the bin index, analyses the mean of the left and right power, applies one real gain per bin to left and right and writes reference and cuts into ---fftdisp. Params from ---param (the output gain belongs to the outer gen~), buffer names from ---engine."
+                    "text": "Engine of smoothSpace (pfft~ 2048 4 0 1, full spectrum, Hann in and out): inlet 1 / 2 = main left / right, inlet 3 / 4 = sidechain left / right. gen~ (gen/fft_engine.genexpr, generated into this file by tools/amxd.py pack) gets re / im of all four per bin and the bin index, analyses the mean of the left and right power, applies one real gain per bin to left and right and writes reference and cuts into ---fftdisp. Params from ---param (the output gain belongs to the outer gen~), buffer names from ---engine."
                 }
             }
         ],

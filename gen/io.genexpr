@@ -1,11 +1,11 @@
-// io.genexpr  --  outer gen~ of smotheSpace: output gain on the pfft~ audio, input peaks and sample rate into ---meta
+// io.genexpr  --  outer gen~ of smoothSpace: output gain on the pfft~ audio, input peaks and sample rate into ---meta
 //
 // WHAT   out1 / out2 = the pfft~ audio (in5 / in6) times the output gain. Peak-hold levels of the main and sidechain inputs
 //        and the audio sample rate are written into metaBuf every 256 samples:
 //          frame 0 main peak L   frame 1 main peak R   frame 2 sidechain peak L   frame 3 sidechain peak R   frame 4 sample rate
 //        A peak is held until a higher one arrives, then decays
 //        exponentially (time constant 300 ms).
-// WHY    The spectral work runs in smothe_engine_fft~.maxpat (gen/fft_engine.genexpr). The sample rate inside pfft~ is not the
+// WHY    The spectral work runs in smooth_engine_fft~.maxpat (gen/fft_engine.genexpr). The sample rate inside pfft~ is not the
 //        audio rate, so that gen~ reads it from metaBuf frame 4.
 // INPUTS  in1, in2 main left / right; in3, in4 sidechain left / right (both only measured); in5, in6 pfft~ audio left / right.
 //        All are read through clean() (gen/lib/clean.genexpr): a NaN, Inf or absurdly large sample counts as 0.

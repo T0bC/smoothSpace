@@ -3,8 +3,8 @@ import numpy as np
 import pytest
 from scipy import signal
 
-from smothe_dsp import peaking_coeffs
-from smothe_signals import pink_noise, resonance_pink, tone_scene
+from smooth_dsp import peaking_coeffs
+from smooth_signals import pink_noise, resonance_pink, tone_scene
 
 FS = 48000.0
 
@@ -43,7 +43,7 @@ def test_tone_scene_puts_each_tone_12_db_over_the_noise_in_its_sixth_octave():
         assert 10 * np.log10(P[band].sum() / Pn[band].sum()) == pytest.approx(12.0, abs=1.0)
 
 
-# ---------------------------------------------------------------- smothe_dsp
+# ---------------------------------------------------------------- smooth_dsp
 def test_peaking_coeffs_hit_gain_at_centre_and_zero_db_is_identity():
     fs = 48000.0
     for f0, g, bw in [(100.0, -9.0, 0.17), (1000.0, 6.0, 0.5), (15000.0, -12.0, 0.17)]:

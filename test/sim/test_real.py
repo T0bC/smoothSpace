@@ -1,11 +1,11 @@
-"""Tests of the real-material study helpers (smothe_real): synthetic signals, expectations derived by hand."""
+"""Tests of the real-material study helpers (smooth_real): synthetic signals, expectations derived by hand."""
 import numpy as np
 import pytest
 from scipy.io import wavfile
 
-import smothe_bincurve as bc
-import smothe_real as sr
-from smothe_dsp import ar_filter, space_f
+import smooth_bincurve as bc
+import smooth_real as sr
+from smooth_dsp import ar_filter, space_f
 
 FS = 48000
 
@@ -109,7 +109,7 @@ def test_space_bins_searches_the_loudest_level_inside_the_range_only():
     assert np.all(empty == 0.0)
 
 
-# ---------------------------------------------------------------- smothe_dsp
+# ---------------------------------------------------------------- smooth_dsp
 def test_ar_filter_attack_and_release_are_exact_one_poles():
     K, fs = 32, 48000.0
     r = np.zeros((40, 1)); r[:20] = 1.0

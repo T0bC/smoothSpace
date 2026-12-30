@@ -1,6 +1,6 @@
 # src/patch — the device patch, split by concern
 
-`smotheSpace.amxd` is a Max patch (JSON) with a small binary header. This folder is that patch, split into
+`smoothSpace.amxd` is a Max patch (JSON) with a small binary header. This folder is that patch, split into
 files you can read, diff and grep. `python3 tools/amxd.py pack` merges it back into the device;
 `python3 tools/amxd.py unpack` splits the device into it again (only needed after saving in the Max editor).
 Both refuse to overwrite changes made on the other side since the last run (`--force` overrides);
@@ -49,11 +49,11 @@ The `"_about"` key at the top of `sections.json` and `order.json` is a note for 
 | `sidechain_routing` | `live.thisdevice` (Live API ready) -> `t b b b b` fans the ready bang out (ui_dim colours, node knobs, update check, sc_routing.js); `js sc_routing.js` (outlet 2 `scOn` -> ui_dim) + the two hidden enum params **SC From** / **SC Tap** (audio sidechain only) |
 | `about` | `js about_link.js` (info icon click -> URL -> `; max launchbrowser $1`; `updateDot` -> mainView), `js update_check.js` with its `check` message and `qmetro 2000` -> `poll` |
 | `ui_dim` | `js ui_dim.js` (`receive ---param` / `---view`, `scOn`, device on-off, colours in, `script sendbox` out), `live.colors`, `thispatcher` |
-| `latency` | `js latency.js` (reports the FFT latency, 2048 - signal vector size, to Live; 1984 until the size is known; the latency attribute only after the `ready` message from `live.thisdevice`, Live refuses it earlier); `dspstate~` -> `prepend vector` -> latency.js (outlet 2 = signal vector size; asked when the device is ready, also reports when audio turns on); `pfft~ smothe_engine_fft~ 2048 4 0 1` (full spectrum; inlets main L, main R, sidechain L, sidechain R, straight from `plugin~`; outlets L / R -> outer gen~ inlets 5 / 6). `smothe_engine_fft~.maxpat` (device root) holds the gen~ with `gen/fft_engine.genexpr`, written into it by `tools/amxd.py pack` (`genpatchers` in project.json); it receives `---param` (without `outGainDb`) and `---engine`. |
+| `latency` | `js latency.js` (reports the FFT latency, 2048 - signal vector size, to Live; 1984 until the size is known; the latency attribute only after the `ready` message from `live.thisdevice`, Live refuses it earlier); `dspstate~` -> `prepend vector` -> latency.js (outlet 2 = signal vector size; asked when the device is ready, also reports when audio turns on); `pfft~ smooth_engine_fft~ 2048 4 0 1` (full spectrum; inlets main L, main R, sidechain L, sidechain R, straight from `plugin~`; outlets L / R -> outer gen~ inlets 5 / 6). `smooth_engine_fft~.maxpat` (device root) holds the gen~ with `gen/fft_engine.genexpr`, written into it by `tools/amxd.py pack` (`genpatchers` in project.json); it receives `---param` (without `outGainDb`) and `---engine`. |
 | `params` | the global parameters (live.numbox) and the view state (**Selected Node**) with their echo chains, and the `receive ---set` route for Range Low / High and view state |
 | `nodes` | On / Type / Freq / Amount / Q of the six nodes with their echo chains and one `receive ---set` route per node; the dials' places, `js node_select.js` + `thispatcher` show the selected node's three |
 | `labels` | static texts and separator lines: knob names, group headers and names of the control column |
-| `view_fft` | display only: `pfft~ smothe_view_fft~ 8192 4` (inlets main L, main R, sidechain L, sidechain R, straight from `plugin~`); no audio output. `smothe_view_fft~.maxpat` (device root) holds the gen~ with `gen/view_power.genexpr`, written into it by `tools/amxd.py pack` (`genpatchers` in project.json); it writes per bin the root of the mean power of left and right into `---viewfft` |
+| `view_fft` | display only: `pfft~ smooth_view_fft~ 8192 4` (inlets main L, main R, sidechain L, sidechain R, straight from `plugin~`); no audio output. `smooth_view_fft~.maxpat` (device root) holds the gen~ with `gen/view_power.genexpr`, written into it by `tools/amxd.py pack` (`genpatchers` in project.json); it writes per bin the root of the mean power of left and right into `---viewfft` |
 
 ## Parameter buses
 

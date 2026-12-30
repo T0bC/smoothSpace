@@ -12,7 +12,7 @@
  *               vector <n> (signal vector size in samples, from dspstate~; integer 1 <= n < PFFT_N, anything else is
  *                 ignored). May arrive before or after ready.
  * Outlets:      none.
- * Constants: PFFT_N = 2048 (MUST match the `pfft~ smothe_engine_fft~ 2048 4 0 1` box), DEFAULT_VECTOR = 64 (used until
+ * Constants: PFFT_N = 2048 (MUST match the `pfft~ smooth_engine_fft~ 2048 4 0 1` box), DEFAULT_VECTOR = 64 (used until
  *       a `vector` message arrives: report 1984). Console: errors only (DEBUG for info lines).
  * Pattern of the runtime latency report from the Linear crossover support of duckScope.
  */
@@ -44,7 +44,7 @@ function applyLatency(n) {
     if (!deviceReady || n === lastLatency) return;
     lastLatency = n;
     if (typeof self.patcher !== "undefined" && self.patcher) self.patcher.setattr("latency", n);
-    if (DEBUG) post("smotheSpace: latency " + n + "\n");
+    if (DEBUG) post("smoothSpace: latency " + n + "\n");
 }
 
 /* ready: the device is ready; from now on the latency attribute is written. */

@@ -9,7 +9,7 @@ __pycache__/
 # local Live test project next to / inside the repo
 * Project/
 
-# docs = symlink to the private m4lDocs repo (../m4lDocs/smotheSpace)
+# docs = symlink to the private m4lDocs repo (../m4lDocs/smoothSpace)
 /docs
 
 # tools/amxd.py: record of the last pack / unpack / check, and gen~ code that unpack did not keep

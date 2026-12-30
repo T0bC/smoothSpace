@@ -1,10 +1,10 @@
-"""Tests for compare_live.py (offline compare of a Live recording with the prediction) and smothe_predict.py.
+"""Tests for compare_live.py (offline compare of a Live recording with the prediction) and smooth_predict.py.
 
 What: a small test clip (1.2 s: 0.2 s silence, 0.8 s pink noise with two +12 dB resonances at 946 / 3000 Hz, 0.2 s silence)
       is predicted ONCE per module with the real gen~ runner; the "recordings" are built here from that
       prediction with known errors (shifted by a known offset, a known gain, a removed cut, 24-bit rounding) and the
       tool must report exactly those errors. The prediction itself is checked against two independent references: the
-      input (nothing is cut at Smooth 0) and the numpy study model (test/sim/smothe_bincurve.py).
+      input (nothing is cut at Smooth 0) and the numpy study model (test/sim/smooth_bincurve.py).
 Why:  the Live test is only worth something when the compare tool is known to measure what it claims to measure.
 Expected values (derived, not copied from the tool):
   - gain error -1 dB: recorded = g * predicted, g = 10^(-1/20) -> residual / predicted RMS = |1 - g| = 0.10873 -> -19.27 dB.
@@ -25,10 +25,10 @@ import soundfile as sf
 from scipy.signal import lfilter, sosfiltfilt, butter
 
 import compare_live as cl
-import smothe_predict as sp
-import smothe_bincurve as bc
-from smothe_dsp import peaking_coeffs
-from smothe_signals import resonance_pink
+import smooth_predict as sp
+import smooth_bincurve as bc
+from smooth_dsp import peaking_coeffs
+from smooth_signals import resonance_pink
 
 FS = 48000
 PAD, SIG = 0.2, 0.8

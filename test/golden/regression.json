@@ -9,7 +9,7 @@
    }
   ],
   "posts": [
-   "smotheSpace: bound buffers m d (frames=1025)"
+   "smoothSpace: bound buffers m d (frames=1025)"
   ],
   "strokes": 43,
   "surfaces": 0,
@@ -41,7 +41,7 @@
    }
   ],
   "posts": [
-   "smotheSpace: bound buffers m d (frames=1025)"
+   "smoothSpace: bound buffers m d (frames=1025)"
   ],
   "strokes": 42,
   "surfaces": 0,
@@ -89,7 +89,7 @@
    "1 n1Amt 0.47"
   ],
   "posts": [
-   "smotheSpace: bound buffers m d (frames=1025)"
+   "smoothSpace: bound buffers m d (frames=1025)"
   ],
   "strokes": 172,
   "surfaces": 0,
@@ -180,7 +180,7 @@
    }
   ],
   "posts": [
-   "smotheSpace: bound buffers m d (frames=1025)"
+   "smoothSpace: bound buffers m d (frames=1025)"
   ],
   "strokes": 172,
   "surfaces": 0,
@@ -278,7 +278,7 @@
    "2 bang"
   ],
   "posts": [
-   "smotheSpace: bound buffers m d (frames=1025)"
+   "smoothSpace: bound buffers m d (frames=1025)"
   ],
   "strokes": 215,
   "surfaces": 0,
@@ -375,7 +375,7 @@
    }
   ],
   "posts": [
-   "smotheSpace: bound buffers m d (frames=1025)"
+   "smoothSpace: bound buffers m d (frames=1025)"
   ],
   "strokes": 86,
   "surfaces": 0,
@@ -422,7 +422,7 @@
    }
   ],
   "posts": [
-   "smotheSpace: bound buffers m d (frames=1025)"
+   "smoothSpace: bound buffers m d (frames=1025)"
   ],
   "strokes": 42,
   "surfaces": 0,
@@ -454,7 +454,7 @@
    }
   ],
   "posts": [
-   "smotheSpace: bound buffers m d (frames=1025)"
+   "smoothSpace: bound buffers m d (frames=1025)"
   ],
   "strokes": 43,
   "surfaces": 0,
@@ -502,7 +502,7 @@
    }
   ],
   "posts": [
-   "smotheSpace: bound buffers m d (frames=1025)"
+   "smoothSpace: bound buffers m d (frames=1025)"
   ],
   "strokes": 215,
   "surfaces": 0,
@@ -594,7 +594,7 @@
    }
   ],
   "posts": [
-   "smotheSpace: bound buffers m d (frames=1025)"
+   "smoothSpace: bound buffers m d (frames=1025)"
   ],
   "strokes": 43,
   "surfaces": 0,
@@ -630,7 +630,7 @@
    }
   ],
   "posts": [
-   "smotheSpace: bound buffers m d (frames=1025)"
+   "smoothSpace: bound buffers m d (frames=1025)"
   ],
   "strokes": 86,
   "surfaces": 0,
@@ -686,7 +686,7 @@
    }
   ],
   "posts": [
-   "smotheSpace: bound buffers m d (frames=1025)"
+   "smoothSpace: bound buffers m d (frames=1025)"
   ],
   "redraws": 2,
   "strokes": 126,
@@ -761,7 +761,7 @@
    }
   ],
   "posts": [
-   "smotheSpace: bound buffers m d (frames=1025)"
+   "smoothSpace: bound buffers m d (frames=1025)"
   ],
   "strokes": 170,
   "surfaces": 0,
@@ -838,7 +838,7 @@
    }
   ],
   "posts": [
-   "smotheSpace: bound buffers m d (frames=1025)"
+   "smoothSpace: bound buffers m d (frames=1025)"
   ],
   "strokes": 45,
   "surfaces": 0,
@@ -877,7 +877,7 @@
    "0 live_record"
   ],
   "posts": [
-   "smotheSpace: bound buffers m d (frames=1025)"
+   "smoothSpace: bound buffers m d (frames=1025)"
   ],
   "strokes": 43,
   "surfaces": 0,
@@ -979,7 +979,7 @@
    }
   ],
   "posts": [
-   "smotheSpace: buffers() failed: Error: no such buffer nope"
+   "smoothSpace: buffers() failed: Error: no such buffer nope"
   ],
   "strokes": 80,
   "surfaces": 0,

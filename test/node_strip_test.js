@@ -42,7 +42,7 @@ function click(x, y) { TEST.out = []; onclick(x, y, 1, 0, 0, 0, 0, 0); return TE
     check(modulesOk === true && TEST.reqLog.length === 1 && TEST.posts.length === 0, mode + ": module loads silently: " + TEST.posts.join("|"));
 });
 fresh("none");
-check(modulesOk === false && TEST.posts.length === 1 && TEST.posts[0].indexOf("smotheSpace: could not load module strip_view.js") === 0, "loader failure: one line: " + TEST.posts.join("|"));
+check(modulesOk === false && TEST.posts.length === 1 && TEST.posts[0].indexOf("smoothSpace: could not load module strip_view.js") === 0, "loader failure: one line: " + TEST.posts.join("|"));
 frame(); check(texts().length === 1, "loader failure: hint painted");
 check(click(5, 5) === "", "loader failure: clicks send nothing");
 

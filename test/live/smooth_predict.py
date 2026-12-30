@@ -1,5 +1,5 @@
 """
-smothe_predict.py -- offline prediction of what the smotheSpace device does to a test signal in Live.
+smooth_predict.py -- offline prediction of what the smoothSpace device does to a test signal in Live.
 
 What: runs the REAL gen~ engine (gen/fft_engine.genexpr via tools/genexpr_run.py, Params at their gen~ defaults, which is
       what the device has in Live) over the STFT frames of a signal (mono; the device sees L == R; N 2048, hop 512, Hann,
@@ -24,8 +24,8 @@ from amxd import expand_genexpr                      # noqa: E402
 
 HOP = 512
 DEFAULT_CACHE = ROOT / "test" / "sim" / "out" / "live"
-SOURCES = ("tools/genexpr_run.py", "tools/amxd.py", "test/gen/fft_engine_gen.py", "test/sim/smothe_bincurve.py",
-           "test/sim/smothe_dsp.py")
+SOURCES = ("tools/genexpr_run.py", "tools/amxd.py", "test/gen/fft_engine_gen.py", "test/sim/smooth_bincurve.py",
+           "test/sim/smooth_dsp.py")
 
 
 def source_hash():

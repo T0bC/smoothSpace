@@ -9,7 +9,7 @@ What: writes resonance.wav (pink noise + three +12 dB, 0.3 oct resonances) and t
       signal, 10 ms raised-cosine fades at the signal edges. Fixed seeds: the files are bit-identical per run.
 Why:  the Live test compares what the device does to these signals with the offline prediction for
       the same cases (cut accuracy on the resonances and on the tones); both sides must see the
-      same audio, so the generators are the prototype's own (smothe_signals.py).
+      same audio, so the generators are the prototype's own (smooth_signals.py).
 
 Usage (project root):  conda run -n m4l-dev python test/live/render_signals.py [outdir]
 """
@@ -25,8 +25,8 @@ from scipy.signal import lfilter
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "sim"))
-from smothe_dsp import peaking_coeffs               # noqa: E402
-from smothe_signals import resonance_pink, tone_scene  # noqa: E402
+from smooth_dsp import peaking_coeffs               # noqa: E402
+from smooth_signals import resonance_pink, tone_scene  # noqa: E402
 
 FS = 48000
 PAD_S = 0.5                                          # digital silence before and after the signal

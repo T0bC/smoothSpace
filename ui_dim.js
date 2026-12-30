@@ -12,7 +12,7 @@
  * Outlet 0: colour token names for live.colors (one message per token).
  * Outlet 1: `script sendbox <varname> <attr> r g b a` for thispatcher. Only changed controls are sent,
  *       everything again after a theme change. Nothing is sent before all colours are known.
- * Console prefix "smotheSpace:". The rules (dimRules) are testable without Max (test/ui_dim_test.js).
+ * Console prefix "smoothSpace:". The rules (dimRules) are testable without Max (test/ui_dim_test.js).
  *
  * HOW TO ADD A RULE
  *   1. Give the box a scripting name (varname) in the patch.
@@ -119,7 +119,7 @@ function refresh() {
             outlet(1, "script", "sendbox", name, attrs[j][0], c[0], c[1], c[2], c[3]);
         }
     }
-    if (DEBUG) post("smotheSpace: ui_dim refreshed\n");
+    if (DEBUG) post("smoothSpace: ui_dim refreshed\n");
 }
 
 // Integer on inlet 1 = device on / off.

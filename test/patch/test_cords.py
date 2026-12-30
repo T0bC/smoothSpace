@@ -8,9 +8,9 @@ from test_wiring import BOXES, LINES, ROOT, load
 
 from amxd import load_genpatcher, read_amxd
 
-ENGINE = "pfft~ smothe_engine_fft~ 2048 4 0 1"
-VIEW = "pfft~ smothe_view_fft~ 8192 4"
-FILES = ("smothe_engine_fft~.maxpat", "smothe_view_fft~.maxpat")
+ENGINE = "pfft~ smooth_engine_fft~ 2048 4 0 1"
+VIEW = "pfft~ smooth_view_fft~ 8192 4"
+FILES = ("smooth_engine_fft~.maxpat", "smooth_view_fft~.maxpat")
 
 DEVICE_CORDS = [
     # audio path: main left / right (0, 1) and sidechain left / right (2, 3) dry into gen~ and into the engine FFT
@@ -84,7 +84,7 @@ NAMED = {"buffer~", "send", "s", "receive", "r", "send~", "receive~", "poke~", "
 
 def patcher():
     """Top patcher of the packed device."""
-    return json.loads(read_amxd(ROOT / "smotheSpace.amxd")[2])["patcher"]
+    return json.loads(read_amxd(ROOT / "smoothSpace.amxd")[2])["patcher"]
 
 
 def every_box():

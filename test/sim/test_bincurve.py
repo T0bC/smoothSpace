@@ -1,9 +1,9 @@
-"""Tests of the per-bin threshold study (smothe_bincurve): expectations derived by hand from the formulas."""
+"""Tests of the per-bin threshold study (smooth_bincurve): expectations derived by hand from the formulas."""
 import numpy as np
 import pytest
 
-import smothe_bincurve as bc
-from smothe_dsp import Node, node_weights, knee
+import smooth_bincurve as bc
+from smooth_dsp import Node, node_weights, knee
 
 
 def test_detail_power_is_3_tap_1_2_1():
@@ -83,7 +83,7 @@ def test_offset_lowers_the_threshold_by_that_many_db():
     assert np.allclose(a['S'] - b['S'], 2.0)
 
 
-# ---------------------------------------------------------------- smothe_dsp
+# ---------------------------------------------------------------- smooth_dsp
 def test_bell_node_weight_matches_gaussian_in_octaves():
     n = Node(True, 'bell', 1000.0, -0.5, 1.0)
     w = node_weights([n], np.array([1000.0, 1000.0 * 2 ** 0.5, 100000.0]))

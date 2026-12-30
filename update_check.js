@@ -1,10 +1,10 @@
 /*
- * update_check.js - classic js: asks GitHub once per Live session whether a newer smotheSpace release exists.
+ * update_check.js - classic js: asks GitHub once per Live session whether a newer smoothSpace release exists.
  *
  * What: the first device that is ready sends ONE plain GET to the GitHub releases API (no identifiers,
  *       no cookies, nothing about the user or the set) and reads `tag_name` (YYYY.N, e.g. 2026.1;
  *       a leading "v" and a third number are tolerated). Every other device in the same Max process reuses the result through the
- *       shared js `Global` "smotheSpace_update".
+ *       shared js `Global` "smoothSpace_update".
  *       Devices loaded while the request runs wait for the result (polled every 2 s, at most 60 s).
  * Why:  the release number lives only here (VERSION). Offline, 404 (no public release), bad JSON or
  *       any other error = no mark, and nothing is printed. Device loading is never blocked (async request).
@@ -22,7 +22,7 @@ outlets = 2;
 var DEBUG = (typeof DEBUG_ON !== "undefined") ? DEBUG_ON : false;  // informational Console output; errors never print
 
 var VERSION = "2026.0";   // this release (YYYY.N; 2026.0 = unreleased); MUST equal "version" in project.json (bump with every release)
-var API_URL = "https://api.github.com/repos/T0bC/smotheSpace/releases/latest";
+var API_URL = "https://api.github.com/repos/T0bC/smoothSpace/releases/latest";
 var POLL_MAX = 30;        // polls (2 s apart) before giving up
 var STALE_MS = 90000;     // a request that never finished (device removed) is retried after this long
 
@@ -30,7 +30,7 @@ var req = null;           // keeps the running request alive
 var polls = 0;
 
 // Returns the shared state object (same in every device of this Max process).
-function shared() { return new Global("smotheSpace_update"); }
+function shared() { return new Global("smoothSpace_update"); }
 
 // Parses a YYYY.N release tag ("2026.1", optional leading "v"; a third part is tolerated) into [year, n, patch]; null otherwise.
 function parseVersion(tag) {
@@ -61,7 +61,7 @@ function onReady() {
         var j = JSON.parse(req.responseText);
         if (j && typeof j.tag_name === "string") tag = j.tag_name;
     } catch (e) {
-        if (DEBUG) post("smotheSpace: update check: no usable answer\n");
+        if (DEBUG) post("smoothSpace: update check: no usable answer\n");
     }
     finish(tag);
 }

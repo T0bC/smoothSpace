@@ -272,7 +272,7 @@
         if (cache[key]) return cache[key].exports;
         var m = { exports: {} };
         cache[key] = m;
-        (new Function("module", "exports", SHIM.files[key] + "\n//# sourceURL=smotheSpace/" + key))(m, m.exports);
+        (new Function("module", "exports", SHIM.files[key] + "\n//# sourceURL=smoothSpace/" + key))(m, m.exports);
         return m.exports;
     }
 

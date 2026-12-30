@@ -523,7 +523,7 @@
                         420,
                         90
                     ],
-                    "text": "Display-only spectrum of smotheSpace (pfft~ 8192 4, Hann): inlet 1 / 2 = main left / right, inlet 3 / 4 = sidechain left / right. gen~ (gen/view_power.genexpr, generated into this file by tools/amxd.py pack) gives per bin the root of the mean power of left and right, written into buffer~ ---viewfft (channel 1 main, channel 2 sidechain) at the bin index, for the view. No audio output."
+                    "text": "Display-only spectrum of smoothSpace (pfft~ 8192 4, Hann): inlet 1 / 2 = main left / right, inlet 3 / 4 = sidechain left / right. gen~ (gen/view_power.genexpr, generated into this file by tools/amxd.py pack) gives per bin the root of the mean power of left and right, written into buffer~ ---viewfft (channel 1 main, channel 2 sidechain) at the bin index, for the view. No audio output."
                 }
             }
         ],

@@ -1,7 +1,7 @@
 {
   "boxes": [
-    {"box": {"hidden": 0, "id": "obj-281", "maxclass": "comment", "numinlets": 1, "numoutlets": 0, "patching_rect": [3400, 8, 460, 34], "text": "VIEW FFT: display only. The undelayed main and sidechain inputs, left and right, feed pfft~ smothe_view_fft~, which writes bin magnitudes (root of the mean power of L and R) into ---viewfft; no audio leaves it"}},
-    {"box": {"id": "obj-286", "maxclass": "newobj", "numinlets": 4, "numoutlets": 0, "patching_rect": [3400, 150, 180.0, 22.0], "text": "pfft~ smothe_view_fft~ 8192 4"}}
+    {"box": {"hidden": 0, "id": "obj-281", "maxclass": "comment", "numinlets": 1, "numoutlets": 0, "patching_rect": [3400, 8, 460, 34], "text": "VIEW FFT: display only. The undelayed main and sidechain inputs, left and right, feed pfft~ smooth_view_fft~, which writes bin magnitudes (root of the mean power of L and R) into ---viewfft; no audio leaves it"}},
+    {"box": {"id": "obj-286", "maxclass": "newobj", "numinlets": 4, "numoutlets": 0, "patching_rect": [3400, 150, 180.0, 22.0], "text": "pfft~ smooth_view_fft~ 8192 4"}}
   ],
   "lines": []
 }

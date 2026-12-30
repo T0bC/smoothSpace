@@ -14,7 +14,7 @@ BOXES, LINES = {}, []
 
 def load():
     """Fills BOXES / LINES from the packed device."""
-    patch = json.loads(read_amxd(ROOT / "smotheSpace.amxd")[2])["patcher"]
+    patch = json.loads(read_amxd(ROOT / "smoothSpace.amxd")[2])["patcher"]
     BOXES.clear()
     BOXES.update({b["box"]["id"]: b["box"] for b in patch["boxes"]})
     LINES[:] = [(tuple(l["patchline"]["source"]), tuple(l["patchline"]["destination"])) for l in patch["lines"]]

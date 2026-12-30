@@ -1,5 +1,5 @@
 /*
- main_view.js  --  smotheSpace v8ui entry file: messages, state, paint order
+ main_view.js  --  smoothSpace v8ui entry file: messages, state, paint order
 
  WHAT   The spectrum display and its mouse / keyboard editing: grid, spectrum outline with cut areas and sidechain, range
         dimming, node weight curve with handles, range lines, gain chip, pointer readout and info icon.
@@ -14,7 +14,7 @@
           js/view/edit.js                  hit test, drags, double-click and keyboard rules, Info View texts
           js/view/grid_view.js, spectrum_view.js, curve_view.js, text_view.js, info_view.js
  MODULE LOADING: loadModule(sub, name) tries require("./<sub>/<name>"), then require("<name>"). If both fail: Console
-        line "smotheSpace: could not load module <name>" and the view shows a red hint.
+        line "smoothSpace: could not load module <name>" and the view shows a red hint.
  COLOURS: canvas, grid and the spectrum data colours (frequency hues, Space violet, neutral grey) are fixed. UI colours
         are Live theme tokens asked from live.colors (`theme` -> outlet 0, replies `<token> r g b a`), with fallbacks
         until they arrive. A foreground too dark to read on the canvas (light theme) keeps the fallback.
@@ -51,7 +51,7 @@ mgraphics.relative_coords = 0;   // pixel coordinates, (0,0) top-left
 mgraphics.autofill = 0;
 
 var DEBUG = (typeof DEBUG_ON !== "undefined") ? DEBUG_ON : false;  // informational Console output (tests set DEBUG_ON); errors always print
-var tag = "smotheSpace";        // prefix of every Console line
+var tag = "smoothSpace";        // prefix of every Console line
 
 // ---------------------------------------------------------------- module loading
 var loadedVia = [];         // loader patterns that worked (for the one info line)

@@ -3,7 +3,7 @@ import numpy as np
 from scipy import signal
 from scipy.signal import lfilter
 
-from smothe_dsp import peaking_coeffs
+from smooth_dsp import peaking_coeffs
 
 FS = 48000.0
 

@@ -5,7 +5,7 @@ Levels: dB with a full-scale sine = 0 dB at its peak bin after the 1-2-1 detail 
 """
 import numpy as np
 
-from smothe_dsp import knee
+from smooth_dsp import knee
 
 FS, N, HOP, LAT = 48000.0, 2048, 512, 1984
 DF = FS / N

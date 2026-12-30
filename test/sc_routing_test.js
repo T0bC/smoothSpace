@@ -219,7 +219,7 @@ check(lastMenu(0).items[2] === "Bass", "own track listed");
 type(2);
 check(writes.length === 1 && writes[0][0] === 29 && writes[0][1] === "routing_type" && writes[0][2] === 35, "own track Bass -> identifier 35 to id 29, got " + JSON.stringify(writes));
 check(scOn() === "scOn 1", "own track as source -> scOn 1");
-check(posts.join("").replace("smotheSpace: routing set via json form\n", "") === "", "no Console line for the own track");
+check(posts.join("").replace("smoothSpace: routing set via json form\n", "") === "", "no Console line for the own track");
 // a saved set that routes from the own track
 fresh(function () { IO[29].type = { display_name: "Bass", identifier: 35 }; });
 check(lastMenu(0).sel === 2 && from() === FULL, "saved own-track routing shown as selected, got " + lastMenu(0).sel);
@@ -410,7 +410,7 @@ check(writes.length === 0, "echo during clear: no write");
 [[28], []].forEach(function (inputs) {
     var what = inputs.length + " audio input(s): ";
     fresh(function () { AUDIO_INPUTS = inputs; });
-    check(posts.join("") === "smotheSpace: no audio sidechain input (audio_inputs count " + inputs.length + ")\n", what + "one line about the missing input");
+    check(posts.join("") === "smoothSpace: no audio sidechain input (audio_inputs count " + inputs.length + ")\n", what + "one line about the missing input");
     check(outs[0].join() === "R:-|-,set 0" && outs[1].join() === "R:-|-,set 0", what + "placeholder menus, got " + JSON.stringify(outs));
     check(outs[2].join() === "scOn 0", what + "scOn 0, got " + outs[2].join());
     type(0); type(1); channel(0); channel(1);

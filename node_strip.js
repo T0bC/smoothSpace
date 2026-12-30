@@ -1,5 +1,5 @@
 /*
- node_strip.js  --  smotheSpace v8ui entry file of the node strip: messages, state, clicks
+ node_strip.js  --  smoothSpace v8ui entry file of the node strip: messages, state, clicks
 
  WHAT   The bottom row of the six node cells (On square, node number) below the filter shape menus.
         Clicks send parameter set messages; the drawing and hit test are in js/view/strip_view.js.
@@ -25,7 +25,7 @@ mgraphics.init();
 mgraphics.relative_coords = 0;   // pixel coordinates, (0,0) top-left
 mgraphics.autofill = 0;
 
-var tag = "smotheSpace";         // prefix of every Console line
+var tag = "smoothSpace";         // prefix of every Console line
 var viewBox = (this && this.box) ? this.box : null;   // for the Info View text
 
 // loadModule(sub, name): require() from the subfolder sub, then the bare name; one Console line if both fail

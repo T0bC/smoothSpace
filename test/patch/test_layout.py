@@ -35,7 +35,7 @@ UNSHOWN = ["rangeLoHz", "rangeHiHz", "selNode"] + ["n%d%s" % (n, k) for n in ran
 
 def load():
     """The patcher of the packed device."""
-    return json.loads(read_amxd(ROOT / "smotheSpace.amxd")[2])["patcher"]
+    return json.loads(read_amxd(ROOT / "smoothSpace.amxd")[2])["patcher"]
 
 
 def boxes(p):
@@ -175,7 +175,7 @@ def curve_heights(path):
 
 def test_type_pictures_show_their_filter_shapes():
     """The three pictures the packed device names, in the enum order Low Shelf, Bell, High Shelf."""
-    patch = json.loads(read_amxd(ROOT / "smotheSpace.amxd")[2])["patcher"]
+    patch = json.loads(read_amxd(ROOT / "smoothSpace.amxd")[2])["patcher"]
     low, mid, high = [ROOT / name for name in by_var(patch)["n1Type"]["pictures"]]
     left, _, right = curve_heights(low)
     assert right - left > 4                  # starts high, ends low (SVG y grows downwards)
@@ -265,7 +265,7 @@ def test_nothing_refers_to_the_removed_analyzer_switch():
     files = [*ROOT.glob("*.js"), *ROOT.glob("js/**/*.js"), *ROOT.glob("src/**/*.json"), ROOT / "project.json"]
     hits = [str(f.relative_to(ROOT)) for f in files if pattern.search(f.read_text())]
     if pattern.search(json.dumps(load())):
-        hits.append("smotheSpace.amxd")
+        hits.append("smoothSpace.amxd")
     assert hits == []
     assert not (ROOT / "analyzer.svg").exists()
 

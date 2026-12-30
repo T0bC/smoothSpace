@@ -11,7 +11,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 from amxd import iter_boxes, read_amxd  # noqa: E402
 
-PATCH = json.loads(read_amxd(ROOT / "smotheSpace.amxd")[2])["patcher"]
+PATCH = json.loads(read_amxd(ROOT / "smoothSpace.amxd")[2])["patcher"]
 
 
 def toggles():

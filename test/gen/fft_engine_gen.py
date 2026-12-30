@@ -10,7 +10,7 @@ for _p in (ROOT / "tools", ROOT / "test" / "sim"):
     sys.path.insert(0, str(_p))
 
 from genexpr_run import GenProgram  # noqa: E402
-import smothe_bincurve as bc  # noqa: E402
+import smooth_bincurve as bc  # noqa: E402
 
 N, BINS = 2048, 1025
 

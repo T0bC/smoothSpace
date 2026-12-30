@@ -29,7 +29,7 @@ check(PFFT_N === 2048, "N = 2048, got " + PFFT_N);
 var latSection = JSON.parse(read(ROOT + "src/patch/sections/08_latency.json"));
 var pfftBoxes = latSection.boxes.filter(function (b) { return /^pfft~ /.test(b.box.text || ""); });
 check(pfftBoxes.length === 1, "one audio pfft~ box in the latency section");
-check(pfftBoxes[0].box.text === "pfft~ smothe_engine_fft~ " + PFFT_N + " 4 0 1", "pfft~ box N matches PFFT_N: " + pfftBoxes[0].box.text);
+check(pfftBoxes[0].box.text === "pfft~ smooth_engine_fft~ " + PFFT_N + " 4 0 1", "pfft~ box N matches PFFT_N: " + pfftBoxes[0].box.text);
 var patcherJson = JSON.parse(read(ROOT + "src/patch/patcher.json"));
 check(patcherJson.latency === 1984, "static patcher latency = 1984, got " + patcherJson.latency);
 

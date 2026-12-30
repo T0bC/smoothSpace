@@ -1,8 +1,8 @@
-"""Tests of the Space Focus explainer generator (smothe_space_focus): synthetic signals, expectations derived by hand."""
+"""Tests of the Space Focus explainer generator (smooth_space_focus): synthetic signals, expectations derived by hand."""
 import numpy as np
 
-import smothe_real as sr
-import smothe_space_focus as sf
+import smooth_real as sr
+import smooth_space_focus as sf
 
 FS = 48000
 DF = FS / 2048

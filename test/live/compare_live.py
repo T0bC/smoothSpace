@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-compare_live.py -- offline compare of a Live recording of the smotheSpace device with its predicted behaviour.
+compare_live.py -- offline compare of a Live recording of the smoothSpace device with its predicted behaviour.
 
 What: for a test WAV (resonance / tones, rendered by render_signals.py) played ONCE as a one-shot clip through the device
       and recorded from the master, it
-      1. predicts the output offline (smothe_predict.py: the real gen~ FFT engine on STFT frames, zero state, 1 s of
+      1. predicts the output offline (smooth_predict.py: the real gen~ FFT engine on STFT frames, zero state, 1 s of
          silence before and after the clip, latency compensated, cached in test/sim/out/live/),
       2. finds where the clip sits in each recording by cross-correlation with the predicted clip output (exact to 1 sample; reports
          the offset, the peak ratio = peak / largest value more than 10 ms away, and the polarity),
@@ -35,7 +35,7 @@ from scipy import signal as sps
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import smothe_predict as sp                                         # noqa: E402
+import smooth_predict as sp                                         # noqa: E402
 from render_signals import resonance_excess_db, tone_excess_db      # noqa: E402
 
 DEFAULT_DIR = sp.DEFAULT_CACHE
@@ -245,7 +245,7 @@ def plot(path, arrays, fs, freqs, stem):
 
 def main(argv=None):
     """CLI: prints the table, writes compare_<signal>.json (and a PNG with --plot). Always returns 0."""
-    ap = argparse.ArgumentParser(description="Compare a Live recording of smotheSpace with the offline prediction.")
+    ap = argparse.ArgumentParser(description="Compare a Live recording of smoothSpace with the offline prediction.")
     ap.add_argument("--signal", required=True)
     ap.add_argument("--wet", required=True)
     ap.add_argument("--delta")

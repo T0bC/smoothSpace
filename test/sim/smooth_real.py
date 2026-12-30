@@ -4,8 +4,8 @@ import wave
 import numpy as np
 from scipy.signal import lfilter
 
-import smothe_bincurve as bc
-import smothe_dsp as sd
+import smooth_bincurve as bc
+import smooth_dsp as sd
 
 FS = 48000.0
 

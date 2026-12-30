@@ -16,8 +16,8 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 from amxd import build_amxd, iter_boxes, read_amxd  # noqa: E402
 
-DEVICE = "smotheSpace.amxd"
-ENGINE = "smothe_engine_fft~.maxpat"
+DEVICE = "smoothSpace.amxd"
+ENGINE = "smooth_engine_fft~.maxpat"
 STATE = ".amxd_state.json"
 PARAMS = "src/patch/sections/09_params.json"
 FFT_GEN = "gen/fft_engine.genexpr"
@@ -307,7 +307,7 @@ def test_unpack_stores_gen_code_that_it_drops(proj):
 # ---------------------------------------------------------------- pack / lint checks
 def untouched(root):
     """Bytes of the device and of the generated patcher files."""
-    return {n: (root / n).read_bytes() for n in (DEVICE, ENGINE, "smothe_view_fft~.maxpat")}
+    return {n: (root / n).read_bytes() for n in (DEVICE, ENGINE, "smooth_view_fft~.maxpat")}
 
 
 def test_pack_runs_the_gen_check(proj):
@@ -320,8 +320,8 @@ def test_pack_runs_the_gen_check(proj):
     assert untouched(proj) == before and device(proj)["patcher"]
 
 
-@pytest.mark.parametrize("name", ["latency.js", "node_type_bell.svg", "main_view.js", "smothe_engine_fft~.maxpat",
-                                  "smothe_view_fft~.maxpat"])
+@pytest.mark.parametrize("name", ["latency.js", "node_type_bell.svg", "main_view.js", "smooth_engine_fft~.maxpat",
+                                  "smooth_view_fft~.maxpat"])
 def test_pack_and_lint_name_a_missing_file(proj, name):
     (proj / name).unlink()
     if name.endswith(".maxpat"):                          # it is also a genpatcher of project.json

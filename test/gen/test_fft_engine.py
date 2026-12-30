@@ -1,12 +1,12 @@
 """gen/fft_engine.genexpr (per-bin Smooth and Space inside pfft~) on real STFT frames.
-Expected values: the Python study model (smothe_bincurve, smothe_real.space_bins; one frame later, the engine applies
+Expected values: the Python study model (smooth_bincurve, smooth_real.space_bins; one frame later, the engine applies
 the previous frame's tables) and formulas derived by hand (time constants, node weights, limits)."""
 import numpy as np
 import pytest
 
 from fft_engine_gen import BINS, N, Engine, run, spectra, bc
-import smothe_dsp as sd
-import smothe_real as real
+import smooth_dsp as sd
+import smooth_real as real
 
 FS = 48000.0
 DF = FS / N

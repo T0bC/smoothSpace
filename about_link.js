@@ -12,8 +12,8 @@ autowatch = 0;
 inlets = 1;
 outlets = 2;
 
-var PAGE_URL = "https://t0bc.github.io/smotheSpace/";
-var RELEASES_URL = "https://github.com/T0bC/smotheSpace/releases";
+var PAGE_URL = "https://t0bc.github.io/smoothSpace/";
+var RELEASES_URL = "https://github.com/T0bC/smoothSpace/releases";
 
 var newer = 0;   // 1 while a newer release exists
 

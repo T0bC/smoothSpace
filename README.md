@@ -1,4 +1,4 @@
-# smotheSpace
+# smoothSpace
 
 A Max for Live audio effect for Ableton Live 12: a dynamic EQ that works on the spectrum in fine detail. It tames resonances and clears space for other sounds.
 
@@ -39,7 +39,7 @@ The device measures the spectrum with an FFT and turns each frequency up or down
 
 There is no release yet. When there is one:
 
-1. Download `smotheSpace.amxd` from the [latest release](https://github.com/T0bC/smotheSpace/releases).
+1. Download `smoothSpace.amxd` from the [latest release](https://github.com/T0bC/smoothSpace/releases).
 2. Drag it onto a track in Live (or keep it in your User Library).
 
 ## Controls
@@ -76,4 +76,4 @@ GPL-3.0, see `LICENSE`.
 
 ## Releases
 
-Versions are `YYYY.N`; see [Releases](https://github.com/T0bC/smotheSpace/releases) for notes. There is no release yet. The device checks once per Live session whether a newer release exists (plain request to the GitHub Releases API, nothing is sent about you).
+Versions are `YYYY.N`; see [Releases](https://github.com/T0bC/smoothSpace/releases) for notes. There is no release yet. The device checks once per Live session whether a newer release exists (plain request to the GitHub Releases API, nothing is sent about you).

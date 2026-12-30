@@ -1,7 +1,7 @@
 """Explainer page for the Space Focus control: two pictures and an A/B player, per sidechain (real bass, synthesised lead).
 
-Why: show a producer what Focus 100 % against 0 % ducks, using the same Python model as the studies (smothe_real).
-Run (from smotheSpace/): conda run -n m4l-dev python test/sim/smothe_space_focus.py
+Why: show a producer what Focus 100 % against 0 % ducks, using the same Python model as the studies (smooth_real).
+Run (from smoothSpace/): conda run -n m4l-dev python test/sim/smooth_space_focus.py
 Reads "smotheSpace_test Project/Samples/test_material/" (read only), writes test/sim/out/space_focus/
 (index.html, *.mp4 = AAC audio via afconvert, the source WAVs in wav/) and prints the numbers used on the page.
 """
@@ -12,8 +12,8 @@ import numpy as np
 from scipy.io import wavfile
 from scipy.signal import lfilter
 
-import smothe_bincurve as bc
-import smothe_real as sr
+import smooth_bincurve as bc
+import smooth_real as sr
 
 FS = 48000.0
 END = int(16 * FS)
@@ -277,7 +277,7 @@ def player(key, label):
 
 
 def build(pieces):
-    html = (Path(__file__).parent / 'smothe_space_focus.html').read_text()
+    html = (Path(__file__).parent / 'smooth_space_focus.html').read_text()
     for k, v in pieces.items():
         html = html.replace('{{%s}}' % k, v)
     (OUT / 'index.html').write_text(html)

@@ -1,5 +1,5 @@
-"""Wiring of the display-only spectrum FFT: the buffer ---viewfft, the pfft~ smothe_view_fft~ fed by the undelayed main and
-sidechain left and right, and smothe_view_fft~.maxpat itself (gen~ with gen/view_power.genexpr, main written to channel 1
+"""Wiring of the display-only spectrum FFT: the buffer ---viewfft, the pfft~ smooth_view_fft~ fed by the undelayed main and
+sidechain left and right, and smooth_view_fft~.maxpat itself (gen~ with gen/view_power.genexpr, main written to channel 1
 and sidechain to channel 2 at the bin index, no audio output). Read from the packed device and the pfft~ patch file."""
 import json
 import sys
@@ -10,8 +10,8 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 import amxd  # noqa: E402
 
-VIEW = "pfft~ smothe_view_fft~ 8192 4"
-NAME = "smothe_view_fft~.maxpat"
+VIEW = "pfft~ smooth_view_fft~ 8192 4"
+NAME = "smooth_view_fft~.maxpat"
 
 
 def sources(dst, inlet):
@@ -54,7 +54,7 @@ def test_view_pfft_has_no_outputs_and_audio_path_is_unchanged():
     load()
     view = box(VIEW)
     assert not [1 for s, _ in LINES if s[0] == view]
-    audio, gen, plugin = box("pfft~ smothe_engine_fft~ 2048 4 0 1"), box("gen~"), box("plugin~ 1 2 3 4")
+    audio, gen, plugin = box("pfft~ smooth_engine_fft~ 2048 4 0 1"), box("gen~"), box("plugin~ 1 2 3 4")
     assert sources(audio, 0) == [(plugin, 0)] and sources(audio, 1) == [(plugin, 1)]
     assert sources(gen, 4) == [(audio, 0)] and sources(gen, 5) == [(audio, 1)]
     assert [d for d, _ in dests(gen, 0)] == [box("plugout~")]

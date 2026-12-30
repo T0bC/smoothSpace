@@ -23,7 +23,7 @@
 //       notifications are collected into one refresh. Observers are detached before they are dropped.
 // Setting a dict property: the exact LiveAPI set syntax for dict values is not in the local docs,
 //       so setRouting() tries three forms and reads the value back; the first that works is kept
-//       and reported once in the Max Console ("smotheSpace: routing set via ...").
+//       and reported once in the Max Console ("smoothSpace: routing set via ...").
 
 "use strict";
 
@@ -57,7 +57,7 @@ var workingSetForm = -1;         // index into SET_FORMS that worked, -1 = unkno
 
 // log(text): one Max Console line, only for problems and the one-time set-form note.
 function log(text) {
-    post("smotheSpace: " + text + "\n");
+    post("smoothSpace: " + text + "\n");
 }
 
 // idsOf(value): object ids from a LiveAPI list value like ["id", 28, "id", 29].

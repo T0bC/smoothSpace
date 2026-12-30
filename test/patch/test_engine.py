@@ -1,4 +1,4 @@
-"""Wiring of the FFT engine: the packed device, smothe_engine_fft~.maxpat (gen~ inside pfft~), its generated gen~ code,
+"""Wiring of the FFT engine: the packed device, smooth_engine_fft~.maxpat (gen~ inside pfft~), its generated gen~ code,
 the buffers, the init order and the Space Focus / Space Width mappings."""
 import json
 import re
@@ -12,8 +12,8 @@ sys.path.insert(0, str(ROOT / "tools"))
 
 import amxd  # noqa: E402
 
-NAME = "smothe_engine_fft~.maxpat"
-ENGINE = "pfft~ smothe_engine_fft~ 2048 4 0 1"
+NAME = "smooth_engine_fft~.maxpat"
+ENGINE = "pfft~ smooth_engine_fft~ 2048 4 0 1"
 
 
 def sources(dst, inlet):
@@ -52,7 +52,7 @@ def test_engine_pfft_takes_main_and_sidechain_left_and_right_undelayed():
 def test_old_engine_boxes_and_buffers_are_gone():
     load()
     all_text = [b.get("text", "") for b in BOXES.values() if b.get("maxclass") != "comment"]
-    for gone in ("smothe_fft~", "---spec", "---gains", "---binmap", "---notchdb", "specBuf", "gainsBuf", "binmapBuf", "notchBuf"):
+    for gone in ("smooth_fft~", "---spec", "---gains", "---binmap", "---notchdb", "specBuf", "gainsBuf", "binmapBuf", "notchBuf"):
         assert not [t for t in all_text if gone in t], gone
     assert box("buffer~ ---fftdisp @samps 1025 @chans 4")
 

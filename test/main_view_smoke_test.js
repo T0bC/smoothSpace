@@ -48,7 +48,7 @@ var lx = function (f) { return 8 + Math.log(f / 20) / Math.log(1000) * 344; };  
     fresh(mode);
     check(modulesOk === true, mode + ": modulesOk");
     check(TEST.reqLog.length === NMOD, mode + ": " + NMOD + " modules loaded, got " + TEST.reqLog.length);
-    check(TEST.posts.length === 1 && TEST.posts[0] === "smotheSpace: modules loaded via " + (mode === "dot" ? "./sub/name" : "bare name"), mode + ": loader line: " + TEST.posts.join("|"));
+    check(TEST.posts.length === 1 && TEST.posts[0] === "smoothSpace: modules loaded via " + (mode === "dot" ? "./sub/name" : "bare name"), mode + ": loader line: " + TEST.posts.join("|"));
 });
 
 fresh("dot");
@@ -148,7 +148,7 @@ check(!cmds("set_source_rgba 0.05 0.05 0.05").length, "a light-theme dark foregr
 // unknown buffer
 TEST.posts = [];
 buffers("nope", "d", "v");
-check(TEST.posts.length === 1 && TEST.posts[0].indexOf("smotheSpace: buffers() failed") === 0, "unknown buffer: one error line");
+check(TEST.posts.length === 1 && TEST.posts[0].indexOf("smoothSpace: buffers() failed") === 0, "unknown buffer: one error line");
 frame();
 
 // ---------------- editing through the entry file
@@ -225,7 +225,7 @@ check(cmds("set_source ").length === 2, "cut layer: " + cmds("set_source ").leng
 frame(); var rn = TEST.nRedraw; bang(); check(TEST.nRedraw === rn, "unchanged data: no repaint");
 // no view buffer: grid and curve still paint, no spectrum
 fresh("dot"); TEST.posts = []; buffers("m", "d", "nope"); FX.setMeta({ mainL: -30 }); FX.setSpec({}); frame();
-check(TEST.posts.filter(function (x) { return x.indexOf("smotheSpace: buffers() failed") === 0; }).length === 1, "unknown view buffer: one error line");
+check(TEST.posts.filter(function (x) { return x.indexOf("smoothSpace: buffers() failed") === 0; }).length === 1, "unknown view buffer: one error line");
 check(hueLine().length === 0 && texts().indexOf("1k") >= 0, "without the view buffer no spectrum, grid stays");
 // silence: no white line
 fresh("dot"); bind(); FX.setMeta({}); FX.setSpec({ silence: true }); frame();
@@ -465,7 +465,7 @@ check(!cmds("set_source_rgba 0.05 0.05 0.05").length && cmds("set_source_rgba 0.
 // loader failure
 fresh("none");
 check(modulesOk === false, "none: modulesOk false");
-var errs = TEST.posts.filter(function (p) { return p.indexOf("smotheSpace: could not load module") === 0; });
+var errs = TEST.posts.filter(function (p) { return p.indexOf("smoothSpace: could not load module") === 0; });
 check(errs.length === NMOD && !TEST.posts.some(function (p) { return p.indexOf("modules loaded via") >= 0; }), "none: error lines " + errs.length);
 frame();
 check(texts().some(function (s) { return s.indexOf("module load failed") >= 0; }), "red hint painted");

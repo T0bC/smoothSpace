@@ -15,7 +15,7 @@ ASSIGNMENT = re.compile(r"^[ \t]*autowatch[ \t]*=[ \t]*([^;]*);", re.M)
 
 def patch():
     """Patch dict of the packed device."""
-    return json.loads(read_amxd(ROOT / "smotheSpace.amxd")[2])
+    return json.loads(read_amxd(ROOT / "smoothSpace.amxd")[2])
 
 
 def autowatch_keys(value):
