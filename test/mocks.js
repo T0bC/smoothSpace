@@ -18,6 +18,7 @@
 // resolves names (see require below), failMG = make `new MGraphics` throw (tests the
 // "incremental drawing unavailable" fallback), posts = Console lines, store = fake buffers.
 var TEST = {
+    nPeek: 0,               // number of Buffer.peek calls
     root: (typeof arguments !== "undefined" && arguments[0]) ? String(arguments[0]).replace(/\/?$/, "/") : "./",
     reqMode: (typeof arguments !== "undefined" && arguments[1]) ? String(arguments[1]) : "dot",
     failMG: false,
@@ -123,7 +124,7 @@ function Buffer(name) {
     this.name = name;
     this.framecount = function () { return TEST.store[name].frames; };
     this.channelcount = function () { return TEST.store[name].chans; };
-    this.peek = function (ch, start, n) { return Array.prototype.slice.call(TEST.store[name].d[ch - 1], start, start + n); };
+    this.peek = function (ch, start, n) { TEST.nPeek++; return Array.prototype.slice.call(TEST.store[name].d[ch - 1], start, start + n); };
     this.poke = function (ch, f, v) { TEST.store[name].d[ch - 1][f] = v; };
 }
 
