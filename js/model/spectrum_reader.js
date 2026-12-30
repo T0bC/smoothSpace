@@ -17,6 +17,7 @@
 "use strict";
 
 var BINS = 1025;            // bins 0..1024 of the engine's 2048-point FFT
+var META_MAIN_L = 0, META_MAIN_R = 1, META_SC_L = 2, META_SC_R = 3;   // meta buffer frames of the peaks
 var EPS_DB = 0.05;          // smaller changes are not visible (below 0.1 px)
 var GATE_DB = -90;          // input peak below this = silence, the display gain holds
 var SC_SIGNAL_MIN_LIN = 1e-4;   // sidechain peak above this (-80 dB) = signal present
@@ -59,9 +60,9 @@ function create() {
         if (!disp || disp.length < stored.length) return false;
         for (var i = 0; i < stored.length; i++) if (disp[i].length < BINS) return false;
         var changed = !r.valid || differs(disp);
-        if (meta && meta.length >= 4) {
-            updateGain(Math.max(meta[0], meta[1]), dt);
-            var sc = Math.max(meta[2], meta[3]) > SC_SIGNAL_MIN_LIN;
+        if (meta && meta.length > META_SC_R) {
+            updateGain(Math.max(meta[META_MAIN_L], meta[META_MAIN_R]), dt);
+            var sc = Math.max(meta[META_SC_L], meta[META_SC_R]) > SC_SIGNAL_MIN_LIN;
             if (sc !== r.hasSidechain) { r.hasSidechain = sc; changed = true; }
         }
         if (drawnOff === null || Math.abs(r.displayGainDb - drawnOff) > EPS_DB) changed = true;
