@@ -4,7 +4,8 @@ smooth_predict.py -- offline prediction of what the smoothSpace device does to a
 What: runs the REAL gen~ engine (gen/fft_engine.genexpr via tools/genexpr_run.py, Params at their gen~ defaults, which is
       what the device has in Live) over the STFT frames of a signal (mono; the device sees L == R; N 2048, hop 512, Hann,
       silent sidechain) and overlap-adds its output spectra like pfft~ (Hann synthesis, divide by 1.5). Delta = input
-      minus output per bin. The returned wet / delta are latency compensated: aligned with the dry input (Live compensates
+      minus output per bin (0 at the Nyquist bin,
+      which the engine never outputs). The returned wet / delta are latency compensated: aligned with the dry input (Live compensates
       the 1984 samples). Results are cached on disk, keyed by sha256 of (signal, lead, tail, sample rate, gen source
       with its includes, the Python files used).
 Why:  the Live test records the device on a test WAV; compare_live.py compares that recording with this prediction.
@@ -58,7 +59,9 @@ def synthesise(spec, n):
 def process(x, fs, **params):
     """Run the engine over mono x (into both channels) -> (wet, delta), each as long as x and latency compensated."""
     r = run(np.stack([x, x], 1), sr=fs, **params)
-    return synthesise(r["outL"], len(x)), synthesise(r["inL"] - r["outL"], len(x))
+    cut = r["inL"] - r["outL"]
+    cut[:, N // 2] = 0                               # the engine outputs the Nyquist bin as zero, with Delta too
+    return synthesise(r["outL"], len(x)), synthesise(cut, len(x))
 
 
 def predict(clip, fs, lead_s=1.0, tail_s=1.0, cache_dir=DEFAULT_CACHE):
