@@ -11,6 +11,8 @@
 
 "use strict";
 
+var NODE_COUNT = 6;      // EQ nodes, numbered from 1
+
 // shape(type, hz, nodeHz, width): contribution shape of one node at frequency hz
 function shape(type, hz, nodeHz, width) {
     var d = Math.log(hz / nodeHz) / Math.LN2;
@@ -33,7 +35,7 @@ function weight(nodes, hz) {
 // nodesFrom(p): the six node records from the parameter values
 function nodesFrom(p) {
     var out = [];
-    for (var k = 1; k <= 6; k++) {
+    for (var k = 1; k <= NODE_COUNT; k++) {
         out.push({ on: p["n" + k + "On"], type: p["n" + k + "Type"], freq: p["n" + k + "Freq"], amt: p["n" + k + "Amt"], width: p["n" + k + "Width"] });
     }
     return out;
