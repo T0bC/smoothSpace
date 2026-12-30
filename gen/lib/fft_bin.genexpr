@@ -18,19 +18,20 @@
 // HOW IT IS USED  included by gen/fft_engine.genexpr after its frame-start block.
 //        Needs in the including file: the cleaned inputs lRe, lIm, rRe, rIm, scLRe, scLIm, scRRe, scRIm.
 
-fullScale = 163840;        // 0.625 (2048 / 4)^2: detail power of a full-scale sine at its peak bin
-if (bin <= 1025) {
+fullScale = 163840;        // 0.625 (frameSize / 4)^2: detail power of a full-scale sine at its peak bin
+// step 1: detail level. Runs one bin past Nyquist (bin = nBins), which completes the level of the Nyquist bin
+if (bin <= nBins) {
     // mean of left and right power: no phase relation between the sides cancels anything
     mainPow0 = 0.5 * (lRe * lRe + lIm * lIm + rRe * rRe + rIm * rIm);
     scPow0 = 0.5 * (scLRe * scLRe + scLIm * scLIm + scRRe * scRRe + scRIm * scRIm);
     if (bin >= 1) {
         // bin 0 mirrors bin 1 on its left
         mainPowLeft = (bin == 1) ? mainPow0 : mainPow2;
-        mainLevelDb = 10 * log10(max((0.25 * mainPowLeft + 0.5 * mainPow1 + 0.25 * mainPow0) / fullScale, 0.000000000001));
+        mainLevelDb = detailDb(mainPowLeft, mainPow1, mainPow0, fullScale);
         poke(mainLevelDbTab, mainLevelDb, bin - 1);
         if (scOn) {
             scPowLeft = (bin == 1) ? scPow0 : scPow2;
-            scLevelDb = 10 * log10(max((0.25 * scPowLeft + 0.5 * scPow1 + 0.25 * scPow0) / fullScale, 0.000000000001));
+            scLevelDb = detailDb(scPowLeft, scPow1, scPow0, fullScale);
             wlv = scLevelDb + peek(scTilt, bin - 1);
             poke(scWeightedDbTab, wlv, bin - 1);
             // the two maxima: bins inside the range lines only
@@ -51,24 +52,25 @@ if (bin < nBins) {
         targetAbsHere = 0;
         targetAbsNext = 0;
     }
+    // step 2: targets of bin j = bin + 1 (at bin 0 also of bin 0)
     jFrom = (bin == 0) ? 0 : bin + 1;
     for (j = jFrom; j <= bin + 1; j += 1) {
         smoothTargetDb = 0;
         spaceTargetDb = 0;
         sRef = 0;
         if (j < nBins) {
-            hz = j * fsHz / 2048;
+            hz = j * fsHz / frameSize;
             if (rebuildTables) {
                 poke(gridPos, clamp(log2(max(hz, 0.001) / 20) * 12, 0, nG - 1), j);
                 poke(scTilt, TILT_DB * log2(max(hz, 40) / 1000), j);
                 wAcc = 0;
-                for (nn = 0; nn < 6; nn += 1) {
-                    ndOn = peek(ndLast, nn * 5);
+                for (nn = 0; nn < nNodes; nn += 1) {
+                    ndOn = peek(ndLast, nn * nodeVals);
                     if (ndOn > 0.5) {
-                        ndK = peek(ndLast, nn * 5 + 1);
-                        ndF = peek(ndLast, nn * 5 + 2);
-                        ndA = peek(ndLast, nn * 5 + 3);
-                        ndW = peek(ndLast, nn * 5 + 4);
+                        ndK = peek(ndLast, nn * nodeVals + 1);
+                        ndF = peek(ndLast, nn * nodeVals + 2);
+                        ndA = peek(ndLast, nn * nodeVals + 3);
+                        ndW = peek(ndLast, nn * nodeVals + 4);
                         hzF = max(hz, 0.001);
                         ndS = nodeShape(ndK, hzF, ndF, ndW);
                         wAcc += ndA * ndS;
@@ -82,7 +84,7 @@ if (bin < nBins) {
             sRef = peek(refGrid, gLo) * (1 - fr) + peek(refGrid, gLo + 1) * fr;
             binLevelDb = peek(mainLevelDbTab, j);
             // digital silence gives no cut
-            if (ready && binLevelDb > -110) {
+            if (ready && binLevelDb > silentDb) {
                 over = binLevelDb - sRef;
                 kn = kneeDb(over, thrDb);
                 wj = peek(wnode, j);
@@ -94,8 +96,8 @@ if (bin < nBins) {
                     scCompareDb = max(scCompareDb, peek(envSc, gLo) * (1 - fr) + peek(envSc, gLo + 1) * fr);
                 }
                 fullAtDb = min(spaceFullAtDb, spaceNoneAtDb - 0.1);
-                activity = smooth01((spaceNoneAtDb - (scMaxPrev - scCompareDb)) / (spaceNoneAtDb - fullAtDb)) * smooth01((rawMaxPrev + 70) / 30);
-                spaceTargetDb = spaceAmt * maxCutDb * activity * smooth01((binLevelDb + 85) / 15);
+                activity = smooth01((spaceNoneAtDb - (scMaxPrev - scCompareDb)) / (spaceNoneAtDb - fullAtDb)) * smooth01((rawMaxPrev - gateOffDb) / gateSpanDb);
+                spaceTargetDb = spaceAmt * maxCutDb * activity * smooth01((binLevelDb - presenceOffDb) / presenceSpanDb);
             }
         }
         targetAbsPrev = targetAbsHere;
@@ -107,29 +109,30 @@ if (bin < nBins) {
         refNext = sRef;
     }
 
+    // step 3: cut of this bin. Smooth target = the largest of bins bin-1 .. bin+1
     wide = max(targetAbsPrev, max(targetAbsHere, targetAbsNext)) * sign(smoothAmt);
     smoothCutDb = 0;
     spaceCutDb = 0;
     appliedCutDb = 0;
     shownSmoothDb = 0;
     shownDuckDb = 0;
-    hzK = bin * fsHz / 2048;
+    hzK = bin * fsHz / frameSize;
     if (hzK >= min(rangeLoHz, rangeHiHz) && hzK <= max(rangeLoHz, rangeHiHz)) {
         smoothCutDb = fixnan(peek(smoothCutState, bin)); // a NaN in the state is dropped, not kept for ever
-        smoothCutDb += ((abs(wide) > abs(smoothCutDb)) ? smoothAttackCoef : smoothReleaseCoef) * (wide - smoothCutDb);
-        if (abs(wide - smoothCutDb) < 0.0001) {
-            smoothCutDb = wide;
-        }
+        // Smooth attacks when the cut or boost gets stronger (magnitudes compared)
+        smoothRising = abs(wide) > abs(smoothCutDb);
+        smoothCutDb = followStep(smoothCutDb, wide, smoothRising, smoothAttackCoef, smoothReleaseCoef);
         spaceCutDb = fixnan(peek(spaceCutState, bin));
-        spaceCutDb += ((spaceTargetHere > spaceCutDb) ? spaceAttackCoef : spaceReleaseCoef) * (spaceTargetHere - spaceCutDb);
-        if (abs(spaceTargetHere - spaceCutDb) < 0.0001) {
-            spaceCutDb = spaceTargetHere;
-        }
+        // Space only cuts: it attacks when the cut gets larger
+        spaceRising = spaceTargetHere > spaceCutDb;
+        spaceCutDb = followStep(spaceCutDb, spaceTargetHere, spaceRising, spaceAttackCoef, spaceReleaseCoef);
+        // limit the sum, apply Mix, split it into the parts the display shows
         limitedCutDb = clamp(smoothCutDb + spaceCutDb, -maxBoostDb, maxCutDb);
         appliedCutDb = limitedCutDb * mixAmt;
         shownDuckDb = max(0, min(spaceCutDb, limitedCutDb)) * mixAmt;
         shownSmoothDb = clamp(smoothCutDb, -maxBoostDb, maxCutDb) * mixAmt;
     }
+    // keep the states, publish gain and display values
     poke(smoothCutState, smoothCutDb, bin);
     poke(spaceCutState, spaceCutDb, bin);
     gNew = 1;
