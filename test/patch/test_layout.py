@@ -19,17 +19,17 @@ KNOBS = ["Freq", "Amt", "Q"]
 COLS = [424, 469, 514]          # three columns 45 px apart: numboxes 45 px wide, texts and lines 42 px
 COLUMN = {
     "Smooth": ["smoothAmt", "spreadOct", "focusAmt", "attackMs", "releaseMs"],
-    "Space": ["spaceAmt", "spaceAttackMs", "spaceReleaseMs", "spaceFocusAmt", "spaceWidthAmt"],
+    "Space": ["spaceAmt", "spaceWidthAmt", "spaceFocusAmt", "spaceAttackMs", "spaceReleaseMs"],
     "Output": ["maxCutDb", "maxBoostDb", "mixAmt", "outGainDb"],
 }
 LABELS = {
     "Smooth": ["Smooth", "Spread", "Focus", "Attack", "Release"],
-    "Space": ["Space", "Attack", "Release", "Focus", "Width"],
+    "Space": ["Space", "Width", "Focus", "Attack", "Release"],
     "Output": ["Max Cut", "Boost", "Mix", "Output"],
 }
 FIXED = {"mainView": [58, 4, 360, 133], "nodeStrip": [58, 154, 360, 11], "deltaOn": [424, 4, 44, 16],
          "viewOut": [424, 23, 44, 14], "scType": [471, 4, 85, 15], "scChannel": [471, 23, 85, 14]}
-SPACE_LABELS = ["lblSpace", "lblSpAtk", "lblSpRel", "lblSpFocus", "lblSpWidth"]     # "Focus" / "Attack" / "Release" also label Smooth boxes
+SPACE_LABELS = ["lblSpace", "lblSpWidth", "lblSpFocus", "lblSpAtk", "lblSpRel"]     # "Focus" / "Attack" / "Release" also label Smooth boxes
 UNSHOWN = ["rangeLoHz", "rangeHiHz", "selNode"] + ["n%d%s" % (n, k) for n in range(1, 7) for k in ("On",)]
 
 
@@ -67,11 +67,70 @@ def test_rects_are_whole_pixels_inside_the_device():
         assert x >= 0 and y >= 0 and w > 0 and h > 0 and x + w <= W and y + h <= H, (b["id"], b["presentation_rect"])
 
 
-def test_no_shown_boxes_overlap():
-    s = shown(load())
-    hits = [(a.get("varname", a["id"]), b.get("varname", b["id"])) for i, a in enumerate(s) for b in s[i + 1:]
-            if overlap(a["presentation_rect"], b["presentation_rect"])]
-    assert hits == []
+def drawn_rect(b):
+    """The rect Max really draws: a numbox is 14 high and a dial 37 whatever is saved, a comment as high as one line
+    of its font needs (15 px at 7 / 7.5 pt, 17 px at 9 pt). Other objects keep the saved height."""
+    x, y, w, h = b["presentation_rect"]
+    if b["maxclass"] == "comment":
+        h = {7.0: 15, 7.5: 15, 9.0: 17}[b["fontsize"]]
+    else:
+        h = {"live.numbox": 14, "live.dial": 37}.get(b["maxclass"], h)
+    return [x, y, w, h]
+
+
+# A comment box draws its text a few px below its top (baseline 8.5 px down at 7 pt), so its first row is empty: a
+# numbox drawn 14 high may end on that row.
+TEXT_TOP = 1
+
+
+def text_rect(b):
+    """The saved rect of a label without its empty top row."""
+    x, y, w, h = b["presentation_rect"]
+    return [x, y + TEXT_TOP, w, h - TEXT_TOP]
+
+
+def layout_faults(s):
+    """Faults of the shown boxes `s`, given front to back (the first box of a patcher is the front one). Controls never
+    overlap and end inside the device. A label may reach over a control with its empty lower part only: it has to lie
+    behind the control, and its text line (text_rect) stays clear of it. Labels keep their text lines apart."""
+    name = lambda b: b.get("varname") or b.get("text") or b["id"]
+    faults = []
+    for i, a in enumerate(s):
+        x, y, w, h = drawn_rect(a)
+        if a["maxclass"] != "comment" and (x + w > W or y + h > H):
+            faults.append(("outside", name(a)))
+        for j in range(i + 1, len(s)):
+            b = s[j]
+            labels = [a["maxclass"] == "comment", b["maxclass"] == "comment"]
+            if all(labels):
+                if overlap(a["presentation_rect"], b["presentation_rect"]):
+                    faults.append(("texts", name(a), name(b)))
+            elif overlap(drawn_rect(a), drawn_rect(b)):
+                if not any(labels):
+                    faults.append(("controls", name(a), name(b)))
+                    continue
+                label, control, behind = (a, b, i > j) if labels[0] else (b, a, j > i)
+                if not behind:
+                    faults.append(("label in front", name(label), name(control)))
+                if overlap(text_rect(label), drawn_rect(control)):
+                    faults.append(("text under control", name(label), name(control)))
+    return faults
+
+
+def test_no_shown_boxes_cover_each_other():
+    assert layout_faults(shown(load())) == []
+
+
+def test_same_named_labels_share_a_row():
+    """"Attack", "Release" and "Focus" exist for Smooth and for Space: the same name sits at the same height."""
+    rows = {}
+    for b in shown(load()):
+        if b["maxclass"] == "comment" and b["presentation_rect"][0] >= COLS[0]:
+            rows.setdefault(b["text"], []).append(tuple(b["presentation_rect"][:2]))
+    twice = {text: at for text, at in rows.items() if len(at) > 1}
+    assert sorted(twice) == ["Attack", "Focus", "Release"]
+    for text, at in twice.items():
+        assert len({x for x, _ in at}) == 2 and len({y for _, y in at}) == 1, (text, at)
 
 
 def test_fixed_rects():
@@ -175,9 +234,9 @@ def test_percent_boxes_show_a_fill_bar():
     assert [v[n]["appearance"] for n in ("focusAmt", "spaceAmt", "spaceFocusAmt", "spaceWidthAmt", "mixAmt")] == [2, 2, 2, 2, 2]
 
 
-def test_delta_glyph():
+def test_delta_button_says_delta():
     v = by_var(load())
-    assert [v["deltaOn"]["text"], v["deltaOn"]["texton"]] == ["Δ", "Δ"]
+    assert [v["deltaOn"]["text"], v["deltaOn"]["texton"]] == ["Delta", "Delta"]
 
 
 def test_delta_button_is_as_wide_as_the_out_button_below_it():

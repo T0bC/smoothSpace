@@ -80,7 +80,7 @@ def resonance_on_noise(n):
 
 
 def test_with_smooth_zero_the_prediction_is_the_input_latency_compensated():
-    """Nothing is cut (Space is 0 by default), so wet is the input sample for sample with no shift and delta is silent."""
+    """Nothing is cut (the sidechain is silent), so wet is the input sample for sample with no shift and delta is silent."""
     x = resonance_on_noise(6000)
     wet, delta = sp.process(x, FS, smoothAmt=0)
     assert wet.shape == delta.shape == x.shape

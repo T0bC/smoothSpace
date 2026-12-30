@@ -34,10 +34,9 @@ def test_toggle_value_names_are_off_on():
 
 
 def test_toggle_button_text_is_its_name():
-    """The face is the same in both states: the parameter_shortname, or the glyph of the Delta button."""
-    glyphs = {"deltaOn": "Δ"}
+    """The face is the same in both states: the parameter_shortname."""
     for name, b in toggles().items():
-        short = glyphs.get(name, b["saved_attribute_attributes"]["valueof"]["parameter_shortname"])
+        short = b["saved_attribute_attributes"]["valueof"]["parameter_shortname"]
         assert b["text"] == b["texton"] == short, name
 
 

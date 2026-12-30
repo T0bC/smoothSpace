@@ -59,7 +59,7 @@ TABLE = [
     num("Focus", NB, "focusAmt", 0, 100, 50, PERCENT, 0.01),
     num("Attack", NB, "attackMs", 0.5, 500, 5, TIME),
     num("Release", NB, "releaseMs", 10, 5000, 120, TIME),
-    num("Space", NB, "spaceAmt", 0, 100, 0, PERCENT, 0.01),
+    num("Space", NB, "spaceAmt", 0, 100, 50, PERCENT, 0.01),
     num("Space Attack", NB, "spaceAttackMs", 0.5, 500, 10, TIME),
     num("Space Release", NB, "spaceReleaseMs", 10, 5000, 100, TIME),
     num("Max Cut", NB, "maxCutDb", 1, 24, 12, DB),
@@ -72,7 +72,7 @@ TABLE = [
     num("Space Width", NB, "spaceWidthAmt", 0, 100, 0, PERCENT, 0.0025),   # 100 % = 0.25 oct per side
 ]
 NODE_FREQ = [60, 200, 800, 3000, 8000, 16000]
-NODE_AMT = [-100, 0, 0, 0, 0, -100]
+NODE_AMT = [0, 0, 0, 0, 0, 0]
 NODE_TYPE = [0, 1, 1, 1, 1, 2]
 NODE_ON = [1, 0, 0, 0, 0, 1]
 for n in range(1, 7):
@@ -83,7 +83,7 @@ for n in range(1, 7):
         num("%d Amount" % n, DIAL, "n%dAmt" % n, -100, 100, NODE_AMT[n - 1], PERCENT, 0.01),
         num("%d Q" % n, DIAL, "n%dQ" % n, Q_LO, Q_HI, Q_DEFAULT, FLOAT_UNIT),
     ]
-# view state: stored with the set, not automatable
+# view state: stored with the set, not automatable, no undo step
 VIEW = [
     dict(longname="Selected Node", obj=NB, var="selNode", kind=INT, lo=1, hi=6, default=1, unit=UNIT_INT),
     dict(longname="Output View", obj=TEXT, var="viewOut", kind=ENUM, items=OFF_ON, default=0),
@@ -224,12 +224,14 @@ def test_parameter_types_ranges_defaults():
             assert v["parameter_units"].endswith(" oct"), name
 
 
-def test_view_state_is_stored_only_and_deferred():
-    """Selected Node and Output View: stored with the set, not automatable, deferred; every DSP parameter is automatable."""
+def test_view_state_is_visible_only_without_undo_and_deferred():
+    """Selected Node and Output View: visibility 3 (stored with the set, not automatable), no undo step, deferred;
+    every DSP parameter is automatable."""
     boxes = param_boxes()
     for p in VIEW:
         v = valueof(boxes[p["longname"]])
-        assert (v.get("parameter_invisible"), v.get("parameter_defer")) == (1, 1), p["longname"]
+        got = (v.get("parameter_invisible"), v.get("parameter_visible_undoable"), v.get("parameter_defer"))
+        assert got == (3, 0, 1), p["longname"]
     for p in TABLE:
         assert valueof(boxes[p["longname"]]).get("parameter_invisible", 0) == 0, p["longname"]
 
@@ -422,14 +424,14 @@ def banks(patcher):
 
 
 def automatable(boxes):
-    """{longname: box} of the parameters Live can automate (neither stored only nor hidden)."""
+    """{longname: box} of the parameters Live can automate (visibility 0, "Automated")."""
     return {name: b for name, b in boxes.items() if valueof(b).get("parameter_invisible", 0) == 0}
 
 
 def test_banks_names_and_contents():
     """Push banks: the specified pages, names and order of the eight encoders."""
     want = [
-        ("Main", ["Smooth", "Spread", "Focus", "Space", "Space Focus", "Space Width", "Mix", "Output"]),
+        ("Main", ["Smooth", "Spread", "Focus", "Space", "Space Width", "Space Focus", "Mix", "Output"]),
         ("Times + Limits", ["Attack", "Release", "Space Attack", "Space Release", "Max Cut", "Max Boost", "Range Low", "Range High"]),
     ]
     for a, b in ((1, 2), (3, 4), (5, 6)):
@@ -439,7 +441,7 @@ def test_banks_names_and_contents():
 
 
 def test_banks_hold_every_automatable_parameter_once():
-    """Each automatable parameter is on exactly one page, at most 8 per page; stored-only and hidden ones are on none."""
+    """Each automatable parameter is on exactly one page, at most 8 per page; view state and hidden ones are on none."""
     banked = [p for _i, _name, params in banks(patch()) for p in params]
     assert sorted(banked) == sorted(automatable(param_boxes()))
     assert max(len(params) for _i, _name, params in banks(patch())) <= 8
