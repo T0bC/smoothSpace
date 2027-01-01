@@ -7,59 +7,81 @@
 [![Platform: macOS tested](https://img.shields.io/badge/platform-macOS%20tested-lightgrey)](#requirements)
 [![Demo](https://img.shields.io/badge/demo-in%20your%20browser-c76a00)](https://t0bc.github.io/smoothSpace/)
 
-A Max for Live audio effect for Ableton Live 12: make room for a lead or a bass in a pad **without turning the whole pad down**. smoothSpace is a dynamic EQ. **Smooth** turns down frequencies that stick out. **Space** turns down frequencies where another track, the sidechain, is strong.
+A Max for Live audio effect for Ableton Live 12: an FFT-based **dynamic EQ** with a **resonance suppressor** (**Smooth**) and a **sidechain spectral ducker** (**Space**), usable together or alone.
 
 <p align="center">
-  <a href="https://t0bc.github.io/smoothSpace/"><img src="site/media/smoothspace-hero.gif" width="562" alt="The device on a pad and a lead: turning up Smooth cuts the resonances that stick out, then turning up Space ducks the pad where the lead sounds"></a>
+  <a href="https://t0bc.github.io/smoothSpace/"><img src="site/media/smoothspace-tour.gif" width="562" alt="smoothSpace on a pad and a lead: Smooth cuts resonances, a node changes how much Smooth acts around it, Space ducks the pad where the lead sounds, a range line limits the processed band, and Delta plays only what is removed"></a>
 </p>
 
 **[Try the demo in your browser](https://t0bc.github.io/smoothSpace/)**: the device's real drawing and engine code on synthesised signals, no Live needed, no sound. **[Download the latest release](https://github.com/T0bC/smoothSpace/releases/latest)**.
 
-## What it does
+## Background
 
-The device measures the spectrum with an FFT and turns each frequency up or down on its own, not in bands. Because of the FFT it has a fixed latency (see below).
+The idea comes from two established plugins. I wanted what they do in one Max for Live device, and did not find one that does both at the same time:
+- **Resonance suppression:** [soothe2](https://oeksound.com/plugins/soothe2/) (oeksound).
+- **Spectral sidechain ducking:** [Trackspacer](https://www.wavesfactory.com/audio-plugins/trackspacer/) (Wavesfactory).
 
-<p align="center">
-  <img src="site/media/smoothspace-tour.gif" width="562" alt="Tour of the device: Smooth cuts what sticks out, a node lowers and raises Smooth around it, Space ducks where the sidechain is strong, a range line limits the processed band, and Delta shows only what is removed">
-</p>
+smoothSpace basically tries to bring both ideas into one device:
+- **One engine:** both work on the same FFT, with one shared cut limit, mix and display.
+- **Free and open source** (GPL-3.0).
 
-### Smooth
+It is its own implementation and not a clone of either plugin.
 
-- **Resonance taming:** cuts what stands out above the smoothed spectrum.
-    + Only the overshoot is cut. The rest of the spectrum stays as it is.
-    + Turned negative, it boosts what stands out instead.
+Other Max for Live devices in this area (I have not tried them):
+- **Resonance suppression:** [Boba](https://maxforlive.com/library/device/9429/boba), [Tamer](https://itsjashin6.gumroad.com/l/Tamer) (itsjashin6).
+- **Spectral sidechain:** [Anthesis Spectral Sidechain](https://anthesis.gumroad.com/l/spectral-sidechain).
+
+How smoothSpace differs from Tamer, going by its product page (January 2027):
+- **Both at once:** Tamer has internal *or* sidechain detection. smoothSpace runs Smooth (own signal) and Space (sidechain) together, each with its own controls.
+- **Free and open source:** Tamer is a paid device.
+
+**DISCLAIMER**: This device was built with the help of Claude Code.
+
+## Overview
+
+The signal is analysed with an FFT (2048 samples, 4x overlap). Each frequency bin gets its own gain, there are no fixed bands. Left and right get the same gain.
+
+### Smooth: resonance suppression
+
+- **Reference:** a smoothed curve of the input's own spectrum, recalculated continuously.
+    + `Spread` sets how widely it is smoothed, `Focus` moves it from the average level towards the peak tops.
+- **Cut:** only what sticks out above the reference is turned down, with a soft knee. A negative `Smooth` boosts it instead.
 - **Six nodes:** like the points of an EQ, they set where Smooth acts more and where it acts less.
-- **High sample rates:** at 88.2 kHz and above, low resonances are cut less, because the FFT size is fixed.
-    + Example: a steady 400 Hz resonance that is cut by about 11 dB at 48 kHz is cut by about 6 dB at 96 kHz and 2.5 dB at 192 kHz.
+- **Interactive figures:** [Smooth cuts what sticks out](https://t0bc.github.io/smoothSpace/#fig-smooth), [Nodes](https://t0bc.github.io/smoothSpace/#fig-nodes).
 
-### Space
+### Space: sidechain spectral ducking
 
-- **Unmasking:** ducks the frequencies where a sidechain signal is prominent.
-    + Example: a lead sound makes room for itself in a pad.
-    + Prominent is judged against a line that falls by 3 dB per octave.
-    + Only the sidechain between the two range lines counts, and only there is anything ducked.
-    + **Space Focus** sets how prominent a frequency has to be, **Space Width** how far the ducking reaches around it.
-    + The sidechain source is chosen with the sidechain routing in the device.
-- **High sample rates:** at 88.2 kHz and above, each sidechain peak ducks a wider band, because the FFT size is fixed.
-    + Example: with a lead over a pad, the band around 500 Hz was cut by about 6 dB at 96 kHz instead of 2 dB at 48 kHz.
+- **Detection:** finds the prominent frequencies of the sidechain, measured against a line that falls by 3 dB per octave.
+- **Ducking:** turns down the input at those frequencies only, so a lead or bass gets room without the whole pad getting quieter.
+    + `Space Focus` sets how prominent a frequency has to be, `Space Width` how far the ducking reaches around it.
+    + Own attack and release.
+    + The sidechain source is chosen in the device.
+- **Interactive figures:** [the falling line](https://t0bc.github.io/smoothSpace/#fig-line), [the range lines](https://t0bc.github.io/smoothSpace/#fig-range), [Space Width](https://t0bc.github.io/smoothSpace/#fig-width).
 
-### Delta
+### Shared
 
-- **Listen to what is removed:** plays only the part of the signal that the device cuts out. Useful to hear what Smooth and Space are doing.
-
-### Latency
-
-- Latency of 1984 samples (about 41 ms at 48 kHz), or 2016 samples at a Live buffer size of 32.
-- The device reports it to Live, so delay compensation keeps the track in time with the rest of the set. This also works in the frozen device.
+- **Range:** two lines in the display limit the band in which Smooth and Space act.
+- **Max Cut / Max Boost, Mix:** limit and scale the total change.
+- **Delta:** plays only what is removed.
+- **Latency:** 1984 samples (about 41 ms at 48 kHz), 2016 samples at a Live buffer size of 32. Reported to Live and compensated, also in the frozen device.
+- **High sample rates:** the FFT size is fixed, so at 88.2 kHz and above low resonances are cut less and Space ducks wider bands.
+    + Smooth on a steady 400 Hz resonance: about 11 dB at 48 kHz, 6 dB at 96 kHz, 2.5 dB at 192 kHz.
+    + Space with a lead over a pad, around 500 Hz: about 2 dB at 48 kHz, 6 dB at 96 kHz.
 
 ## Install
 
 1. Download `smoothSpace.amxd` from the [latest release](https://github.com/T0bC/smoothSpace/releases/latest).
 2. Drag it onto a track in Live (or keep it in your User Library).
 
+## Update check
+
+- Once per Live session the device asks GitHub for the newest smoothSpace release number (plain request; nothing about you or your set is sent).
+- Newer release: a dot appears on the info icon in the display; the icon then opens the releases page.
+- Offline or no answer: nothing happens.
+
 ## Controls
 
-| Control | Range | What it does |
+| Control | Range | Effect |
 |---|---|---|
 | Smooth | -100 to 100 % | How strongly standing-out frequencies are cut; negative values boost them. |
 | Spread | 0.25 to 3 octaves | How widely the spectrum is smoothed for the comparison. |
@@ -88,7 +110,3 @@ The device measures the spectrum with an FFT and turns each frequency up or down
 ## License
 
 GPL-3.0, see `LICENSE`.
-
-## Releases
-
-Versions are `YYYY.N`; see [Releases](https://github.com/T0bC/smoothSpace/releases) for notes. The device checks once per Live session whether a newer release exists (plain request to the GitHub Releases API, nothing is sent about you).
