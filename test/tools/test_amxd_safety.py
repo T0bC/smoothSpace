@@ -480,6 +480,7 @@ def test_a_pattr_parameter_with_a_taken_longname_fails_lint(proj):
 
 
 def test_a_pattr_parameter_missing_from_the_parameters_table_fails_lint(proj):
+    assert collect_params(one_box_patch(pattr_box("parameter"))) == {PATTR: None}
     put_pattr(proj, pattr_box("parameter"), listed=False)
     assert "obj-9001: missing entry in patcher 'parameters'" in refused(proj, "lint")
 

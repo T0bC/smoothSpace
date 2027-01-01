@@ -48,19 +48,16 @@ def test_the_tour_has_the_planned_length():
     assert len(frames) / record_demo.FPS == pytest.approx(14.0, abs=0.5)
 
 
-def test_save_writes_only_the_looping_gif(tmp_path):
-    """Three different frames at 12.5 fps: one file, an endless loop of 80 ms per frame with the colours kept."""
+def test_save_writes_only_the_looping_gif_of_the_readme(tmp_path):
+    """Three different frames at 12.5 fps: one file, the one the README loads, an endless loop of 80 ms per frame with
+    the colours kept."""
     colours = [(200, 0, 0), (0, 200, 0), (0, 0, 200)]
     gif = record_demo.save([Image.new("RGB", (8, 6), c) for c in colours], tmp_path, 12.5)
     assert [p.name for p in tmp_path.iterdir()] == ["smoothspace-tour.gif"] and gif == tmp_path / "smoothspace-tour.gif"
+    assert f'src="site/media/{gif.name}"' in (ROOT / "README.md").read_text()
     with Image.open(gif) as im:
         assert (im.n_frames, im.info["loop"], im.size) == (3, 0, (8, 6))
         for i, colour in enumerate(colours):
             im.seek(i)
             assert im.info["duration"] == 80
             assert im.convert("RGB").getpixel((4, 3)) == pytest.approx(colour, abs=8)
-
-
-def test_the_readme_shows_the_recorded_gif():
-    """The file name written is the one the README loads."""
-    assert f'src="site/media/{record_demo.GIF_NAME}"' in (ROOT / "README.md").read_text()
