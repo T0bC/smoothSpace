@@ -1,15 +1,17 @@
-"""test_record_demo.py -- unit tests of the frame planning of tools/record_demo.py.
+"""test_record_demo.py -- unit tests of the frame planning and the file output of tools/record_demo.py.
 
-WHAT  Easing curve and the expansion of scenario steps into per-frame actions.
-WHY   The animations must ramp smoothly, move frequencies on a log scale and end where they started.
+WHAT  Easing curve, the expansion of scenario steps into per-frame actions and the GIF that save() writes.
+WHY   The animation must ramp smoothly and move frequencies on a log scale; a run writes only the GIF the README shows.
 USAGE conda run -n m4l-dev python -m pytest test/site/test_record_demo.py
 """
 import sys
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
 import record_demo  # noqa: E402
 
 
@@ -40,21 +42,25 @@ def test_hold_and_settle():
     assert ops == [("scene", "pad_lead"), ("settle", 500), ("frame", {}), ("frame", {}), ("frame", {})]
 
 
-@pytest.mark.parametrize("name", ["HERO", "TOUR"])
-def test_scenarios_have_the_planned_length(name):
-    """Hero 8 s (two signal loops of 4 s), tour about 14 s."""
-    fps = record_demo.FORMAT[name.lower()][0]
-    frames = [op for op in record_demo.expand(getattr(record_demo, name), fps) if op[0] == "frame"]
-    assert len(frames) / fps == pytest.approx({"HERO": 8.0, "TOUR": 14.0}[name], abs=0.5 if name == "TOUR" else 0.01)
+def test_the_tour_has_the_planned_length():
+    """About 14 s."""
+    frames = [op for op in record_demo.expand(record_demo.TOUR, record_demo.FPS) if op[0] == "frame"]
+    assert len(frames) / record_demo.FPS == pytest.approx(14.0, abs=0.5)
 
 
-def test_hero_ends_as_it_starts():
-    """The loop has no jump: the last values of Smooth and Space are the first ones."""
-    ops = record_demo.expand(record_demo.HERO, 20)
-    start, end = {}, {}
-    for op in ops:
-        if op[0] in ("set", "frame"):
-            end.update(op[1])
-        if op[0] == "set":
-            start.update(op[1])
-    assert {k: end[k] for k in ("smoothAmt", "spaceAmt")} == {k: start[k] for k in ("smoothAmt", "spaceAmt")} == {"smoothAmt": 0, "spaceAmt": 0}
+def test_save_writes_only_the_looping_gif(tmp_path):
+    """Three different frames at 12.5 fps: one file, an endless loop of 80 ms per frame with the colours kept."""
+    colours = [(200, 0, 0), (0, 200, 0), (0, 0, 200)]
+    gif = record_demo.save([Image.new("RGB", (8, 6), c) for c in colours], tmp_path, 12.5)
+    assert [p.name for p in tmp_path.iterdir()] == ["smoothspace-tour.gif"] and gif == tmp_path / "smoothspace-tour.gif"
+    with Image.open(gif) as im:
+        assert (im.n_frames, im.info["loop"], im.size) == (3, 0, (8, 6))
+        for i, colour in enumerate(colours):
+            im.seek(i)
+            assert im.info["duration"] == 80
+            assert im.convert("RGB").getpixel((4, 3)) == pytest.approx(colour, abs=8)
+
+
+def test_the_readme_shows_the_recorded_gif():
+    """The file name written is the one the README loads."""
+    assert f'src="site/media/{record_demo.GIF_NAME}"' in (ROOT / "README.md").read_text()

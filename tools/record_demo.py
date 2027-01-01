@@ -1,13 +1,11 @@
-"""record_demo.py -- records the README animations (GIF, animated WebP, poster PNG) from site/index.html.
+"""record_demo.py -- records the README animation site/media/smoothspace-tour.gif from site/index.html.
 
-WHAT  Opens the demo page with the #record hash (its clock then advances only through DEMO.recordStep), plays a
-      scenario, takes one element screenshot of the device replica per frame and assembles them with Pillow (one
-      shared palette per animation, no dithering). Writes site/media/smoothspace-hero.* and smoothspace-tour.*.
-      Scenarios: hero (8 s = two signal loops, so it repeats without a jump) and tour (about 14 s, with captions).
-WHY   GitHub runs no JavaScript in a README, so the demo is shown there as looping images. The virtual clock makes
+WHAT  Opens the demo page with the #record hash (its clock then advances only through DEMO.recordStep), plays the
+      tour (about 14 s, with captions), takes one element screenshot of the device replica per frame and assembles
+      them with Pillow (one shared palette, no dithering).
+WHY   GitHub runs no JavaScript in a README, so the demo is shown there as a looping image. The virtual clock makes
       every frame exact and the result repeatable.
-USAGE conda run -n m4l-dev python tools/record_demo.py [--fps N] [--scale 1.5] [--out site/media] [--only hero|tour]
-                                                       [--frames-dir DIR]
+USAGE conda run -n m4l-dev python tools/record_demo.py [--fps N] [--scale 1.5] [--out site/media] [--frames-dir DIR]
       Needs: pip install playwright pillow; python -m playwright install chromium (see environment.yml).
 """
 import argparse
@@ -21,8 +19,9 @@ from playwright.sync_api import sync_playwright
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SETTLE_MS = 800          # silent run after a jump of scene or values: attack and release settle before frames count
 
-# frames per second and palette size per animation: chosen so that each GIF stays under 3 MB at readable text
-FORMAT = {"hero": (20, 255), "tour": (12.5, 128)}
+GIF_NAME = "smoothspace-tour.gif"
+# frames per second and palette size: chosen so that the GIF stays under 3 MB at readable text
+FPS, COLORS = 12.5, 128
 
 # Steps: ("scene", id) | ("seek", second of the signal loop) | ("set", {control: value}) | ("select", node) | ("caption", text) | ("settle", ms)
 #        | ("hold", ms) | ("ramp", ms, {control: target}).  Values are the ones the device shows.
@@ -35,11 +34,6 @@ def part(caption, values, at, node=1):
     return [("caption", caption), ("set", {**BASE, **values}), ("select", node), ("seek", at), ("settle", SETTLE_MS)]
 
 
-HERO = [
-    ("scene", "pad_lead"), ("set", dict(BASE)), ("settle", 2 * SETTLE_MS), ("hold", 500),
-    ("ramp", 1500, {"smoothAmt": 60}), ("hold", 900), ("ramp", 1500, {"spaceAmt": 70}), ("hold", 1800),
-    ("ramp", 1500, {"smoothAmt": 0, "spaceAmt": 0}), ("hold", 300),
-]
 TOUR = (
     [("scene", "pad_lead")]
     + part("Smooth cuts what sticks out", {}, at=0.4)
@@ -118,31 +112,26 @@ def run_script(page, steps, fps, el):
     return frames
 
 
-def save(frames, out, name, fps, colors):
-    """Write <name>.gif (shared palette of `colors`, optimised), <name>.webp (lossy) and <name>.png (middle frame poster)."""
-    dur = round(1000 / fps)
+def save(frames, out, fps):
+    """Write the looping GIF (one shared palette of COLORS, optimised) into `out` and return its path."""
     sample = frames[:: max(1, len(frames) // 14)]       # one palette from a sample keeps colours stable between frames
     w, h = sample[0].size
     sheet = Image.new("RGB", (w, h * len(sample)))
     for i, f in enumerate(sample):
         sheet.paste(f, (0, i * h))
-    pal = sheet.quantize(colors=colors, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    pal = sheet.quantize(colors=COLORS, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
     q = [f.quantize(palette=pal, dither=Image.Dither.NONE) for f in frames]
-    gif = out / (name + ".gif")
-    q[0].save(gif, save_all=True, append_images=q[1:], duration=dur, loop=0, optimize=True, disposal=1)
-    webp = out / (name + ".webp")
-    frames[0].save(webp, save_all=True, append_images=frames[1:], duration=dur, loop=0, quality=80, method=4)
-    frames[len(frames) // 2].save(out / (name + ".png"))
-    return gif, webp
+    gif = out / GIF_NAME
+    q[0].save(gif, save_all=True, append_images=q[1:], duration=round(1000 / fps), loop=0, optimize=True, disposal=1)
+    return gif
 
 
 def main():
-    """Parse the options, record the scenarios and print file sizes."""
+    """Parse the options, record the tour and print the file size."""
     ap = argparse.ArgumentParser()
-    ap.add_argument("--fps", type=float, default=None, help="default: per animation, see FORMAT")
+    ap.add_argument("--fps", type=float, default=FPS)
     ap.add_argument("--scale", type=float, default=1.5)
     ap.add_argument("--out", default="site/media")
-    ap.add_argument("--only", choices=["hero", "tour"])
     ap.add_argument("--frames-dir", default=None, help="also write every frame as PNG here (for checking)")
     a = ap.parse_args()
     out = pathlib.Path(a.out)
@@ -152,28 +141,21 @@ def main():
     url = (ROOT / "site" / "index.html").as_uri() + "#record"
     with sync_playwright() as pw:
         br = pw.chromium.launch()
-        for name, steps in (("hero", HERO), ("tour", TOUR)):
-            if a.only and a.only != name:
-                continue
-            fps, colors = a.fps or FORMAT[name][0], FORMAT[name][1]
-            ctx = br.new_context(viewport={"width": 1300, "height": 900}, device_scale_factor=a.scale)
-            page = ctx.new_page()
-            page.goto(url)
-            page.wait_for_function("() => window.DEMO && DEMO.recording && DEMO.state.scene")
-            page.add_style_tag(content=CSS)
-            if name == "tour":
-                page.evaluate("() => { const c = document.createElement('div'); c.className = 'caption-rec';"
-                              " document.querySelector('.devwrap').appendChild(c); }")
-            frames = run_script(page, steps, fps, page.locator(".devwrap"))
-            gif, webp = save(frames, out, "smoothspace-" + name, fps, colors)
-            if a.frames_dir:
-                d = pathlib.Path(a.frames_dir)
-                d.mkdir(parents=True, exist_ok=True)
-                for i, f in enumerate(frames):
-                    f.save(d / ("%s_%03d.png" % (name, i)))
-            print(name, len(frames), "frames, %.1f s" % (len(frames) / fps), "gif %.2f MB" % (gif.stat().st_size / 1e6),
-                  "webp %.2f MB" % (webp.stat().st_size / 1e6), "size", frames[0].size)
-            ctx.close()
+        page = br.new_page(viewport={"width": 1300, "height": 900}, device_scale_factor=a.scale)
+        page.goto(url)
+        page.wait_for_function("() => window.DEMO && DEMO.recording && DEMO.state.scene")
+        page.add_style_tag(content=CSS)
+        page.evaluate("() => { const c = document.createElement('div'); c.className = 'caption-rec';"
+                      " document.querySelector('.devwrap').appendChild(c); }")
+        frames = run_script(page, TOUR, a.fps, page.locator(".devwrap"))
+        gif = save(frames, out, a.fps)
+        if a.frames_dir:
+            d = pathlib.Path(a.frames_dir)
+            d.mkdir(parents=True, exist_ok=True)
+            for i, f in enumerate(frames):
+                f.save(d / ("tour_%03d.png" % i))
+        print(len(frames), "frames, %.1f s" % (len(frames) / a.fps), "gif %.2f MB" % (gif.stat().st_size / 1e6),
+              "size", frames[0].size)
         br.close()
 
 
